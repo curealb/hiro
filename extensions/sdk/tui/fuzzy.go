@@ -1,0 +1,21 @@
+package tui
+
+import "github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/engine"
+
+// FuzzyMatchResult is pi-tui's FuzzyMatch: whether every query character appears in order, and the score, lower being better.
+type FuzzyMatchResult struct {
+	Matches bool
+	Score   float64
+}
+
+// FuzzyMatch is pi-tui's fuzzyMatch.
+func FuzzyMatch(query, text string) FuzzyMatchResult {
+	r := engine.FuzzyMatchScore(query, text)
+	return FuzzyMatchResult{Matches: r.Matches, Score: r.Score}
+}
+
+// FuzzyFilter is pi-tui's fuzzyFilter: the items whose text matches every whitespace- or slash-separated token of query, best first.
+// A blank query returns items unchanged. Optional getPenalty adds to an item's match score (lower is better).
+func FuzzyFilter[T any](items []T, query string, getText func(T) string, getPenalty ...func(T) float64) []T {
+	return engine.FuzzyFilter(items, query, getText, getPenalty...)
+}

@@ -1,0 +1,73 @@
+package contracts_test
+
+import (
+	"testing"
+
+	"github.com/Pi-in-Go/PiG/chord/next/contracts"
+)
+
+func TestDeclareRemoteAndLocal(t *testing.T) {
+	// Reserved member name "granted" refused
+	_, err := declareRemote("n", 1, props(), rstate(contracts.StateEntry("granted", contracts.Str())))
+	wantError(t, err, `"granted" is reserved`)
+
+	// Duplicate across state and methods refused
+	_, err = declareRemote("n", 1, props(),
+		rstate(contracts.StateEntry("x", contracts.Str())),
+		contracts.Meth("x", contracts.NewMethod()),
+	)
+	wantError(t, err, `"x" is declared twice`)
+
+	// Tick colliding with member refused
+	_, err = contracts.Remote("n", contracts.RemoteDeclaration{
+		Version:     1,
+		Params:      props(),
+		HostAddress: serverAddress,
+		State:       rstate(contracts.StateEntry("x", contracts.Str())),
+		Ticks:       []contracts.TickEntry{contracts.Tick("x", contracts.TickDeclaration{Label: &contracts.MessageData{Namespace: "a", Key: "b", Params: []any{}}})},
+	})
+	wantError(t, err, `a name is a member or a tick`)
+
+	// Local contract works
+	loc := local(t, "loc", 1, props(),
+		contracts.Mem("count", contracts.Int()),
+		contracts.Mem("inc", contracts.NewMethod()),
+	)
+	if loc.Kind != contracts.KindLocal || loc.Version != 1 {
+		t.Fatalf("local = %+v", loc)
+	}
+}
+
+// ERNDL-1476: the followed state member names of a contract's current version (listOf, whileFollowed).
+func TestFollowedNamesERNDL1476(t *testing.T) {
+	note := contracts.Obj(contracts.Prop("id", contracts.Int()))
+	board := remote(t, "app.board", 1, props(),
+		rstate(
+			contracts.StateEntry("list", contracts.ListOf(note)),
+			contracts.StateEntry("detail", contracts.WhileFollowed(contracts.Str())),
+			contracts.StateEntry("title", contracts.Str()),
+		),
+	)
+	store := local(t, "app.store", 1, props(),
+		contracts.Mem("list", contracts.ListOf(note)),
+		contracts.Mem("count", contracts.Int()),
+	)
+	plain := remote(t, "app.plain", 1, props(),
+		rstate(contracts.StateEntry("title", contracts.Str())),
+	)
+	gotBoard, err := contracts.FollowedNames(board)
+	wantNoError(t, err)
+	if len(gotBoard) != 2 || gotBoard[0] != "detail" || gotBoard[1] != "list" {
+		t.Fatalf("FollowedNames(board) = %v, want [detail list]", gotBoard)
+	}
+	gotStore, err := contracts.FollowedNames(store)
+	wantNoError(t, err)
+	if len(gotStore) != 1 || gotStore[0] != "list" {
+		t.Fatalf("FollowedNames(store) = %v, want [list]", gotStore)
+	}
+	gotPlain, err := contracts.FollowedNames(plain)
+	wantNoError(t, err)
+	if len(gotPlain) != 0 {
+		t.Fatalf("FollowedNames(plain) = %v, want empty", gotPlain)
+	}
+}

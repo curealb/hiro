@@ -1,0 +1,1093 @@
+{
+	"commit": "23b38e60d3506a7fefc2b31db65e680f4d7a8350",
+	"pin": "23b38e60d3506a7fefc2b31db65e680f4d7a8350",
+	"patches": [],
+	"piSchema": "1.10.0",
+	"piTelemetry": "1.10.0",
+	"files": [
+		{
+			"path": "pi/chord/src/context/abort-origin.ts",
+			"sha256": "5abc87cf7a9d8b1633e3fd14444376867b6cfd2440a5b3abb653ed43bcc0043a"
+		},
+		{
+			"path": "pi/chord/src/context/index.ts",
+			"sha256": "5a3002016d4c1a3404fed8ec9f5c4ec01b2f7c1f3490ce7ad4205b2f965bd5b7"
+		},
+		{
+			"path": "pi/chord/src/contracts/accepts.ts",
+			"sha256": "18984492381d2005e037f0f4548c23072563dbf2c10cdc549edd8852e35a66e4"
+		},
+		{
+			"path": "pi/chord/src/contracts/cache-forms.ts",
+			"sha256": "e39c7a929e006f4e001135d14037b3c092780c5588e1a0107495e26d9bc9f9d3"
+		},
+		{
+			"path": "pi/chord/src/contracts/cached.ts",
+			"sha256": "44f4d6180ea689e63a63a27213c4bd83f2c8b2581add4653d86f49cd59b95db6"
+		},
+		{
+			"path": "pi/chord/src/contracts/contract.ts",
+			"sha256": "3f6fa1466cac25fe9bbe9afc2796a9415b16bd36816cf00fe49dc27c5a3ffaee"
+		},
+		{
+			"path": "pi/chord/src/contracts/declare.ts",
+			"sha256": "8bae0c408655a796ee05d2a18ff3d70b3c6063a4b3bc3e1f2ba69dd0321f4a98"
+		},
+		{
+			"path": "pi/chord/src/contracts/evolve.ts",
+			"sha256": "971c5874446d09151d7fc5c62a8f2e2b49ba2d80a4291429717409b0531fa9de"
+		},
+		{
+			"path": "pi/chord/src/contracts/fingerprint.ts",
+			"sha256": "64b9c5c35831c54ec9b7f508abfcabad1d62921e65e46c0122d442d332c6018d"
+		},
+		{
+			"path": "pi/chord/src/contracts/host-kind.ts",
+			"sha256": "1b608e2b21b8e8b96ab0f807931cc99453796882c22a4e5ea3584ebf3c335d6d"
+		},
+		{
+			"path": "pi/chord/src/contracts/images.ts",
+			"sha256": "50fa826e1bc0c37d2cecbcfa21e990a64f13084b8962774e8bae49fdb7be945f"
+		},
+		{
+			"path": "pi/chord/src/contracts/index.ts",
+			"sha256": "e08c44b011d31374579cbd0a73d33f7c4aeb03472d84ac7b10e49f39b1e0434d"
+		},
+		{
+			"path": "pi/chord/src/contracts/internal.ts",
+			"sha256": "9697474d855dadd246bbae5f6bb18234071a07c7d48743763f5cec17e213b7b9"
+		},
+		{
+			"path": "pi/chord/src/contracts/message.ts",
+			"sha256": "8a6dbac2e012c347d3198848eb3394cb5ebade389982025049332b78a07ed0ca"
+		},
+		{
+			"path": "pi/chord/src/contracts/names.ts",
+			"sha256": "99fbb33310ed63db2cc969523effa4043cffbf7b71b61d5988560e6943a4207d"
+		},
+		{
+			"path": "pi/chord/src/contracts/ordered.ts",
+			"sha256": "6d0dd8bce4c7a7531528c80e3f3cecb8b3c464d182f74de8ab2bec6f649c7e6c"
+		},
+		{
+			"path": "pi/chord/src/contracts/params.ts",
+			"sha256": "16bf6f5af1a3b815a641422eb8b12be3c78ed6e7863bf72181026cd63d3c7c6e"
+		},
+		{
+			"path": "pi/chord/src/contracts/schema.ts",
+			"sha256": "25eeb3d1c638e22d8915707c7de029afc4ded2a0beea8a228ae6be42830097fa"
+		},
+		{
+			"path": "pi/chord/src/contracts/snapshot.ts",
+			"sha256": "7f4ca2ef47ea88122c7dbdd954b690cf0bcd48aa4ae723048c80e20e7e968cee"
+		},
+		{
+			"path": "pi/chord/src/contracts/ticks.ts",
+			"sha256": "a0cfc612ca5cb8416118ff424970dec17291deb3e5789dc0391b36736cb8d2ec"
+		},
+		{
+			"path": "pi/chord/src/data/args.ts",
+			"sha256": "14c8912255fe52ec3e688696e84656cc6804e2ee8cc594aa3a60477058fd884a"
+		},
+		{
+			"path": "pi/chord/src/data/errors.ts",
+			"sha256": "9ddd71e5fdbad00e4e1684db37f968c675f22c2f167ba154a2003a5da4ba51c2"
+		},
+		{
+			"path": "pi/chord/src/data/failure.ts",
+			"sha256": "e6137ab186029a4dd1486cce01e8307b4927f5006e4d5df37f3ae7561a00a875"
+		},
+		{
+			"path": "pi/chord/src/data/index.ts",
+			"sha256": "5d7b3587c4f3209bcf11fb3dfc4a2c2de3951dc7ac5be23141694b955f53a4f7"
+		},
+		{
+			"path": "pi/chord/src/data/internal.ts",
+			"sha256": "dc71dccc8fa4def934b8c616bd7f9176c4b12f31b9d7d4e1d7c3cbe308b09c3a"
+		},
+		{
+			"path": "pi/chord/src/data/params.ts",
+			"sha256": "f2ee5229e4a8e31a7838665c025f045c135ed2ed8a66cbcf20340be4a6a982f0"
+		},
+		{
+			"path": "pi/chord/src/data/plain-json.ts",
+			"sha256": "bcf693f6b6ef9daf9d1a3f5d23356411fe6810e0b792ca37613c7a614c778a98"
+		},
+		{
+			"path": "pi/chord/src/data/principal.ts",
+			"sha256": "def51c33b020d252fb50e1c69e556c274f41e5c71b13222721157a6065300d11"
+		},
+		{
+			"path": "pi/chord/src/data/validator.ts",
+			"sha256": "44e3ea92125650e26baf57eeefaccf67efd8667bf761a72c6ffe3b4813183db1"
+		},
+		{
+			"path": "pi/chord/src/delta/apply-immutable-trusted.ts",
+			"sha256": "4884a7e989b6ec5889c9062135f6ccb3786b63f79fe3ee7657133a04ac73667f"
+		},
+		{
+			"path": "pi/chord/src/delta/diff.ts",
+			"sha256": "a4622302f9f4d08a9ca58b841569689374313b81b069bbdb01387b6f3319eb6f"
+		},
+		{
+			"path": "pi/chord/src/delta/index.ts",
+			"sha256": "0ef1d4fbd2e00fe60cba23a1ed91ba71bef445bd020b4aa1010f833b87b8e57b"
+		},
+		{
+			"path": "pi/chord/src/delta/pending.ts",
+			"sha256": "b15938f7e7f775f4b872ec7ca5bfe0963da6b49e8f6748d93684f5d8d378e2a2"
+		},
+		{
+			"path": "pi/chord/src/delta/tracker.ts",
+			"sha256": "26afccb6fc63af8f92aac31f267803956f2e8bf60080f06fbfe8367f89d1d68b"
+		},
+		{
+			"path": "pi/chord/src/documents/address-source.ts",
+			"sha256": "eb593d59eb217add65fad7db0c19334daa976ce4418b51fb4e9fa6a706a29f43"
+		},
+		{
+			"path": "pi/chord/src/documents/definition.ts",
+			"sha256": "040eac509f858e63efd45dff2f7de0507615df2b12d7576aced4d20f1fe7a8d5"
+		},
+		{
+			"path": "pi/chord/src/documents/documents.ts",
+			"sha256": "2a94d2f0763d58bd12916dfd610aa940f9ab463aa0cc387ec485493531fe565a"
+		},
+		{
+			"path": "pi/chord/src/documents/fence.ts",
+			"sha256": "52f479cefd70d08ab2d4bb641cc570b51f896927db297f6efc5dd77a38fc5e3d"
+		},
+		{
+			"path": "pi/chord/src/documents/handles.ts",
+			"sha256": "004cea58e3deff4033094a4e6ef9f00e897b34cbb0b2e53b60ee8cc3c95085cd"
+		},
+		{
+			"path": "pi/chord/src/documents/index.ts",
+			"sha256": "478619e7c146d276be85dd74a7a4ec64e5fc1d0fdf038b926fd60d92bb8ab76c"
+		},
+		{
+			"path": "pi/chord/src/documents/internal.ts",
+			"sha256": "7d17a747ceba8a4909101f14538f43afb9689a4ce445a7157a40681451052666"
+		},
+		{
+			"path": "pi/chord/src/documents/keyed-slot.ts",
+			"sha256": "af45e25e520ebe9835076af25b85014cbf4de8d176c5322f4334ec7a6e6687cf"
+		},
+		{
+			"path": "pi/chord/src/documents/line.ts",
+			"sha256": "88abccfc6938acbc65a06b72723ee7fc369648b8311e6bca07c79a5e2d72ed21"
+		},
+		{
+			"path": "pi/chord/src/documents/persistence.ts",
+			"sha256": "577969b779ea43da26eaffb88781feb586e6af1bb6ee4d13011a51f34dd50cb5"
+		},
+		{
+			"path": "pi/chord/src/documents/residency.ts",
+			"sha256": "51923777c267cff8ac088a8c0b4b6069c09e51521a12c87e73c98a1c0efa38fc"
+		},
+		{
+			"path": "pi/chord/src/documents/slot.ts",
+			"sha256": "22cc64d122dffac5623a658a40c30de184534543e3bdf0e9ec7fecdb373121d7"
+		},
+		{
+			"path": "pi/chord/src/documents/transaction.ts",
+			"sha256": "bfc1152acf25d703a690de428c4599f468591a14f0511a407c76ef11159d6144"
+		},
+		{
+			"path": "pi/chord/src/host/activity.ts",
+			"sha256": "538fe8642dc008ff748f7519ebe29094080a16bbdd0cb47e29ee274da64f51a6"
+		},
+		{
+			"path": "pi/chord/src/host/adapted.ts",
+			"sha256": "940be682ea3ffec3ff11a2166413b10a10bc4d91349880625e5c8ce6d99357e7"
+		},
+		{
+			"path": "pi/chord/src/host/admission.ts",
+			"sha256": "44c0a478ad561b4e43dfcd48fff8bc9aff6b2a387ed3b100c43caa8b07b4f36a"
+		},
+		{
+			"path": "pi/chord/src/host/attempt.ts",
+			"sha256": "e8c42be5e62fa1187f8abd38e5b07b50ee7d3c2bdace74d1770448078b9f3b44"
+		},
+		{
+			"path": "pi/chord/src/host/backoff.ts",
+			"sha256": "b4ee201035be8e2b007e0936b71e5dedb941abfa4c821d8f0a4042e2f28f9215"
+		},
+		{
+			"path": "pi/chord/src/host/cached-member.ts",
+			"sha256": "9114dc4358edbbd5bcbc9c3b6cc6be460a6bc70380d4734bea51201853dca105"
+		},
+		{
+			"path": "pi/chord/src/host/cached-table.ts",
+			"sha256": "5583cb82ec4ceea67aec1d154a6f6180d34c01f2d3d2724ba0f1a3f8eeb32af9"
+		},
+		{
+			"path": "pi/chord/src/host/ctx.ts",
+			"sha256": "9db09ab41da5975461572573dc62b0c630cdcae24642e385ff7ae877ecf192c1"
+		},
+		{
+			"path": "pi/chord/src/host/deadline.ts",
+			"sha256": "1cfdd2774890f1c803edb17eca484b15c5741a887a1eff651e55aa6b29cd1b7d"
+		},
+		{
+			"path": "pi/chord/src/host/dependencies.ts",
+			"sha256": "80cef2500340e137314e1e8e9e2726486bb936ea0cd114c5a050823b1c2e19c3"
+		},
+		{
+			"path": "pi/chord/src/host/destination.ts",
+			"sha256": "f9e05d38d74d734bfc26bc7b7bf9d0024a03d2529d2032c8d5e37935f10313f8"
+		},
+		{
+			"path": "pi/chord/src/host/events.ts",
+			"sha256": "8b70760a913e19fe0a3b30e260a9c6690c668de875a3d1a5aad7e8f3a2634dff"
+		},
+		{
+			"path": "pi/chord/src/host/facet.ts",
+			"sha256": "dd8280e909df184bcad57b816a319d4326e3bb365b302212de395ca889f59eb7"
+		},
+		{
+			"path": "pi/chord/src/host/follow-over.ts",
+			"sha256": "e5bf313d1ee8b611f8603dedc56598ef55410390976a5f66b3bb41dc75647841"
+		},
+		{
+			"path": "pi/chord/src/host/follow.ts",
+			"sha256": "c290e87c3430f4a16198fd14924faa7b49b5038bc58982c47405cb1363a94b63"
+		},
+		{
+			"path": "pi/chord/src/host/host-data.ts",
+			"sha256": "2e4fb2631f0580ec21cb0e117c2d8fbb9d2897d3b09f2638a731b1e9153dbb0f"
+		},
+		{
+			"path": "pi/chord/src/host/host.ts",
+			"sha256": "00b3483b696e17aa108157ea5df4803594956c2ae96125c4c205827c87a00a28"
+		},
+		{
+			"path": "pi/chord/src/host/index.ts",
+			"sha256": "3d842c56442dd2667de91d22da05649db1574178ac317f568bbcc6c509d6a3b9"
+		},
+		{
+			"path": "pi/chord/src/host/internal.ts",
+			"sha256": "02d8b00bce8469e8f79f76f76083e8305515f1584ca5efa2d1cd22c0638aa69f"
+		},
+		{
+			"path": "pi/chord/src/host/list-lifecycle.ts",
+			"sha256": "f49002bc1674f8fda88dc2a101b2841a93513c5fbc430372ec7af9338fe33d51"
+		},
+		{
+			"path": "pi/chord/src/host/list-ops.ts",
+			"sha256": "2ab0cd2592dd13a057a3c79514f285b14605fbf2d6af991a2b6f9bace6201cbc"
+		},
+		{
+			"path": "pi/chord/src/host/list-requests.ts",
+			"sha256": "2968161cf3af14e74941a2ef09973200c8db7201c9c5fc3c9cfe17f90f58a559"
+		},
+		{
+			"path": "pi/chord/src/host/list-window.ts",
+			"sha256": "37b4cf09cd688355cd980f8bccb2d1954e6bb9a393079b76ee59bee0501ed507"
+		},
+		{
+			"path": "pi/chord/src/host/list.ts",
+			"sha256": "dec635bc93fb05f3da301e5d52a996d6ffabd009d3e9e96cf51b0eded4fe0a3c"
+		},
+		{
+			"path": "pi/chord/src/host/member-demand.ts",
+			"sha256": "fc2145dee74367f2d1ce543d5d759f8b36aa1678ba4ad3250148e386bd079658"
+		},
+		{
+			"path": "pi/chord/src/host/member-reads.ts",
+			"sha256": "194f3d4f9e1d2c44be29613c28657e2b13f795944fc6e33b96b7760f3d26e2e3"
+		},
+		{
+			"path": "pi/chord/src/host/members.ts",
+			"sha256": "19a737410cf234cb87bd97abdbf91614aefbb571daa997919b8941953f936298"
+		},
+		{
+			"path": "pi/chord/src/host/named-query.ts",
+			"sha256": "eda7658b9e1dfa532a2bc72dc8e75d89d9a8e9ea341a9211252303a0f5747d33"
+		},
+		{
+			"path": "pi/chord/src/host/native.ts",
+			"sha256": "34cc97678427c5f1f129264e9a364db27f21236f357e26f0d750df69165f6a1f"
+		},
+		{
+			"path": "pi/chord/src/host/object.ts",
+			"sha256": "9bafb952bf437c678e0ea10a5037ee1cecf3cc2e61780cfe67686a7da3f22923"
+		},
+		{
+			"path": "pi/chord/src/host/old-work.ts",
+			"sha256": "369fb1ac2ff2f0e19c9158ce590064b4efb99547b49905f3d31709d807c5161e"
+		},
+		{
+			"path": "pi/chord/src/host/ordered-list.ts",
+			"sha256": "c8428f4fd92e9a0ffa7703de98c2c21b4754ef6155167fb2c84339b3f97a9c2b"
+		},
+		{
+			"path": "pi/chord/src/host/ordered-member.ts",
+			"sha256": "a6257a9ed08f398b5e98a679811aa887df25e22c8f6849381c94d37ac779d2a6"
+		},
+		{
+			"path": "pi/chord/src/host/ordered-source.ts",
+			"sha256": "8502d4b37b5acf4bb7d77619b11c3b7cbccdcf7075f412a58c389085cb0280ff"
+		},
+		{
+			"path": "pi/chord/src/host/ordered-window.ts",
+			"sha256": "98879d5332a32736b232612585a92de16d7e2e4fbd81f5c1fe86c4b134601b26"
+		},
+		{
+			"path": "pi/chord/src/host/own-query.ts",
+			"sha256": "e6554ae743ba74a256fe3a115ee40fa4035aae740cf584d7ae3418ca34f9eef2"
+		},
+		{
+			"path": "pi/chord/src/host/parked.ts",
+			"sha256": "84e25a4607bf92e179d46f80bc02a3e84bd925b8536393c134ebe13367c8f980"
+		},
+		{
+			"path": "pi/chord/src/host/presence.ts",
+			"sha256": "df14d49e39acb20ff70a98a98fc0dc485d6f46b3b4df3cc8454e72dabff22ea6"
+		},
+		{
+			"path": "pi/chord/src/host/query-facade.ts",
+			"sha256": "c0246b7564e56e3fcd9bd809093601f8daa1f20a9203d8340aafe4e9445542c8"
+		},
+		{
+			"path": "pi/chord/src/host/query-reader.ts",
+			"sha256": "9bce21b6acce72235f19e3ffa00017293563b9d5947ad422a03c5783aa483624"
+		},
+		{
+			"path": "pi/chord/src/host/read-declarations.ts",
+			"sha256": "5c4b7a1e9001dc4715a91a10ff599cb99d10b5773f41ec7658498301af91b001"
+		},
+		{
+			"path": "pi/chord/src/host/readiness.ts",
+			"sha256": "38a9752a1e35944e2561c57df77dbc76207e1393bae43269db7c7250efe1d1e5"
+		},
+		{
+			"path": "pi/chord/src/host/ref-state.ts",
+			"sha256": "8067afa29a332cad25e2f1fc40c1255acf3f8e2e2f75860786ea96787911a966"
+		},
+		{
+			"path": "pi/chord/src/host/reference-events.ts",
+			"sha256": "f26f06adf5fd7ced869b7b3d4058b44f1605ce463ab1d0db743ce5c6116e3c6e"
+		},
+		{
+			"path": "pi/chord/src/host/reference-keys.ts",
+			"sha256": "935fc4ddf0cda45039290275e919a2478eb5938f82b8b939d76c1842c555c2c7"
+		},
+		{
+			"path": "pi/chord/src/host/reference-source.ts",
+			"sha256": "70cddfd60b216420889701e389a1ac55565b44027e4eb698312e4b194354783e"
+		},
+		{
+			"path": "pi/chord/src/host/reference.ts",
+			"sha256": "e88e8ae749cbc8d0ceb468013ee3477c130ba0aa8abe753eff851d9b6f275493"
+		},
+		{
+			"path": "pi/chord/src/host/reload-cycle.ts",
+			"sha256": "152ca42798d83b2799c08149cf8abe0f3d6983608c7fd4acff4ec09b2526246f"
+		},
+		{
+			"path": "pi/chord/src/host/retry-on.ts",
+			"sha256": "68397e79a7ac167f405f954b57af99d44de2fc8aeeb5dede8de2c13b9ec5109f"
+		},
+		{
+			"path": "pi/chord/src/host/revocation.ts",
+			"sha256": "9ce2cad1579ed9c7f995244e498d23e0a99e8101bea96d13159ffd454a0f1447"
+		},
+		{
+			"path": "pi/chord/src/host/root.ts",
+			"sha256": "ac84435e2c9a9e918b2a9c82581197705b82dbc2da2d83c777e372574e9ee775"
+		},
+		{
+			"path": "pi/chord/src/host/route-admission.ts",
+			"sha256": "0d377b548d0c0375f436ee6dcb9bb4951fa455876d4e3cd5fb1c8086ef8a9b11"
+		},
+		{
+			"path": "pi/chord/src/host/route.ts",
+			"sha256": "7d74a32310e21504729e0673870c488494bd3f65f0b4754c28085c1092ae03b9"
+		},
+		{
+			"path": "pi/chord/src/host/routines.ts",
+			"sha256": "53dc454ee08cbc7d569730206063ca2cc5dd63fc284de202e77abb1c956f95ac"
+		},
+		{
+			"path": "pi/chord/src/host/sleep.ts",
+			"sha256": "093a9f3d308bb2e243baf12f7812cda048524ca518c87965d44d32ab5fbfc51a"
+		},
+		{
+			"path": "pi/chord/src/host/sorted-splices.ts",
+			"sha256": "b3e1d56cbdeb9268a772b0449f1a1956486489c6c86b697b897574924b31861c"
+		},
+		{
+			"path": "pi/chord/src/host/staging.ts",
+			"sha256": "70aeeb2d51e97feebdb51c2944188a7fff1704b11051a81c6801840536f6f39d"
+		},
+		{
+			"path": "pi/chord/src/host/unbound-clock.ts",
+			"sha256": "74b9b817b8824f54dde9fe8b1e745b98b2d16e8f51fc74a0003cf9f88f2ec96f"
+		},
+		{
+			"path": "pi/chord/src/host/unbound.ts",
+			"sha256": "ba4a4e50f0676450d7f56038cdf8e995c231faba8025aeb16c0804632aeb30e7"
+		},
+		{
+			"path": "pi/chord/src/host/uuid.ts",
+			"sha256": "bd8f43ad096e9c94e16288194a7a979b9de847ca5acf6c814f48b3ad70048a91"
+		},
+		{
+			"path": "pi/chord/src/index.ts",
+			"sha256": "1a8453a887c1c75cab440f7e38c994048475d3cff477cb598c4569e3caf2dfca"
+		},
+		{
+			"path": "pi/chord/src/jobs/definition.ts",
+			"sha256": "b52488f94179b942db12bcd251120e19ff2a236b6c2a8d9b323391c4c1b5459f"
+		},
+		{
+			"path": "pi/chord/src/jobs/index.ts",
+			"sha256": "078e01c7da808ed4d0d655fb50b02edd5f88975607d524ee4a2e7dde2a491121"
+		},
+		{
+			"path": "pi/chord/src/jobs/internal.ts",
+			"sha256": "c85f23f95490a6d0a4521adc1092f9744af1c7b7268a46030f70de58354ae0b5"
+		},
+		{
+			"path": "pi/chord/src/jobs/job.ts",
+			"sha256": "87fbb97c0cc3cd8e1f60dd25670132a2c9c226c8106ca6b632a0af674227ef06"
+		},
+		{
+			"path": "pi/chord/src/jobs/persisted.ts",
+			"sha256": "f5747160764a421ce4a1da2bb97cb00ddebf2fd72b4e4a5de1c9f8b1c7b1b9a9"
+		},
+		{
+			"path": "pi/chord/src/jobs/records.ts",
+			"sha256": "a0d2ff81ba07d4f3d6585b23f15cbcd4fa632e759d42eb6709026fd7d68c9315"
+		},
+		{
+			"path": "pi/chord/src/jobs/run-states.ts",
+			"sha256": "cf9e3dbfbed39cbf2bcc5212026da4fbb3f58dc44efc76aeac9de67bbbb7b9a3"
+		},
+		{
+			"path": "pi/chord/src/jobs/run.ts",
+			"sha256": "aa692b4b6e911201201fc6a50e383a44a78273f85bbb0dacb4051fd9a1d980e7"
+		},
+		{
+			"path": "pi/chord/src/jobs/running.ts",
+			"sha256": "8afedf9084457a5de1cf86a165ea4b959ed76b409c11aef564f534ffd24ccf83"
+		},
+		{
+			"path": "pi/chord/src/jobs/stored.ts",
+			"sha256": "22739d2c8463fef017561676feaf7d90d60b30c95a894f8792c16adeecd89a20"
+		},
+		{
+			"path": "pi/chord/src/json.ts",
+			"sha256": "d3a115dde2afa8e79c987b0fb188ec0bdba03939192859a20198a23b2892bb60"
+		},
+		{
+			"path": "pi/chord/src/link/binary.ts",
+			"sha256": "291d9b491026c0eebd0c53a677891dab86bb6e4075a53d51e3be523564b53257"
+		},
+		{
+			"path": "pi/chord/src/link/channel.ts",
+			"sha256": "c0dcbeeb0486467119597d9ea57d8cf68fcc71eb0590513ccddd96b035a3f403"
+		},
+		{
+			"path": "pi/chord/src/link/errors.ts",
+			"sha256": "9570a144615945ccc8dc13c13e8f2695f5166b672d816855084057723ccc1d0b"
+		},
+		{
+			"path": "pi/chord/src/link/index.ts",
+			"sha256": "42c010ceb8118910d1983977d5a9354b8c3ff0cb39bc39d60497e20e84b8cd63"
+		},
+		{
+			"path": "pi/chord/src/link/internal.ts",
+			"sha256": "796ab00a36dda703245b8c0dd5d1cd410a0fc4a2464bdd47b6c95cf5d5750e34"
+		},
+		{
+			"path": "pi/chord/src/link/ipc.ts",
+			"sha256": "921e69b568aa1e8260fab84834bdeca2ddf5712feee0d9c100d7d0beb86ad37b"
+		},
+		{
+			"path": "pi/chord/src/link/link.ts",
+			"sha256": "cc23ae6cfc538068d5fd4dbf52fde1372d17cac87882b2bfead537591c7c098f"
+		},
+		{
+			"path": "pi/chord/src/link/message.ts",
+			"sha256": "c8d33dbe9ea273706ec48df34d436672f566e494c56eefa863a9a357c338d49a"
+		},
+		{
+			"path": "pi/chord/src/link/part.ts",
+			"sha256": "c174491c97062fe8108e3ec2bb17c7689e9e8edfe1be5efbf581ad1344d88f12"
+		},
+		{
+			"path": "pi/chord/src/link/telling.ts",
+			"sha256": "6ee157dc785572c31c398a7ec59c408a526702ace7b997f4d07070c9a475b7a4"
+		},
+		{
+			"path": "pi/chord/src/link/text.ts",
+			"sha256": "dd05fa5d342c1c35247de2cb6fa78a746c5017845c4f3acd54aa5a8c8406f9e0"
+		},
+		{
+			"path": "pi/chord/src/link/values.ts",
+			"sha256": "f45347bb0d1514e13db60391e453f24c79ce8ac6a31b3e354c30bd3638ca0f35"
+		},
+		{
+			"path": "pi/chord/src/link/websocket.ts",
+			"sha256": "c1c466178e64c610fce0b68ff54c886d25796787dcffbdf4093af0584598b571"
+		},
+		{
+			"path": "pi/chord/src/lists.ts",
+			"sha256": "e99a926937948a547f7a2c788be056282368a5094fbde05b2e9f31a485aeef0a"
+		},
+		{
+			"path": "pi/chord/src/node/compression.ts",
+			"sha256": "7eb3cadd994aa7e35a12d471d58b80e40a50b1a329e0b6e5d7334516a6c2e2ae"
+		},
+		{
+			"path": "pi/chord/src/node/plugins/base-inputs.ts",
+			"sha256": "046fea37f8a24edadad05ef85316fa4bc8d6558ad7acc462a0bd3fcd17c38619"
+		},
+		{
+			"path": "pi/chord/src/node/plugins/content-reads.ts",
+			"sha256": "4fa8c3f0c0a2529f8b338d46f9bca3e06f7a4283b924ef6f192f7586ad8529f3"
+		},
+		{
+			"path": "pi/chord/src/node/plugins/discover.ts",
+			"sha256": "1e43ae7f751eba63e0a5c115e6530c372716c12c918470e30929c233b05d95b5"
+		},
+		{
+			"path": "pi/chord/src/node/plugins/evaluate.ts",
+			"sha256": "9d04a4e180d9e4cacd5c2d38c439f534ca32808d4b1964fa693ae54ef26ee92f"
+		},
+		{
+			"path": "pi/chord/src/node/plugins/runtime.ts",
+			"sha256": "b735eb07bd90aacda84635b2e0dfdb4fb33a9c1f99437c470dc3ef4570060023"
+		},
+		{
+			"path": "pi/chord/src/node/plugins/stack.ts",
+			"sha256": "73d661213236ae688a36e8df86863e4694f09ec95030b80c8db63d5a61f20576"
+		},
+		{
+			"path": "pi/chord/src/registries/contribution.ts",
+			"sha256": "77af49ff5f8a3e90d5e6e05aec0b20438f1d8b11d19cd1b51852dd361fc33114"
+		},
+		{
+			"path": "pi/chord/src/registries/entries.ts",
+			"sha256": "6f26c5e7e04f6c239a1da5cfd004aeb308c4e3334dc85cc05805992d59d9ccd2"
+		},
+		{
+			"path": "pi/chord/src/registries/index.ts",
+			"sha256": "e7e140058ac507e115338b64f4c920245b3daff42967a7f61980e5ad8bfd5910"
+		},
+		{
+			"path": "pi/chord/src/registries/internal.ts",
+			"sha256": "e28e9613162601ea207cbad698dd1352b43d5bcd08070a30381fd86bbc9c2d4e"
+		},
+		{
+			"path": "pi/chord/src/registries/record.ts",
+			"sha256": "6df018a1967915f0aa92911da1b82b9843331892190bf3fa4abbd7c47d8b0f06"
+		},
+		{
+			"path": "pi/chord/src/registries/registry.ts",
+			"sha256": "25602e677f70d267e912e9ffb28870d9d40bb2ea3b0a757548e7841064710b8c"
+		},
+		{
+			"path": "pi/chord/src/registries/value.ts",
+			"sha256": "efd7e3394186a0c752632ff3f90a0bbdcb0ca4dadbff0348ca094d7af81fc133"
+		},
+		{
+			"path": "pi/chord/src/remote/bindings.ts",
+			"sha256": "6e78a7f6857bdfc04fdb200d41ca73bcc28ec9fc8416a111f882f18e5f2fbabe"
+		},
+		{
+			"path": "pi/chord/src/remote/calls.ts",
+			"sha256": "e6bdc270c25d2f60cf0b3a43e928c70847c7f64c93c2f1376b4572527018fe55"
+		},
+		{
+			"path": "pi/chord/src/remote/consumer.ts",
+			"sha256": "c89975efcc60950277b8ec348daa7963646a1ed8b42a5da404d41333803db478"
+		},
+		{
+			"path": "pi/chord/src/remote/hold.ts",
+			"sha256": "5fb148c1371af501fbc6f6385c36dba915652e796457a5a47dadee9da10e9223"
+		},
+		{
+			"path": "pi/chord/src/remote/host-link.ts",
+			"sha256": "6383d296c0445fed02d0b474e03ffffd6468a09b8b2b5344f4c27fe7cdda93b4"
+		},
+		{
+			"path": "pi/chord/src/remote/internal.ts",
+			"sha256": "561a963149937c95eee37f32a45f996125b3fa0480205547d489fcdb316c17b2"
+		},
+		{
+			"path": "pi/chord/src/remote/path.ts",
+			"sha256": "5cc378b16a3fd81213442d732e88dea3b7f944717cbdad537661f566d037a30f"
+		},
+		{
+			"path": "pi/chord/src/remote/provider.ts",
+			"sha256": "7563c0c166eff9bb39b176ee249ffc478427781658aa8368f42a3f272dcbd185"
+		},
+		{
+			"path": "pi/chord/src/remote/relay.ts",
+			"sha256": "f70d1408a5f008fb79c18466f3e1756f3504c80133d696eb2eedc090f055c407"
+		},
+		{
+			"path": "pi/chord/src/remote/remote-object.ts",
+			"sha256": "9c19ab86cb6037f58cd8ee6f223e7bfff0dab2134a8d7e1294e6a5b5ee8f50af"
+		},
+		{
+			"path": "pi/chord/src/remote/replica.ts",
+			"sha256": "41b5f98c63723adb2752137f0c8ec35aed69a234e6c07270ecd0fe0c59c3dd39"
+		},
+		{
+			"path": "pi/chord/src/small-set.ts",
+			"sha256": "4a1b905b5665b561e0e42af646e72c46d4caedde7190c7a4bcd54d602d56bf07"
+		},
+		{
+			"path": "pi/chord/src/sqlite/database.ts",
+			"sha256": "ca2311d5e7487b6496e2a99b30431328e5ab5a97abfe614875340beba62fe67e"
+		},
+		{
+			"path": "pi/chord/src/sqlite/index.ts",
+			"sha256": "89a3a690f20be24a888f878d44f7691a65ab1c96d7b3f2eb4858eafaae34e05a"
+		},
+		{
+			"path": "pi/chord/src/sqlite/migrations.ts",
+			"sha256": "bd21356d008b67c1c9c2da00bb49fcf439822d0fe8c2afaa17fac075474bbc40"
+		},
+		{
+			"path": "pi/chord/src/sqlite/node.ts",
+			"sha256": "754f3e921e76ce990951b419791853b4d7a57cf1fc74e1fa697e2dea4cfa1a47"
+		},
+		{
+			"path": "pi/chord/src/sqlite/schema.ts",
+			"sha256": "156d8191d7bcfca84f04e3745323645b2102f270649fb9b2603985a812a12af7"
+		},
+		{
+			"path": "pi/chord/src/state/batch.ts",
+			"sha256": "b2ffbf996e5d65264b68d076324f3de1885c08413002a3211198f44591cf7ea0"
+		},
+		{
+			"path": "pi/chord/src/state/dependents.ts",
+			"sha256": "422c39912d22019f85681a3a69d4b9d8ef961018ae06008bb1c9eb3bf098dc58"
+		},
+		{
+			"path": "pi/chord/src/state/derive.ts",
+			"sha256": "902cd51ac638515c64868c2a54bfc289df79ace6be0a07bc4b35f444eec29b1f"
+		},
+		{
+			"path": "pi/chord/src/state/first-outcomes.ts",
+			"sha256": "83493c4afafb6c254862022236e8b964d167e40e5dd27c310b534630c786b29a"
+		},
+		{
+			"path": "pi/chord/src/state/follow.ts",
+			"sha256": "7635a90e2a90c24d9d073863293ad1f314d81fea86517eaf57b597d09971b0b8"
+		},
+		{
+			"path": "pi/chord/src/state/framed.ts",
+			"sha256": "e51406da1a924d47f00fe18f7c60269a823c81142882e5cd317e5856a413114f"
+		},
+		{
+			"path": "pi/chord/src/state/index.ts",
+			"sha256": "394ad4bbbcc567a3bd4834ec2a1ec99dad423f7870d85807a14debe2ade657b7"
+		},
+		{
+			"path": "pi/chord/src/state/internal.ts",
+			"sha256": "ee831ca18c8285854da495cb2bcc87797cbaa74488b65a3e0f7027fb4bdb0594"
+		},
+		{
+			"path": "pi/chord/src/state/native-source.ts",
+			"sha256": "771b88aefdb6093a6c96060c12c72d3a492125b53f1290a814cf78778b3420c7"
+		},
+		{
+			"path": "pi/chord/src/state/watchable.ts",
+			"sha256": "0328467a93d148e1efda5928691595c1f19202376fd9405fb525a62242b1ee05"
+		},
+		{
+			"path": "pi/chord/src/state/writable.ts",
+			"sha256": "6b6bbf54fc265d7ee1c780357c9775b903216521af33a99be8d6f44d5cf5e475"
+		},
+		{
+			"path": "pi/chord/src/store/adapter.ts",
+			"sha256": "08f2d08b858fb4a5c4159b44ec98a96d522dc5264ef6be0034c3abf99ccd8f1d"
+		},
+		{
+			"path": "pi/chord/src/store/allocator.ts",
+			"sha256": "a937b6d24d9de66b1e87360e01d3cd8f827b8c03857f949adb4168aace251104"
+		},
+		{
+			"path": "pi/chord/src/store/applier.ts",
+			"sha256": "aea39b1fad65eb5bb491f6b76c0443b39461bc759e0cbb55f95a84276c6d63df"
+		},
+		{
+			"path": "pi/chord/src/store/apply-batch.ts",
+			"sha256": "48588d52f72b97d5e54bec130b2312a6ab4722f809e2b0fcd795ccdd6c03fc0b"
+		},
+		{
+			"path": "pi/chord/src/store/archive.ts",
+			"sha256": "a14c6810f0b7ffb43797b9ad2f2fa4b311fab46b3cf1711c679c19f8a1b43491"
+		},
+		{
+			"path": "pi/chord/src/store/backend.ts",
+			"sha256": "fea3f24adc32d3421267e915909df291cf94d5591f06e37e9bc42a6d65898d79"
+		},
+		{
+			"path": "pi/chord/src/store/cache-check.ts",
+			"sha256": "5acadb6bd600eef1fde4f9198068451d7dcf6969aded12d8570d5eaa4ae248c3"
+		},
+		{
+			"path": "pi/chord/src/store/cache-commit.ts",
+			"sha256": "469e5e6c9f4f3c2bd2751a7180d4fb6dee85fef49f2252a471e1833e72fcd2ca"
+		},
+		{
+			"path": "pi/chord/src/store/cache-index.ts",
+			"sha256": "9d7c8b0e7889d69d3c0addb146be76697c7c25597eadc42aea609316a7806adf"
+		},
+		{
+			"path": "pi/chord/src/store/cache-ordered.ts",
+			"sha256": "cf8acd580ea32f38a2d385a26272e06531e03c6cf0172d99688f9729f48f8648"
+		},
+		{
+			"path": "pi/chord/src/store/cache-overlay.ts",
+			"sha256": "8ec022b1ab0d53248567dcb05d763674dd9ea3c037e4a92ee6b5055dca725c02"
+		},
+		{
+			"path": "pi/chord/src/store/cache-step.ts",
+			"sha256": "07688fbb732b0af30cc444b103e67116dd63ab274a116315cb189ed66ecf2d7b"
+		},
+		{
+			"path": "pi/chord/src/store/cache.ts",
+			"sha256": "bd1bb0641f69e46c04279a7e191fb2c5d02da6d9d036f5c8c269c431871f4d66"
+		},
+		{
+			"path": "pi/chord/src/store/caches.ts",
+			"sha256": "0241fe5832d117383e8c9b1a511ed78719e1820ac0c4dac8d445be583664ce57"
+		},
+		{
+			"path": "pi/chord/src/store/catalog.ts",
+			"sha256": "3763da01e83b7b7cd5b0a80d059e2c940632f730930b4207673bf2528097e561"
+		},
+		{
+			"path": "pi/chord/src/store/claims.ts",
+			"sha256": "1da70cfe392fff78f896c5a42cb5d4d8d38b7d785f1c2665302e46637d216fc4"
+		},
+		{
+			"path": "pi/chord/src/store/column-set.ts",
+			"sha256": "962ed10003e5e4d13ede2ea1ec985ff38201685652f1687cfb82b4d50727a103"
+		},
+		{
+			"path": "pi/chord/src/store/columns.ts",
+			"sha256": "0c038c2bca39e550d11def2ebbcadb757005ee330c8e83864378c4eea14139a8"
+		},
+		{
+			"path": "pi/chord/src/store/decoded-rows.ts",
+			"sha256": "70463ecfffc42a61914fd1c97efad0e0c654f6f8d70df700ed45b20c5553cec4"
+		},
+		{
+			"path": "pi/chord/src/store/engine.ts",
+			"sha256": "983ef404be823394e0a3352e3b38e977752a54778635f78b7ab5deaf7da92392"
+		},
+		{
+			"path": "pi/chord/src/store/evaluate.ts",
+			"sha256": "7df0f0f508045a41d7fe334e3cc41dd1e04b6c1e55a65b916a5e18f94eec773a"
+		},
+		{
+			"path": "pi/chord/src/store/export.ts",
+			"sha256": "385b0bd97cd59eeb065e917ae063137009ea16169b6c1ac9026c60c6c2d53da5"
+		},
+		{
+			"path": "pi/chord/src/store/expression.ts",
+			"sha256": "170c81034c31887cbf8a7c9321a75a2b5996883971934b2401ab86f586221dc6"
+		},
+		{
+			"path": "pi/chord/src/store/host-column.ts",
+			"sha256": "16ea958e9c90f616b3e7c84e9b92c59159a1f582378da3f5462a9f922f44e422"
+		},
+		{
+			"path": "pi/chord/src/store/host-data.ts",
+			"sha256": "61c7fa66de08182cb74411c35459fefbaed9f7b982e90c210661a593a7f38643"
+		},
+		{
+			"path": "pi/chord/src/store/import-migration.ts",
+			"sha256": "945dc9874e58f47b2122371452cde7ce7c2c993c7be48e318f36fac03802eedc"
+		},
+		{
+			"path": "pi/chord/src/store/import.ts",
+			"sha256": "c646e0f0141121cf8c5833da895a8b6f822195ca3a5b2836b66dc53f44f0aca4"
+		},
+		{
+			"path": "pi/chord/src/store/index.ts",
+			"sha256": "80fd65496d5f717c0c766ce62e91cf5dba071cfd02dc21ec3da0391313a17486"
+		},
+		{
+			"path": "pi/chord/src/store/interner.ts",
+			"sha256": "74bcb5b8232b46d6a49dc6213646e5c350c1266787a54da4560e4afd8f8bbcdc"
+		},
+		{
+			"path": "pi/chord/src/store/json-column.ts",
+			"sha256": "c8e3deea36a652a482ded5791a9e166049073bbdb219463833b59ed071fb2fb6"
+		},
+		{
+			"path": "pi/chord/src/store/jsonl.ts",
+			"sha256": "12ef626fe20eb7fa4412e3a931fb816ac3b98dbd143c7270f29db0f713c0f5c6"
+		},
+		{
+			"path": "pi/chord/src/store/live-query.ts",
+			"sha256": "757f604b65900a6be77a6c5974e31b08ca8729fc19c4ca992e1de300ed8e681b"
+		},
+		{
+			"path": "pi/chord/src/store/open-query.ts",
+			"sha256": "3b1daf3a87056f8df7643d8b66a4054bb2ffc52757cdb6d15cff7cdb4c4e50d3"
+		},
+		{
+			"path": "pi/chord/src/store/outbox.ts",
+			"sha256": "39239a43dd99bab62dc6f0b460308ece1263c58d4646e5752eea561f76515390"
+		},
+		{
+			"path": "pi/chord/src/store/page.ts",
+			"sha256": "4cdb3129255eac029278d9ffb9085bc1f5ce35075085668b67395a44cdfaf3cc"
+		},
+		{
+			"path": "pi/chord/src/store/query.ts",
+			"sha256": "f6a19d8d0889ff43e6484be68b513da2844af8b199391368c3210749806c2865"
+		},
+		{
+			"path": "pi/chord/src/store/ranged.ts",
+			"sha256": "ecaddd255a6a0e497700dfcec98669942979cb08c29f51cf2f07bc082fc689aa"
+		},
+		{
+			"path": "pi/chord/src/store/read-index.ts",
+			"sha256": "3cbb72620f69a0e0ddaacd71626008d67f8273b97152a9e84023b2dd00467cd4"
+		},
+		{
+			"path": "pi/chord/src/store/read-plan.ts",
+			"sha256": "dbd0b7d22d24b12fa6ff31f048eefa7f5892fef5855f0aa7aa311c6ad40c90b8"
+		},
+		{
+			"path": "pi/chord/src/store/read.ts",
+			"sha256": "88a92cc074b32e43935d286331c838ebea0a5ece17b13a211c974d1d84b83650"
+		},
+		{
+			"path": "pi/chord/src/store/reads.ts",
+			"sha256": "a831356fa184706deec36670a5256b5c22bbe743d8380fd76ba65a7deef1fb2f"
+		},
+		{
+			"path": "pi/chord/src/store/refusal.ts",
+			"sha256": "a59ca45f3bc2659a1e074d5a317651ac5de92062618b4180904e1c41eaa96481"
+		},
+		{
+			"path": "pi/chord/src/store/rows.ts",
+			"sha256": "2e5465f734ca7521e60d8eed11373c453c2d8768256a390673eb869ea37f98c8"
+		},
+		{
+			"path": "pi/chord/src/store/schema.ts",
+			"sha256": "9556e4c49a8ef0c57c862e5511bcd9774b0099d3361aa7b1fe67db6a5f8cb15d"
+		},
+		{
+			"path": "pi/chord/src/store/shared-read.ts",
+			"sha256": "996df520ee853647508e7ea1e16de3ba8d0194053da936977caa3d98ff35fe92"
+		},
+		{
+			"path": "pi/chord/src/store/skip.ts",
+			"sha256": "e29cfe987b1a6b67ee97f7006f35096723d56ce51061c8b737d9bf5cbfd02aa0"
+		},
+		{
+			"path": "pi/chord/src/store/sql.ts",
+			"sha256": "6e00219f8d649076e1523f6c544990761e43b48c5c4e41825a81426accf29f5f"
+		},
+		{
+			"path": "pi/chord/src/store/step.ts",
+			"sha256": "6e34052295fbc4be0c67d9d7864b50659cf13922f9725fedca3286136d3520e5"
+		},
+		{
+			"path": "pi/chord/src/store/store.ts",
+			"sha256": "a82b071006dd20da577813f7416c83dd049c4e47e39f57f4643dda8a58253bda"
+		},
+		{
+			"path": "pi/chord/src/store/table-changes.ts",
+			"sha256": "fed8a6f4c3fb390f3c187f09c4acd05c9eb4624a613a865a844c82ee011952e0"
+		},
+		{
+			"path": "pi/chord/src/store/table-evolve.ts",
+			"sha256": "785a16b8ec3921c9511efbf70dacd9312a0a52af89d290f53a3a9e1fed84d848"
+		},
+		{
+			"path": "pi/chord/src/store/table-handle.ts",
+			"sha256": "f1e957682ceedda33b40a278cf38aa3ec8af399795a5100f32ee21c42ae07712"
+		},
+		{
+			"path": "pi/chord/src/store/table-history.ts",
+			"sha256": "f4bad1b09a27e0113cf4ebc1b05ee4de0e96de3f155c65d5f88f18c76a719564"
+		},
+		{
+			"path": "pi/chord/src/store/table-migration.ts",
+			"sha256": "235415cb39b6c15c22410c141d46f8e657351be32381851a807f52c398989eac"
+		},
+		{
+			"path": "pi/chord/src/store/table-writes.ts",
+			"sha256": "17687d3ee6091abfb20d2707b26c1fff8950576e130d678b85fc38c245027668"
+		},
+		{
+			"path": "pi/chord/src/store/table.ts",
+			"sha256": "7ef8cb3a6793faae62876dc5b21ef52d6cd6c082a1abe620af0364cfab862d05"
+		},
+		{
+			"path": "pi/chord/src/store/text.ts",
+			"sha256": "1549b41f3974919ba25440a542eff1973d03cecb9d45d95e0506a8ed214e1638"
+		},
+		{
+			"path": "pi/chord/src/store/window-rows.ts",
+			"sha256": "669f997fffec9d21038047d943f600c5ebb657ac727fa98955e6675d9457aaa4"
+		},
+		{
+			"path": "pi/chord/src/store/window.ts",
+			"sha256": "caef670c89ca1795e4e3dcc919025fbbb8e0d3bdabe4000bbdd0f2a6e4823d17"
+		},
+		{
+			"path": "pi/chord/src/surfaces/active-language.ts",
+			"sha256": "b669c26959b383afe461929da3c8ff79f1446203575e3d81c177e1bbea9d384a"
+		},
+		{
+			"path": "pi/chord/src/surfaces/active-theme.ts",
+			"sha256": "3994f60c0d267cbb1993b06e630cea8b1f70484a974f23c52fb9e9ffcf94692c"
+		},
+		{
+			"path": "pi/chord/src/surfaces/client.ts",
+			"sha256": "e8da207424831446b32b01ba11591fa66bf252f34b443b87a5adabb82ea972f9"
+		},
+		{
+			"path": "pi/chord/src/surfaces/connection.ts",
+			"sha256": "e5824ef2a601bfa998dcf5ae9225cd496a31502d2ce7f77df57310779ea09096"
+		},
+		{
+			"path": "pi/chord/src/surfaces/format.ts",
+			"sha256": "dec8851be2de5d5eaf45d04828dc8714d8e728ec93633851fe5442085116c88e"
+		},
+		{
+			"path": "pi/chord/src/surfaces/index.ts",
+			"sha256": "20a42eaa4003c1a4c6ec9bf925529da52f500cdb0fa70b685fee12400a9f9179"
+		},
+		{
+			"path": "pi/chord/src/surfaces/language.ts",
+			"sha256": "a453559a3c85b37710d5186cfe254c4e02b5ba3ce62c5d1055a6514335c7a1fa"
+		},
+		{
+			"path": "pi/chord/src/surfaces/loaded.ts",
+			"sha256": "bd847b9384ac08f25af772ab3523f0026511b298b15c97e3793d8f3f34632965"
+		},
+		{
+			"path": "pi/chord/src/surfaces/locale-choice.ts",
+			"sha256": "d91e2f37d50fe1aca1556014b069aff84c2804a9e856622f43edc3626a2887c9"
+		},
+		{
+			"path": "pi/chord/src/surfaces/messages.ts",
+			"sha256": "3bcf8b23209c0df2aa7b1be023cf79e563a6a6538b60148b86baea76931e7036"
+		},
+		{
+			"path": "pi/chord/src/surfaces/page-state.ts",
+			"sha256": "595a18765a88b7c598d92d6cabbf7acff22c3c4d11e043ba03d35f2fa62b9d15"
+		},
+		{
+			"path": "pi/chord/src/surfaces/preference.ts",
+			"sha256": "a2d409209eb635fb1097352249f783774cb8692bbc5e498c1ceb4a36f97554bd"
+		},
+		{
+			"path": "pi/chord/src/surfaces/registered.ts",
+			"sha256": "f5c25fc87437144daf0886934380edbd660bc4f059f2481047196d083c4226e7"
+		},
+		{
+			"path": "pi/chord/src/surfaces/scripts.ts",
+			"sha256": "4403a364e6ce4230e662bc5dec22edd80b2e78f7f1cc1a8db632f0d0d71dd18b"
+		},
+		{
+			"path": "pi/chord/src/surfaces/theme-choice.ts",
+			"sha256": "6072e9bb31b9b02a55eef1bb27f32f2ab665a34921cc616dd8964cb23c9d5f8d"
+		},
+		{
+			"path": "pi/chord/src/surfaces/themes.ts",
+			"sha256": "6c4a63554601141afec87ddd9677e0d889a5ccee119c4a94c098f8b02267a65b"
+		},
+		{
+			"path": "pi/chord/src/surfaces/translations.ts",
+			"sha256": "46e6a167b4c2830a503826893211f9f9a54815f14b3b54df8fb73d65a6405e36"
+		},
+		{
+			"path": "pi/chord/src/telemetry.ts",
+			"sha256": "dcecb5c9a24036440e525f6b17a68098c2765770faca8dad5087b58b5822e5a5"
+		},
+		{
+			"path": "pi/chord/src/watch.ts",
+			"sha256": "61c87972674aac408493ea94d81c44eb326978313b3363ce5ebf4067e9921f65"
+		},
+		{
+			"path": "pi/node_modules/@earendil-works/pi-telemetry/dist/index.js",
+			"sha256": "36c7065227f131fbfb47edf0b87085d47f661c0c0d52195d1b412161114a34bd"
+		},
+		{
+			"path": "pi/node_modules/@earendil-works/pi-telemetry/dist/memory.js",
+			"sha256": "48b26f2d984de512dc1b0c8d4e9527089a9c4ea361b6859a06396469299e9ae6"
+		},
+		{
+			"path": "pi/node_modules/@earendil-works/pi-telemetry/dist/metrics.js",
+			"sha256": "8774c8b24fe6beb263bfc3f1cb13cf2365101a29c30d2a7fbfb2d9ff7aca5e88"
+		},
+		{
+			"path": "pi/node_modules/@earendil-works/pi-telemetry/dist/noop.js",
+			"sha256": "9a7880859aacfcbfba3c765bf3b478c8cb0299c7fedb88dc649c64f103a0256a"
+		},
+		{
+			"path": "pi/node_modules/@earendil-works/pi-telemetry/dist/render.js",
+			"sha256": "50d3842b269917fc75c85df7200ae0f91d57f369974f3f22f3c666ab926e1cb7"
+		},
+		{
+			"path": "pi/node_modules/@earendil-works/pi-telemetry/package.json",
+			"sha256": "74bf42bd656e7dae96bfd9937901a09d4c124a52edf70da77c80c8f5dce134e3"
+		},
+		{
+			"path": "pi/schema/THIRD_PARTY_NOTICES/typebox-LICENSE",
+			"sha256": "e8a7cc256941a26ba8234f04390165243a4d42f74fd6491934140605bf7eae2d"
+		},
+		{
+			"path": "pi/schema/package.json",
+			"sha256": "7adb46df5faccc12fa34dc5b68620627678efcf8d339673dd2688972a618d7b2"
+		},
+		{
+			"path": "pi/schema/src/annotations.ts",
+			"sha256": "026b1ced7f5bf5b226403da294b03eb084c5609e607ecc7c5e49d7f7154fd545"
+		},
+		{
+			"path": "pi/schema/src/builders.ts",
+			"sha256": "24ddac642ce8dc3b7ee61b7fb5b406e8a4e5f120383f9c4b0f761e1dc3eeebdc"
+		},
+		{
+			"path": "pi/schema/src/checks.ts",
+			"sha256": "2f8f2bfbc03da9af440cc76d0b72714f31c65ec1e4afb4bdddcb319d5498e6fd"
+		},
+		{
+			"path": "pi/schema/src/coerce.ts",
+			"sha256": "24082dc163740800b6e692e33ace6af4659c974d07d2be1f8b2a2b58c0d873e5"
+		},
+		{
+			"path": "pi/schema/src/compiler.ts",
+			"sha256": "68d686ea84b1340e3f2c247e6f5aaf76049e42cff3199636f7059c58821a92e4"
+		},
+		{
+			"path": "pi/schema/src/explain.ts",
+			"sha256": "660f5da517156522da13b6d4d0971c5454be5a407a9d311e25df2d47bf573fda"
+		},
+		{
+			"path": "pi/schema/src/index.ts",
+			"sha256": "a346d771ead9f32e78c3823df38547486528f53b8026db7ec3f83cec36465688"
+		},
+		{
+			"path": "pi/schema/src/resolver.ts",
+			"sha256": "f928532fb72d5f6ee7bebbdc9207dee63ee2a465644e1ff238a237e6b38c720c"
+		},
+		{
+			"path": "pi/schema/src/shared.ts",
+			"sha256": "9625cd5c7708d645724451bf9ad25112b7bbbef022df7b5c7028ba25c131e0df"
+		},
+		{
+			"path": "pi/schema/src/validator.ts",
+			"sha256": "173734355e3c770dad137503635e87e2438fc2769f37800470cb0b555ea182cd"
+		}
+	]
+}
