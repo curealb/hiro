@@ -16,8 +16,20 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/configroot"
 )
 
-const usage = "Usage: /purge status | /purge deepseek on|off|list | /purge deepseek use <name> | /purge deepseek source <path>"
 const promptDir = "purge/deepseek"
+
+const helpText = `DeepSeek system prompt (strict mode)
+/purge help                    Show this help
+/purge status                  Show the switch and selected file
+/purge deepseek list           List prompts (* marks the selection)
+/purge deepseek use <name>     Select a file by name without .md
+/purge deepseek source <path>  Select a custom file
+/purge deepseek on             Replace the system prompt on the next DeepSeek run
+/purge deepseek off            Restore the default system prompt
+
+Put .md files in ` + promptDir + `/ under your agent directory.
+Selection and switch are saved separately. Strict mode sends the entire
+body after YAML frontmatter plus the working directory.`
 
 // Settings is the user settings layer shared by the CLI's sessions.
 type Settings interface {
@@ -156,6 +168,10 @@ func (c config) status(dir string) (string, error) {
 }
 
 func command(settings Settings, args string) (string, error) {
+	args = strings.TrimSpace(args)
+	if args == "help" {
+		return helpText, nil
+	}
 	if settings == nil {
 		return "", errors.New("purge: user settings unavailable")
 	}
@@ -164,7 +180,6 @@ func command(settings Settings, args string) (string, error) {
 		return "", err
 	}
 	dir := settings.AgentDir()
-	args = strings.TrimSpace(args)
 	switch args {
 	case "", "status":
 		if c.Enabled {
@@ -191,7 +206,7 @@ func command(settings Settings, args string) (string, error) {
 		} else if source, ok := strings.CutPrefix(args, "deepseek source "); ok {
 			c.Source = strings.TrimSpace(source)
 		} else {
-			return "", errors.New(usage)
+			return "", errors.New("unknown /purge command or missing argument. See /purge help")
 		}
 	}
 	if args != "deepseek off" {
@@ -214,7 +229,7 @@ func command(settings Settings, args string) (string, error) {
 func Factory(settings Settings) extension.ExtensionFactory {
 	return func(pi extension.API) error {
 		pi.RegisterCommand("purge", extension.CommandOptions{
-			Description: "Manage the DeepSeek system prompt. " + usage,
+			Description: "Manage the DeepSeek system prompt. See /purge help for commands.",
 			Handler: func(ctx context.Context, args string) error {
 				message, err := command(settings, args)
 				if err != nil {

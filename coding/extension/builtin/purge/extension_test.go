@@ -12,6 +12,18 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
 )
 
+func TestPurgeHelpWithoutSettings(t *testing.T) {
+	got, err := command(nil, "  help  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, subcommand := range []string{"help", "status", "deepseek list", "deepseek use <name>", "deepseek source <path>", "deepseek on", "deepseek off"} {
+		if !strings.Contains(got, "/purge "+subcommand) {
+			t.Errorf("help missing %q", subcommand)
+		}
+	}
+}
+
 func TestPurgePersistence(t *testing.T) {
 	dir, cwd := t.TempDir(), t.TempDir()
 	path := filepath.Join(dir, "settings.json")

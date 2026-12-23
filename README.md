@@ -56,16 +56,16 @@ coding.AgentSession.Prompt()                coding/session_prompt.go, coding/ses
 
 ## DeepSeek 系统提示词
 
-Go 内置扩展 [builtin:purge](coding/extension/builtin/purge/) 默认关闭，无需安装 Node.js。将 UTF-8 提示词文件放入用户 Agent 目录下的 `purge/deepseek/`（默认 `~/.pig/agent/purge/deepseek/`）。例如，放入 `coding.md` 和 `review.md` 后可执行以下命令。
+Go 内置扩展 [builtin:purge](coding/extension/builtin/purge/) 默认关闭，无需安装 Node.js。在会话中执行 `/purge help` 查看命令。将 [编程与逆向分析模板](examples/purge/code-re.md) 复制到用户 Agent 目录下的 `purge/deepseek/`（默认 `~/.pig/agent/purge/deepseek/`），然后执行以下命令。
 
 ```text
 /purge deepseek list
-/purge deepseek use coding
+/purge deepseek use code-re
 /purge deepseek on
-/purge deepseek use review
 /purge status
-/purge deepseek off
 ```
+
+执行 `/purge deepseek off` 恢复默认系统提示词。
 
 `list` 用 `*` 标记当前选择。`use` 按去掉 `.md` 的文件名切换，保留开关状态。开启时，下一轮 DeepSeek 请求使用新文件。读取时会去掉文件开头由两行 `---` 包围的 YAML 元数据，原文件保持不变。文件不可用、元数据解析失败或正文为空时，切换失败并保留之前的选择。
 
