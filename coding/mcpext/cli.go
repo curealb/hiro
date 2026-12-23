@@ -265,10 +265,10 @@ func (c *mcpCLI) parseOptions(args []string, known map[string]optionKind, maxPos
 func RunMcpCommand(ctx context.Context, args []string, options McpCommandOptions) int {
 	c := &mcpCLI{options: options, app: options.AppName, dir: options.ConfigDirName, log: options.Log, error: options.Error}
 	if c.app == "" {
-		c.app = "pig"
+		c.app = "hiro"
 	}
 	if c.dir == "" {
-		c.dir = ".pig"
+		c.dir = ".hiro"
 	}
 	if c.log == nil {
 		c.log = func(line string) { _, _ = fmt.Fprintln(os.Stdout, line) }
@@ -873,7 +873,7 @@ func (c *mcpCLI) login(ctx context.Context, entry McpServerEntry, connection *Co
 		Settings:  settings,
 		Challenge: connection.Challenge(),
 		Prompt:    &redirectPrompt{cli: c, name: name},
-		AppName:   "pig",
+		AppName:   "hiro",
 	})
 	cancelSignIn()
 	if err != nil {

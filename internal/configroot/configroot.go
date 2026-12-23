@@ -55,6 +55,9 @@ func isAbsolutePath(path string) bool {
 // A relative XDG_CONFIG_HOME (after ~ expansion) is ignored per the XDG Base Directory Specification and falls through to ~/.pig. It returns an error,
 // never a relative path, when the home directory is needed and cannot be found.
 func Resolve() (string, error) {
+	if v := os.Getenv("HIRO_HOME"); v != "" {
+		return ExpandHome(v)
+	}
 	if v := os.Getenv("PIG_HOME"); v != "" {
 		return ExpandHome(v)
 	}
@@ -64,28 +67,28 @@ func Resolve() (string, error) {
 			return "", err
 		}
 		if isAbsolutePath(base) {
-			return filepath.Join(base, "pig"), nil
+			return filepath.Join(base, "hiro"), nil
 		}
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("locate home directory: %w", err)
 	}
-	return filepath.Join(home, ".pig"), nil
+	return filepath.Join(home, ".hiro"), nil
 }
 
-// CacheRoot returns the directory for rebuildable extension build caches: $XDG_CACHE_HOME/pig when PIG_HOME is unset, configRoot is the ambient
+// CacheRoot returns the directory for rebuildable extension build caches: $XDG_CACHE_HOME/hiro when HIRO_HOME/PIG_HOME is unset, configRoot is the ambient
 // config root, and XDG_CACHE_HOME expands to an absolute path; otherwise <configRoot>/cache. Relative XDG_CACHE_HOME values are ignored per the XDG
 // Base Directory Specification.
 func CacheRoot(configRoot string) string {
 	if strings.TrimSpace(configRoot) == "" {
 		configRoot = Dir()
 	}
-	if os.Getenv("PIG_HOME") == "" {
+	if os.Getenv("HIRO_HOME") == "" && os.Getenv("PIG_HOME") == "" {
 		if resolved, err := Resolve(); err == nil && filepath.Clean(configRoot) == filepath.Clean(resolved) {
 			if v := os.Getenv("XDG_CACHE_HOME"); v != "" {
 				if base, err := ExpandHome(v); err == nil && isAbsolutePath(base) {
-					return filepath.Join(base, "pig")
+					return filepath.Join(base, "hiro")
 				}
 			}
 		}

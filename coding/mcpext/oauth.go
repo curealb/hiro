@@ -396,7 +396,7 @@ type McpAuthProviderOptions struct {
 
 // NewMcpAuthProvider is pi-mcp's [oauth.CreateMcpAuthProvider] with pi's client identity.
 func NewMcpAuthProvider(options McpAuthProviderOptions) oauth.McpAuthProvider {
-	appName := cmp.Or(options.AppName, "pig")
+	appName := cmp.Or(options.AppName, "hiro")
 	return oauth.CreateMcpAuthProvider(oauth.McpAuthProviderOptions{
 		ServerURL: options.ServerURL,
 		Store:     options.Store,
@@ -450,7 +450,7 @@ type SignInOptions struct {
 // flow against a loopback callback or a pasted redirect URL. Tokens are saved to the store. Ending ctx stops the sign-in at any step with
 // [oauth.McpSignInCancelledError]; requests to the authorization server are also time-limited.
 func SignInMcpServer(ctx context.Context, options SignInOptions) error {
-	appName := cmp.Or(options.AppName, "pig")
+	appName := cmp.Or(options.AppName, "hiro")
 	settings := piSettings(options.Settings, appName)
 	documents := piClientMetadataDocuments()
 	loopback, err := oauth.ListenForLoopbackSignIn(ctx, oauth.ListenForLoopbackSignInOptions{

@@ -272,7 +272,7 @@ func NewConnection(options ConnectionOptions) (*Connection, error) {
 	}
 	c.lifetime, c.endLifetime = context.WithCancel(context.Background())
 	if c.clientName == "" {
-		c.clientName = "pig"
+		c.clientName = "hiro"
 	}
 	if c.clientVersion == "" {
 		c.clientVersion = pigversion.Version

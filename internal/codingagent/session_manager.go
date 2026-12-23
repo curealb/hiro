@@ -251,7 +251,7 @@ func loadSessionFile(path string) (*Session, error) {
 			return nil, fmt.Errorf("session: empty file: %s", path)
 		}
 		// pig divergence (D2): the message names pig where Pi's names pi ("Product name in messages").
-		return nil, fmt.Errorf("Session file is not a valid pig session: %s", path)
+		return nil, fmt.Errorf("Session file is not a valid hiro session: %s", path)
 	}
 	return session, nil
 }
@@ -317,7 +317,7 @@ func (sm *SessionManager) Clone(source *Session, leafID string) (*Session, error
 		}
 		if empty {
 			// pig divergence (D2): the message names pig where Pi's names pi ("Product name in messages").
-			return nil, fmt.Errorf("Session file is not a valid pig session: %s", path)
+			return nil, fmt.Errorf("Session file is not a valid hiro session: %s", path)
 		}
 	} else {
 		records := []FileEntry{header}

@@ -22,9 +22,9 @@ func rgb(t *testing.T, c color.RGBA) tui.Color {
 	return value
 }
 
-// letter is the expected color of letter n: ramp rows 7 to 9, or the period color where those are too pale for a light background.
+// letter is the expected color of letter n (0..3 for H, i, r, o): ramp rows 6 to 9, or the period color where those are too pale for a light background.
 func letter(logo piglogin.Logo, n int) color.RGBA {
-	c := logo.Ramp[7+n]
+	c := logo.Ramp[6+n]
 	l := lum(c)
 	if 1.05/(l+0.05) >= 3 && (l+0.05)/0.05 >= 3 {
 		return c
@@ -54,7 +54,7 @@ func TestTextMarkIsALegibleOneLinePiG(t *testing.T) {
 			mark := piglogin.TextMark(variant, mode)
 			logo := piglogin.LogoFor(variant)
 			fg := func(c color.RGBA) string { return tui.ForegroundAnsi(rgb(t, c), mode) }
-			want := "\x1b[1m" + fg(letter(logo, 0)) + "P" + fg(letter(logo, 1)) + "i" + fg(letter(logo, 2)) + "G" + fg(logo.Period) + "." + reset
+			want := "\x1b[1m" + fg(letter(logo, 0)) + "H" + fg(letter(logo, 1)) + "i" + fg(letter(logo, 2)) + "r" + fg(letter(logo, 3)) + "o" + reset
 			if mark != want {
 				t.Errorf("%s/%s: text mark = %q, want %q", variant.ID, mode, mark, want)
 			}

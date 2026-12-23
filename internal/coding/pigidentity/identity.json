@@ -1,11 +1,11 @@
 {
-  "attributionName": "PiG",
-  "attributionUrl": "https://github.com/Pi-in-Go/PiG",
+  "attributionName": "Hiro",
+  "attributionUrl": "https://github.com/curealb/hiro",
   "attributionCategory": "cli-agent",
-  "codexOriginator": "pig",
-  "chatgptAgentName": "PiG",
-  "xaiReferrer": "pig",
-  "agentMarker": "pig",
-  "userAgentProduct": "pig",
-  "hostedOrigin": "https://pi-in-go.dev"
+  "codexOriginator": "hiro",
+  "chatgptAgentName": "Hiro",
+  "xaiReferrer": "hiro",
+  "agentMarker": "hiro",
+  "userAgentProduct": "hiro",
+  "hostedOrigin": "https://github.com/curealb/hiro"
 }

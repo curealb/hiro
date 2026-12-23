@@ -27,7 +27,7 @@ import (
 	"github.com/Pi-in-Go/PiG/tui"
 )
 
-const appName = "pig"
+const appName = "hiro"
 
 // The binary carries each asset gzip-compressed (about 277 KB of text becomes 80 KB); the uncompressed files are the vendored source in assets/src, a data-only directory outside the root module zip,
 // and TestEmbeddedAssetsMatchSources fails when a .gz does not inflate to its source. Refresh them with go generate after a pin bump.

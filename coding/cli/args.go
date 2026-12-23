@@ -536,6 +536,16 @@ func printHelp(w io.Writer, color bool, extensionFlags ...extension.ExtensionFla
 		}
 	}
 	text := stripHelp(out.String())
+	text = strings.NewReplacer(
+		"pig - ", "hiro - ",
+		"  pig ", "  hiro ",
+		"Usage:\n  pig ", "Usage:\n  hiro ",
+		"PiG Commands:", "Hiro Commands:",
+		"Update pig,", "Update hiro,",
+		"[source|self|pig]", "[source|self|hiro]",
+		"~/.pig", "~/.hiro",
+		".pig/", ".hiro/",
+	).Replace(text)
 	if color {
 		lines := strings.Split(text, "\n")
 		for i, line := range lines {

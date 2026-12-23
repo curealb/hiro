@@ -51,7 +51,7 @@ Use --verbose to stream toolchain output. Progress is written to stderr.
 		writeCLIError(stderr, fmt.Sprint(progress.Failure(err)), false)
 		return 1
 	}
-	buildprogress.Phase(ctx, "Resolving source", "Locating the PiG checkout and output path")
+	buildprogress.Phase(ctx, "Resolving source", "Locating the Hiro checkout and output path")
 
 	root, err := findPigSourceRoot()
 	if err != nil {
@@ -70,7 +70,7 @@ Use --verbose to stream toolchain output. Progress is written to stderr.
 
 	build := gitShortCommit(root)
 	ldflags := fmt.Sprintf("-s -w -X github.com/Pi-in-Go/PiG/coding/cli.Build=%s", build)
-	buildprogress.Phase(ctx, "Compiling and linking Go binary", "PiG → "+target+" (includes module resolution)")
+	buildprogress.Phase(ctx, "Compiling and linking Go binary", "Hiro → "+target+" (includes module resolution)")
 	buildArgs := buildprogress.ToolArgs(ctx, "go", []string{"build", "-buildvcs=false", "-trimpath", "-ldflags", ldflags, "-o", target, "./cmd/pig"})
 	goToolchain, err := toolchain.ResolveGo()
 	if err != nil {

@@ -47,7 +47,7 @@ func (m *InteractiveMode) runAPIKeyLogin(provider tui.OAuthProvider) error {
 	authPath := filepath.Join(m.opts.AgentDir, "auth.json")
 	if method.Login == nil {
 		dialog = m.newLoginDialog(provider.Name, func() { cancel(errLoginAborted) }, provider.Name+" setup")
-		dialog.ShowInfo(method.Name+" is configured outside pig.", nil, true)
+		dialog.ShowInfo(method.Name+" is configured outside hiro.", nil, true)
 		go func() { <-ctx.Done(); done <- nil }()
 		if err := m.runAuthDialog(ctx, cancel, dialog, nil, nil, done); err != nil {
 			return err

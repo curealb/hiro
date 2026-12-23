@@ -23,7 +23,7 @@ const Name = "pig-login"
 // active sprite's head, so an extension replaces it with setHeader exactly as in Pi. `/sprite preview` shows a sprite's
 // full art, the wordmark and the pig, in an overlay until a key is pressed.
 func Extension(pi extension.API) error {
-	pi.RegisterCommand("sprite", extension.CommandOptions{Description: "Select the PiG login sprite.", Handler: selectSprite})
+	pi.RegisterCommand("sprite", extension.CommandOptions{Description: "Select the Hiro login sprite.", Handler: selectSprite})
 	return nil
 }
 
@@ -99,7 +99,7 @@ func selectSpriteInteractively(ctx context.Context) error {
 const CreateOption = "Create your own..."
 
 // CreateHint explains how to create a sprite.
-const CreateHint = "To create your own sprite: log in with /login and pick a model with /model, then run /sprite create and describe your pig. PiG writes a sprite extension and loads it with /reload."
+const CreateHint = "To create your own sprite: log in with /login and pick a model with /model, then run /sprite create and describe your sprite. Hiro writes a sprite extension and loads it with /reload."
 
 // CreateNeedsModel is what `/sprite create` shows when no model is selected.
 const CreateNeedsModel = "Designing a sprite needs a working model. Run /login to log into a provider, select a model with /model, then run /sprite create."

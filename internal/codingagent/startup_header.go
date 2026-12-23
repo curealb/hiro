@@ -207,9 +207,9 @@ func drawBuiltInHeader(in builtInHeaderKey, bindings *tui.TUIKeybindingsManager,
 	}
 	// pig divergence (D2): self-help names PiG rather than the separate Pi executable.
 	// pig additive (D92): without the docs bundle there are no docs to look up.
-	onboarding := themeFg(theme.Dim, "PiG can explain its own features and look up its docs. Ask it how to use or extend PiG.")
+	onboarding := themeFg(theme.Dim, "Hiro can explain its own features and look up its docs. Ask it how to use or extend Hiro.")
 	if pigstrip.Has(pigstrip.ListFeatures, pigstrip.Docs) {
-		onboarding = themeFg(theme.Dim, "PiG can explain its own features. Ask it how to use or extend PiG.")
+		onboarding = themeFg(theme.Dim, "Hiro can explain its own features. Ask it how to use or extend Hiro.")
 	}
 	text := instructions + "\n\n" + onboarding
 	if !drawHead {
@@ -220,6 +220,16 @@ func drawBuiltInHeader(in builtInHeaderKey, bindings *tui.TUIKeybindingsManager,
 			area = builtInHeaderLogoArea{visible: true, column: 1, columns: piglogin.TextMarkWidth, rows: 1}
 		}
 		return tui.NewPaddedText(text, 1, 0, nil).Render(width), &area
+	}
+	if img := piglogin.SpriteImageComponent(variant, 14, 7); img != nil {
+		imgLines := img.Render(width)
+		textLines := tui.NewPaddedText(text, 1, 0, nil).Render(width)
+		lines := make([]string, 0, len(imgLines)+1+len(textLines))
+		lines = append(lines, imgLines...)
+		lines = append(lines, "")
+		lines = append(lines, textLines...)
+		area := builtInHeaderLogoArea{visible: true, column: 0, columns: 14, rows: len(imgLines)}
+		return lines, &area
 	}
 	area := builtInHeaderLogoArea{visible: true, column: 1, columns: piglogin.HeadCells, rows: piglogin.HeadRows}
 	return headBesideText(piglogin.HeadLines(variant, mode), text, width), &area

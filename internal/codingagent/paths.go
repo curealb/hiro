@@ -16,7 +16,7 @@ import (
 )
 
 // AppName is the binary/CLI name, independent of the selected configuration directories.
-const AppName = "pig"
+const AppName = "hiro"
 
 // PackageName is PiG's npm package: the launcher that a global npm-family
 // install owns and that the signed update manifest names. Mirrors upstream
@@ -49,8 +49,8 @@ const ENV_AGENT_DIR = "PIG_CODING_AGENT_DIR"
 // Mirrors upstream ENV_SESSION_DIR export.
 const ENV_SESSION_DIR = "PIG_CODING_AGENT_SESSION_DIR"
 
-// pig divergence (D2): title says "PiG", not "pi": separate binary and config root.
-const APP_TITLE = "PiG"
+// pig divergence (D2): title says "Hiro", separate binary and config root.
+const APP_TITLE = "Hiro"
 
 // AgentDir returns the writable agent directory. Shared mode uses Pi's environment override; otherwise it uses PiG's. Both expand a leading tilde. It panics
 // with a [configroot.UnresolvedError] when the home directory is needed and unavailable; [ResolveAgentDir] reports that as an error.

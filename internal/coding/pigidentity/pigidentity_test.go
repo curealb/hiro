@@ -12,14 +12,14 @@ import (
 // rewriting both sides.
 func TestIdentityValuesAreThePiGBrand(t *testing.T) {
 	want := map[string]string{
-		"AttributionName":     "PiG",
-		"AttributionURL":      "https://github.com/Pi-in-Go/PiG",
+		"AttributionName":     "Hiro",
+		"AttributionURL":      "https://github.com/curealb/hiro",
 		"AttributionCategory": "cli-agent",
-		"CodexOriginator":     "pig",
-		"XAIReferrer":         "pig",
-		"AgentMarker":         "pig",
-		"UserAgentProduct":    "pig",
-		"HostedOrigin":        "https://pi-in-go.dev",
+		"CodexOriginator":     "hiro",
+		"XAIReferrer":         "hiro",
+		"AgentMarker":         "hiro",
+		"UserAgentProduct":    "hiro",
+		"HostedOrigin":        "https://github.com/curealb/hiro",
 	}
 	got := map[string]string{
 		"AttributionName":     AttributionName,

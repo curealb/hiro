@@ -103,16 +103,20 @@ func (c *FirstTimeSetupComponent) update() {
 	c.Clear()
 	c.Add(tui.NewDynamicBorder())
 	c.Add(tui.NewSpacer(1))
-	c.Add(tui.NewPaddedText(strings.Join(piglogin.HeadLines(c.logoSprite(), t.GetColorMode()), "\n"), 1, 0, nil))
+	if img := piglogin.SpriteImageComponent(c.logoSprite(), 14, 8); img != nil {
+		c.Add(img)
+	} else {
+		c.Add(tui.NewPaddedText(strings.Join(piglogin.HeadLines(c.logoSprite(), t.GetColorMode()), "\n"), 1, 0, nil))
+	}
 	c.Add(tui.NewSpacer(1))
 	// pig divergence (D88): the welcome names PiG where Pi's names APP_NAME.
-	c.Add(tui.NewPaddedText(t.Fg("accent", tui.ChalkBold("Welcome to PiG, the minimal coding agent.")), 1, 0, nil))
+	c.Add(tui.NewPaddedText(t.Fg("accent", tui.ChalkBold("Welcome to Hiro, the minimal coding agent.")), 1, 0, nil))
 	c.Add(tui.NewSpacer(1))
 
 	switch c.step {
 	case firstTimeSetupStepSprite:
 		c.Add(tui.NewPaddedText(t.Fg("text", "Pick a sprite."), 1, 0, nil))
-		c.Add(tui.NewPaddedText(t.Fg("muted", "The pig your header shows. Change it anytime with /sprite."), 1, 0, nil))
+		c.Add(tui.NewPaddedText(t.Fg("muted", "The sprite your header shows. Change it anytime with /sprite."), 1, 0, nil))
 		c.Add(tui.NewSpacer(1))
 		labels := make([]string, len(c.sprites)+1)
 		for i, sprite := range c.sprites {
@@ -127,7 +131,7 @@ func (c *FirstTimeSetupComponent) update() {
 		}
 	default:
 		c.Add(tui.NewPaddedText(t.Fg("text", FirstTimeSetupQuestion), 1, 0, nil))
-		c.Add(tui.NewPaddedText(t.Fg("muted", "Opting in stores a tracking identifier in settings.json and enables anonymous\nusage analytics. This helps us to better debug, reproduce, and resolve issues\nand bugs within PiG. You can observe what is shared using /privacy and make\nchanges anytime in settings.json."), 1, 0, nil))
+		c.Add(tui.NewPaddedText(t.Fg("muted", "Opting in stores a tracking identifier in settings.json and enables anonymous\nusage analytics. This helps us to better debug, reproduce, and resolve issues\nand bugs within Hiro. You can observe what is shared using /privacy and make\nchanges anytime in settings.json."), 1, 0, nil))
 		c.Add(tui.NewSpacer(1))
 		labels := make([]string, len(firstTimeSetupAnalyticsOptions))
 		for i, option := range firstTimeSetupAnalyticsOptions {

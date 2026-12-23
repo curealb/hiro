@@ -595,7 +595,7 @@ func NewSettingsSelectorComponent(config SettingsConfig, callbacks SettingsCallb
 		toggle("block-images", "Block images", "Prevent images from being sent to LLM providers", config.BlockImages),
 		toggle("skill-commands", "Skill commands", "Register skills as /skill:name commands", config.EnableSkillCommands),
 		// pig divergence (D2): the description names PiG where Pi's names Pi ("Product name in messages").
-		toggle("show-hardware-cursor", "Show hardware cursor", "Use the terminal cursor instead of PiG's drawn cursor", config.ShowHardwareCursor),
+		toggle("show-hardware-cursor", "Show hardware cursor", "Use the terminal cursor instead of Hiro's drawn cursor", config.ShowHardwareCursor),
 		cycle("editor-padding", "Editor padding", "Horizontal padding for input editor (0-3)", strconv.Itoa(config.EditorPaddingX), "0", "1", "2", "3"),
 		cycle("output-padding", "Output padding", "Horizontal padding for messages, tool output, and command output", strconv.Itoa(int(config.OutputPad)), "0", "1"),
 		cycle("autocomplete-max-visible", "Autocomplete max items", "Max visible items in autocomplete dropdown (3-20)", strconv.Itoa(config.AutocompleteMaxVisible), "3", "5", "7", "10", "15", "20"),
@@ -615,7 +615,7 @@ func NewSettingsSelectorComponent(config SettingsConfig, callbacks SettingsCallb
 		cycle("double-escape-action", "Double-escape action", "Action when pressing Escape twice with empty editor", config.DoubleEscapeAction, doubleEscapeActions()...),
 		cycle("tree-filter-mode", "Tree filter mode", "Default filter when opening /tree", config.TreeFilterMode, "default", "no-tools", "user-only", "labeled-only", "all"),
 		// pig divergence (D80): configurable input privacy leaves the upstream setting order intact.
-		toggle("mask-secret-input", "Mask secret input", "PiG default: hide secret input with a count and last four characters. Differs from Pi; false restores Pi's plain-text behavior.", config.MaskSecretInput),
+		toggle("mask-secret-input", "Mask secret input", "Hiro default: hide secret input with a count and last four characters. False restores plain-text behavior.", config.MaskSecretInput),
 		tui.SettingItem{
 			ID: "warnings", Label: "Warnings", Description: "Enable or disable individual warnings", CurrentValue: "configure",
 			Submenu: func(_ string, doneWithOptions func(*string, *tui.SubmenuDoneOptions)) tui.Component {

@@ -113,7 +113,7 @@ func python3Name() string {
 }
 
 func setupStatus(stdout io.Writer) int {
-	_, _ = fmt.Fprintf(stdout, "PiG toolchains (%s/%s)\n\n", runtime.GOOS, runtime.GOARCH)
+	_, _ = fmt.Fprintf(stdout, "Hiro toolchains (%s/%s)\n\n", runtime.GOOS, runtime.GOARCH)
 	var missing []setupTool
 	for _, tool := range setupTools() {
 		location, ok := tool.find()
@@ -138,7 +138,7 @@ func setupStatus(stdout io.Writer) int {
 	for _, tool := range missing {
 		_, _ = fmt.Fprintf(stdout, "  %-10s %s\n", tool.name, tool.remedy)
 	}
-	_, _ = io.WriteString(stdout, "\nPiG runs without these tools. They are needed only for the extension languages and Piglet builds listed above.\n")
+	_, _ = io.WriteString(stdout, "\nHiro runs without these tools. They are needed only for the extension languages listed above.\n")
 	return 0
 }
 

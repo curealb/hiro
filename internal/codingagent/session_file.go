@@ -171,7 +171,7 @@ func (sm *SessionManager) Open(path string, cwdOverride ...string) (*Session, er
 		info, statErr := os.Stat(resolved)
 		if statErr == nil && info.Size() > 0 {
 			// pig divergence (D2): the message names pig where Pi's names pi ("Product name in messages").
-			return nil, fmt.Errorf("Session file is not a valid pig session: %s", resolved)
+			return nil, fmt.Errorf("Session file is not a valid hiro session: %s", resolved)
 		}
 		cwd := sm.cwd
 		if len(cwdOverride) > 0 {
@@ -242,7 +242,7 @@ func restoreSessionEntries(path string, records []FileEntry, persist bool) (*Ses
 	header, valid := records[0].(SessionHeader)
 	if !valid {
 		// pig divergence (D2): the message names pig where Pi's names pi ("Product name in messages").
-		return nil, fmt.Errorf("Session file is not a valid pig session: %s", path)
+		return nil, fmt.Errorf("Session file is not a valid hiro session: %s", path)
 	}
 	session, err := newSessionFromEntries(header.CWD, header.ID, records)
 	if err != nil {

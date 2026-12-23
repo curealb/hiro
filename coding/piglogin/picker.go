@@ -9,7 +9,7 @@ import (
 )
 
 // spritePickerTitle is the picker's title, shown by /sprite with and without a preview column.
-const spritePickerTitle = "Choose a PiG sprite"
+const spritePickerTitle = "Choose a Hiro sprite"
 
 // spriteOptions are the picker's rows: every sprite as "Name: Tagline", then the row that explains how to create one.
 func spriteOptions(variants []Variant) []string {
@@ -58,6 +58,9 @@ func spritePickerFactory(variants []Variant, options []string) extension.CustomF
 			// without one.
 			if selected < 0 || selected >= len(variants) {
 				return nil
+			}
+			if img := SpriteImageComponent(variants[selected], 14, 7); img != nil {
+				return img.Render(16)
 			}
 			return HeadLines(variants[selected], mode)
 		})

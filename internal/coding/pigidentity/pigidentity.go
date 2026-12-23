@@ -15,21 +15,21 @@ package pigidentity
 // Pi does.
 const (
 	// AttributionName replaces PI_ATTRIBUTION.name (`pi`): the OpenRouter app title, the NVIDIA invoke origin (first letter upper-cased) and the OpenCode client.
-	AttributionName = "PiG"
+	AttributionName = "Hiro"
 	// AttributionURL replaces PI_ATTRIBUTION.url (`https://pi.dev`): the OpenRouter `HTTP-Referer`.
-	AttributionURL = "https://github.com/Pi-in-Go/PiG"
+	AttributionURL = "https://github.com/curealb/hiro"
 	// AttributionCategory is PI_ATTRIBUTION.categories' one entry, unchanged from Pi.
 	AttributionCategory = "cli-agent"
 	// CodexOriginator replaces the OpenAI Codex `originator: pi`, sent on requests and in the login URL.
-	CodexOriginator = "pig"
+	CodexOriginator = "hiro"
 	// ChatGPTAgentName replaces the `agent_name_hint=Pi` of the Sign in with ChatGPT authorization URL.
-	ChatGPTAgentName = "PiG"
+	ChatGPTAgentName = "Hiro"
 	// XAIReferrer replaces the xAI device-code `referrer: pi`.
-	XAIReferrer = "pig"
+	XAIReferrer = "hiro"
 	// AgentMarker replaces the `AI_AGENT=pi` marker child processes inherit.
-	AgentMarker = "pig"
+	AgentMarker = "hiro"
 	// UserAgentProduct replaces the `pi` product name in Pi's user agents.
-	UserAgentProduct = "pig"
-	// HostedOrigin is the PiG-operated origin that replaces Pi's pi.dev (D64).
-	HostedOrigin = "https://pi-in-go.dev"
+	UserAgentProduct = "hiro"
+	// HostedOrigin is the hiro repository origin.
+	HostedOrigin = "https://github.com/curealb/hiro"
 )

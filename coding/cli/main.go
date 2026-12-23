@@ -1435,7 +1435,7 @@ func Main(cliArgs []string, options *MainOptions) {
 	showBanner := !flags.Print && flags.Mode != "rpc" && (settings.QuietStartup != codingagent.QuietStartupTrue || flags.Verbose)
 	var loginOperationalLines []string
 	if showBanner {
-		identityLine := fmt.Sprintf("PiG %s • config=%s • bin=%s",
+		identityLine := fmt.Sprintf("Hiro %s • config=%s • bin=%s",
 			Version, codingagent.ConfigRoot(), binaryPath)
 		startupHints := codingagent.StartupKeybindHints(codingagent.NewKeybindingsManager(agentDir))
 		loginOperationalLines = append(loginOperationalLines, identityLine, "", startupHints)

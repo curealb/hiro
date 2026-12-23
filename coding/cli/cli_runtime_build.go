@@ -40,7 +40,7 @@ func cliCLIError(format string, args ...any) *cliStartupFailure {
 }
 
 func cliPigError(format string, args ...any) *cliStartupFailure {
-	return &cliStartupFailure{message: fmt.Sprintf(format, args...), report: func(message string) { fmt.Fprintf(os.Stderr, "pig: %s\n", message) }}
+	return &cliStartupFailure{message: fmt.Sprintf(format, args...), report: func(message string) { fmt.Fprintf(os.Stderr, "hiro: %s\n", message) }}
 }
 
 // ambientScopes returns the ambient scopes extensions and skills are discovered from. A Piglet Binary discovers none, because its
@@ -260,7 +260,7 @@ func (b *cliRuntimeBuilder) buildResources(ctx context.Context, in cliBuildInput
 				reportExtensionSDKStageFailure(os.Stderr, err)
 				return
 			}
-			sdkDiagnostics = append(sdkDiagnostics, codingagent.AgentSessionRuntimeDiagnostic{Type: "warning", Message: fmt.Sprintf("extension SDK staging failed: %v; extensions that need the SDK may fail to build; run 'pig diagnose' for detail", err)})
+			sdkDiagnostics = append(sdkDiagnostics, codingagent.AgentSessionRuntimeDiagnostic{Type: "warning", Message: fmt.Sprintf("extension SDK staging failed: %v; extensions that need the SDK may fail to build; run 'hiro diagnose' for detail", err)})
 		})
 	}
 

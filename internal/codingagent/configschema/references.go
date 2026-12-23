@@ -239,10 +239,10 @@ func referenceRows(schema *Schema, section referenceSection, prefix string) []st
 // pig divergence (D2): the reference page of PiG's documentation names PiG ("Product name in messages"). The schemas keep Pi's
 // text, byte-equal to the files Pi publishes, so only the page is rendered through this table.
 var productNameTexts = [][2]string{
-	{"Pi warms only tiers with a known lifetime.", "PiG warms only tiers with a known lifetime."},
-	{"When false, pi infers stop or toolUse", "When false, PiG infers stop or toolUse"},
-	{"When omitted, Pi auto-detects the format", "When omitted, PiG auto-detects the format"},
-	{"for pi-controlled values.", "for PiG-controlled values."},
+	{"Pi warms only tiers with a known lifetime.", "Hiro warms only tiers with a known lifetime."},
+	{"When false, pi infers stop or toolUse", "When false, Hiro infers stop or toolUse"},
+	{"When omitted, Pi auto-detects the format", "When omitted, Hiro auto-detects the format"},
+	{"for pi-controlled values.", "for Hiro-controlled values."},
 }
 
 // productNameText is a schema description as the reference page shows it.

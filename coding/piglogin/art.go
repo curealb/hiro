@@ -45,19 +45,19 @@ var classicLogoRamp = [logoRows]color.RGBA{
 
 var classicLogoShadow = color.RGBA{0x0B, 0x20, 0x33, 0xFF}
 
-var letterP = []string{
-	"11111110.",
-	"111111111",
-	"111...111",
-	"111...111",
-	"111...111",
-	"111111111",
-	"11111110.",
-	"111......",
-	"111......",
-	"111......",
-	"111......",
-	"111......",
+var letterH = []string{
+	"11...11",
+	"11...11",
+	"11...11",
+	"11...11",
+	"11...11",
+	"1111111",
+	"1111111",
+	"11...11",
+	"11...11",
+	"11...11",
+	"11...11",
+	"11...11",
 }
 
 var letterI = []string{
@@ -75,30 +75,43 @@ var letterI = []string{
 	"111",
 }
 
-var letterG = []string{
-	"..11111111.",
-	".1111111111",
-	"1111....111",
-	"111........",
-	"111........",
-	"111..111111",
-	"111..111111",
-	"111.....111",
-	"111.....111",
-	"1111....111",
-	".1111111111",
-	"..11111111.",
+var letterR = []string{
+	"......",
+	"......",
+	"......",
+	"......",
+	"11.111",
+	"111111",
+	"111...",
+	"11....",
+	"11....",
+	"11....",
+	"11....",
+	"11....",
+}
+
+var letterO = []string{
+	".......",
+	".......",
+	".......",
+	".......",
+	".11111.",
+	"111.111",
+	"11...11",
+	"11...11",
+	"11...11",
+	"11...11",
+	"111.111",
+	".11111.",
 }
 
 var letterPeriod = []string{
-	"111",
-	"111",
-	"111",
+	"11",
+	"11",
+	"11",
 }
 
-// heroGlyph places one glyph of the "PiG." wordmark in the 32-by-14 hero
-// grid. The layout mirrors the website wordmark: tight letter spacing and a
-// period set close to the G on the baseline.
+// heroGlyph places one glyph of the "Hiro." wordmark in the 32-by-14 hero grid.
 type heroGlyph struct {
 	rows   []string
 	x, y   int
@@ -106,10 +119,11 @@ type heroGlyph struct {
 }
 
 var heroGlyphs = []heroGlyph{
-	{rows: letterP, x: 0},
-	{rows: letterI, x: 11},
-	{rows: letterG, x: 16},
-	{rows: letterPeriod, x: 28, y: logoRows - 3, period: true},
+	{rows: letterH, x: 0},
+	{rows: letterI, x: 9},
+	{rows: letterR, x: 14},
+	{rows: letterO, x: 21},
+	{rows: letterPeriod, x: 29, y: logoRows - 3, period: true},
 }
 
 var pigMascot = []string{
