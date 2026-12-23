@@ -56,16 +56,22 @@ coding.AgentSession.Prompt()                coding/session_prompt.go, coding/ses
 
 ## DeepSeek 系统提示词
 
-Go 内置扩展 [builtin:purge](coding/extension/builtin/purge/) 默认关闭，无需安装 Node.js。先准备一份非空 UTF-8 提示词文件，然后在会话内执行以下命令。
+Go 内置扩展 [builtin:purge](coding/extension/builtin/purge/) 默认关闭，无需安装 Node.js。将 UTF-8 提示词文件放入用户 Agent 目录下的 `purge/deepseek/`（默认 `~/.pig/agent/purge/deepseek/`）。例如，放入 `coding.md` 和 `review.md` 后可执行以下命令。
 
 ```text
-/purge deepseek source /absolute/path/to/deepseek.md
+/purge deepseek list
+/purge deepseek use coding
 /purge deepseek on
+/purge deepseek use review
 /purge status
 /purge deepseek off
 ```
 
-文件路径相对于用户的 Agent 目录解析，也支持绝对路径和 `~/`。若直接使用默认文件 `purge/deepseek.md`，可跳过 `source`。用 `/purge status` 查看实际路径。开关、模式和路径保存在该目录的 `settings.json` 的 `purge.deepseek` 下，重启后生效状态保留。项目设置不能指定此文件。
+`list` 用 `*` 标记当前选择。`use` 按去掉 `.md` 的文件名切换，保留开关状态。开启时，下一轮 DeepSeek 请求使用新文件。读取时会去掉文件开头由两行 `---` 包围的 YAML 元数据，原文件保持不变。文件不可用、元数据解析失败或正文为空时，切换失败并保留之前的选择。
+
+启用前请检查完整正文。扩展会发送所有章节，包括文件中的示例请求。Markdown 标题不会触发模型版本匹配，`{{PAYLOAD}}` 等占位符也会原样保留。
+
+也可用 `/purge deepseek source <path>` 指定其他文件，支持相对于 Agent 目录的路径、绝对路径和 `~/`。未选择时默认读取 `purge/deepseek.md`。用 `/purge status` 查看实际路径。开关、模式和路径保存在该目录的 `settings.json` 的 `purge.deepseek` 下，重启后生效状态保留。项目设置不能指定此文件。
 
 开启后，每轮仅当提供商为 `deepseek` 时读取文件。第一版只支持 `strict`，系统提示词包含文件正文和当前工作目录，正文里的 `{{cwd}}` 会替换为该目录。原提示词里的 `AGENTS.md`、Skills 和工具使用说明会被移除，工具定义和对话历史保留。文件失效时，扩展报告错误，该轮沿用原提示词。
 

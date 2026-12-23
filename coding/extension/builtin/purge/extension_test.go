@@ -89,6 +89,52 @@ func TestPurgePersistence(t *testing.T) {
 	}
 }
 
+func TestPurgeNamedPrompts(t *testing.T) {
+	dir, cwd := t.TempDir(), t.TempDir()
+	sm := codingagent.NewSettingsManager(cwd, dir)
+	folder := filepath.Join(dir, "purge", "deepseek")
+	if got, err := command(sm, "deepseek list"); err != nil || !strings.Contains(got, folder) {
+		t.Fatalf("missing folder = %q, %v", got, err)
+	}
+	if err := os.MkdirAll(filepath.Join(folder, "folder.md"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string]string{
+		"a.md":      "\uFEFF---\r\nid: a\r\nmodel: ['*']\r\n---\r\nfirst\r\n---\r\nmore",
+		"b.md":      "second",
+		"other.txt": "ignored",
+		"../out.md": "outside",
+		"empty.md":  "---\nid: empty\n---\n ",
+		"broken.md": "---\nid: [\n---\ntext",
+		"open.md":   "---\nid: open\ntext",
+	} {
+		if err := os.WriteFile(filepath.Join(folder, name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := command(sm, "deepseek use a"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := command(sm, "deepseek list"); err != nil || got != "* a\nb\nbroken\nempty\nopen" {
+		t.Fatalf("list = %q, %v", got, err)
+	}
+	cfg, err := readConfig(codingagent.NewSettingsManager(cwd, dir))
+	if err != nil || cfg.Enabled || cfg.Source != "purge/deepseek/a.md" {
+		t.Fatalf("unexpected selection after restart: %+v, %v", cfg, err)
+	}
+	if got, err := cfg.load(dir); err != nil || got != "first\n---\nmore" {
+		t.Fatalf("body = %q, %v", got, err)
+	}
+	for _, name := range []string{"../out", "missing", "empty", "broken", "open"} {
+		if _, err := command(sm, "deepseek use "+name); err == nil {
+			t.Errorf("accepted %q", name)
+		}
+		if after, err := readConfig(sm); err != nil || after != cfg {
+			t.Fatalf("failed switch changed selection: %+v, %v", after, err)
+		}
+	}
+}
+
 func TestPurgeIgnoresProjectSettings(t *testing.T) {
 	dir, cwd := t.TempDir(), t.TempDir()
 	project := codingagent.ProjectConfigDir(cwd)

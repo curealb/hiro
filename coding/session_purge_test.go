@@ -79,7 +79,7 @@ func TestPurgeFollowsProviderAcrossModelSwitches(t *testing.T) {
 			t.Fatal("missing /purge")
 		}
 	}
-	write("first {{cwd}}")
+	write("---\nname: First\n---\nfirst {{cwd}}")
 	run("deepseek source " + source)
 	send(deepseek, original)
 	run("deepseek on")
@@ -90,7 +90,12 @@ func TestPurgeFollowsProviderAcrossModelSwitches(t *testing.T) {
 		t.Fatal(err)
 	}
 	send(other, original)
-	write("second")
+	source = filepath.Join(dir, "purge", "deepseek", "second.md")
+	if err := os.MkdirAll(filepath.Dir(source), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write("---\nid: second\nmodel: ['*']\n---\nsecond")
+	run("deepseek use second")
 	if err := session.SetModel(model); err != nil {
 		t.Fatal(err)
 	}
