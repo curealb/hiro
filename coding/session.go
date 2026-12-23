@@ -199,6 +199,9 @@ type Session struct {
 	// overflow emits a CompactionEndEvent with an error instead of retrying.
 	// Mirrors upstream _overflowRecoveryAttempted (agent-session.ts).
 	overflowRecoveryAttempted atomic.Bool
+	// autoCompactFailures counts consecutive non-aborted auto-compaction
+	// failures for the layered-mode circuit breaker.
+	autoCompactFailures atomic.Int32
 	// failedResponse is the response a retry or overflow recovery replays; the next request routes as a retry. upstream: agent-session.ts:396 (_failedResponse).
 	failedResponse atomic.Pointer[agent.AssistantMessage]
 
@@ -3084,6 +3087,7 @@ func (s *Session) compact(ctx context.Context, customInstructions string) (*Comp
 		s.mu.Unlock()
 		return fail(fmt.Errorf("coding: Compact: persist: %w", err), false)
 	}
+	s.resetAutoCompactBreaker()
 	s.refreshContext()
 	estimatedTokensAfter := estimateMessagesTokens(s.agent.Messages())
 	entry, haveEntry := s.inner.Load().GetEntry(entryID)
@@ -3373,6 +3377,7 @@ func (s *Session) navigateTree(ctx context.Context, targetID string, opts Naviga
 		s.mu.Unlock()
 		return NavigateTreeResult{}, fmt.Errorf("coding: NavigateTree: %w", err)
 	}
+	s.resetAutoCompactBreaker()
 	s.refreshContext()
 	// agent-session.ts:4168 throws the replay's TypeError after the leaf moved.
 	if err := s.restoreToolsFromTranscript(); err != nil {
@@ -3640,6 +3645,9 @@ func (s *Session) runAutoCompaction(ctx context.Context, reason string, willRetr
 	if model == nil {
 		return false, nil
 	}
+	if s.autoCompactBreakerOpen() {
+		return false, nil
+	}
 
 	if reason == "threshold" && s.CompactionStrategy() == icodingagent.CompactionStrategyLayered {
 		resolved, err := s.tryThresholdMicroCompaction(model, settings)
@@ -3647,6 +3655,7 @@ func (s *Session) runAutoCompaction(ctx context.Context, reason string, willRetr
 			return false, err
 		}
 		if resolved {
+			s.resetAutoCompactBreaker()
 			return false, nil
 		}
 	}
@@ -3704,6 +3713,7 @@ func (s *Session) runAutoCompaction(ctx context.Context, reason string, willRetr
 		aborted := compactCtx.Err() != nil || cancelledByExtension
 		errorMessage := ""
 		if !aborted {
+			s.recordAutoCompactFailure()
 			errorMessage = "Auto-compaction failed: " + err.Error()
 			if reason == "overflow" {
 				errorMessage = "Context overflow recovery failed: " + err.Error()
@@ -3714,6 +3724,7 @@ func (s *Session) runAutoCompaction(ctx context.Context, reason string, willRetr
 		return false, nil
 	}
 
+	s.resetAutoCompactBreaker()
 	s.refreshContext()
 	estimatedTokensAfter := estimateMessagesTokens(s.agent.Messages())
 	if entry, haveEntry := in.GetEntry(entryID); haveEntry {

@@ -53,6 +53,7 @@ func (s *Session) SetCompactionStrategy(strategy icodingagent.CompactionStrategy
 	s.compactMu.Lock()
 	s.compactionStrategy = parsed
 	s.compactMu.Unlock()
+	s.resetAutoCompactBreaker()
 }
 
 // AutoRetryEnabled reports the global retry setting (agent-session.ts get autoRetryEnabled).
