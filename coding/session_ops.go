@@ -324,6 +324,9 @@ func (s *Session) DispatchSlash(line string) ([]string, error) {
 		ListSessions: func() ([]SessionInfo, error) { return s.ListSessions() },
 		RenderTree:   func() string { return icodingagent.RenderTreeASCII(s.Tree()) },
 
+		GetCompactionStrategy: func() icodingagent.CompactionStrategy { return s.CompactionStrategy() },
+		SetCompactionStrategy: func(strategy icodingagent.CompactionStrategy) { s.SetCompactionStrategy(strategy) },
+
 		// Picker callbacks left nil → handlers fall back to text mode.
 		PickSession:     nil,
 		PickUserMessage: nil,
@@ -371,36 +374,40 @@ type SlashContextHandle struct {
 	RenderTree       func() string
 	PickSession      func() (string, bool)
 	PickUserMessage  func() (string, bool)
-	PickTreeEntry    func(initialSelectedID string) (string, bool)
-	LoadSessionPath  func(string) error
+	PickTreeEntry         func(initialSelectedID string) (string, bool)
+	LoadSessionPath       func(string) error
+	GetCompactionStrategy func() icodingagent.CompactionStrategy
+	SetCompactionStrategy func(icodingagent.CompactionStrategy)
 }
 
 func (h *SlashContextHandle) toInternal() *icodingagent.SlashContext {
 	return &icodingagent.SlashContext{
-		Args:             h.Args,
-		Append:           h.Append,
-		AppendText:       h.AppendText,
-		Clear:            h.Clear,
-		Quit:             h.Quit,
-		Reset:            h.Reset,
-		ModelName:        h.ModelName,
-		ToolNames:        h.ToolNames,
-		SkillNames:       h.SkillNames,
-		SessionInfo:      h.SessionInfo,
-		LastAssistant:    h.LastAssistant,
-		CopyClipboard:    h.CopyClipboard,
-		CostSummary:      h.CostSummary,
-		CurrentSession:   h.CurrentSession,
-		SetSessionName:   h.SetSessionName,
-		ForkAtEntry:      h.ForkAtEntry,
-		ForkToNewSession: h.ForkToNewSession,
-		CloneCurrent:     h.CloneCurrent,
-		ListSessions:     h.ListSessions,
-		RenderTree:       h.RenderTree,
-		PickSession:      h.PickSession,
-		PickUserMessage:  h.PickUserMessage,
-		PickTreeEntry:    h.PickTreeEntry,
-		LoadSessionPath:  h.LoadSessionPath,
+		Args:                  h.Args,
+		Append:                h.Append,
+		AppendText:            h.AppendText,
+		Clear:                 h.Clear,
+		Quit:                  h.Quit,
+		Reset:                 h.Reset,
+		ModelName:             h.ModelName,
+		ToolNames:             h.ToolNames,
+		SkillNames:            h.SkillNames,
+		SessionInfo:           h.SessionInfo,
+		LastAssistant:         h.LastAssistant,
+		CopyClipboard:         h.CopyClipboard,
+		CostSummary:           h.CostSummary,
+		CurrentSession:        h.CurrentSession,
+		SetSessionName:        h.SetSessionName,
+		ForkAtEntry:           h.ForkAtEntry,
+		ForkToNewSession:      h.ForkToNewSession,
+		CloneCurrent:          h.CloneCurrent,
+		ListSessions:          h.ListSessions,
+		RenderTree:            h.RenderTree,
+		PickSession:           h.PickSession,
+		PickUserMessage:       h.PickUserMessage,
+		PickTreeEntry:         h.PickTreeEntry,
+		LoadSessionPath:       h.LoadSessionPath,
+		GetCompactionStrategy: h.GetCompactionStrategy,
+		SetCompactionStrategy: h.SetCompactionStrategy,
 	}
 }
 

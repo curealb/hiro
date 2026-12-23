@@ -190,6 +190,7 @@ type Session struct {
 	compactionProgress    atomic.Pointer[compactprogress.Progress] // the streamed-summary counter of the compaction in flight
 	compactDone           chan struct{}                            // closed when the current compaction releases ownership
 	compactAbortRequested bool                                     // cancellation arrived before compactCancel was installed
+	compactionStrategy    icodingagent.CompactionStrategy          // active compaction algorithm ("summary" or "layered")
 	branchSumCancel       context.CancelFunc                       // non-nil while tree navigation owns its abortable operation
 	branchSumDone         chan struct{}                            // closed when the current tree navigation releases ownership
 

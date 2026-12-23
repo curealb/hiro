@@ -119,6 +119,9 @@ func (m *InteractiveMode) buildAutocompleteProvider() tui.AutocompleteProvider {
 		if b.Name == "thinking" {
 			sc.GetArgumentCompletions = m.thinkingArgCompletions
 		}
+		if b.Name == "compaction" {
+			sc.GetArgumentCompletions = m.compactionArgCompletions
+		}
 		cmds = append(cmds, sc)
 	}
 
@@ -215,6 +218,26 @@ func (m *InteractiveMode) thinkingArgCompletions(prefix string) []tui.Autocomple
 		out = append(out, tui.AutocompleteItem{Value: level, Label: level})
 	}
 	return out
+}
+
+func (m *InteractiveMode) compactionArgCompletions(prefix string) []tui.AutocompleteItem {
+	options := tui.FuzzyFilter(CompactionStrategyOptions(), prefix, func(opt CompactionStrategyOption) string {
+		return opt.Label
+	})
+	out := make([]tui.AutocompleteItem, 0, len(options))
+	for _, opt := range options {
+		out = append(out, tui.AutocompleteItem{
+			Value:       string(opt.Strategy),
+			Label:       opt.Label,
+			Description: opt.Description,
+		})
+	}
+	return out
+}
+
+type compactionStrategyStore interface {
+	CompactionStrategy() CompactionStrategy
+	SetCompactionStrategy(CompactionStrategy)
 }
 
 func (m *InteractiveMode) resolveAvailableModel(input string) (string, bool) {
@@ -482,6 +505,19 @@ func (m *InteractiveMode) buildSlashContext(ctx context.Context) *SlashContext {
 				_, _ = sessHandle.Compact(ctx, customInstructions)
 			}()
 			return nil
+		},
+		GetCompactionStrategy: func() CompactionStrategy {
+			if store, ok := m.opts.SessionHandle.(compactionStrategyStore); ok {
+				return store.CompactionStrategy()
+			}
+			return normalizeCompactionStrategy(m.compactionStrategy)
+		},
+		SetCompactionStrategy: func(strategy CompactionStrategy) {
+			normalized := normalizeCompactionStrategy(strategy)
+			m.compactionStrategy = normalized
+			if store, ok := m.opts.SessionHandle.(compactionStrategyStore); ok {
+				store.SetCompactionStrategy(normalized)
+			}
 		},
 		ShowTrustSelector: m.runTrustSelector,
 		// Pi awaits showExtensionSelector, showExtensionConfirm and showExtensionEditor from the /tree summary prompts, the

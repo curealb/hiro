@@ -237,6 +237,10 @@ type SlashContext struct {
 	// nil in headless / test contexts unless explicitly wired.
 	CompactSession func(customInstructions string) error
 
+	// Compaction strategy selection (/compaction [strategy]).
+	GetCompactionStrategy func() CompactionStrategy
+	SetCompactionStrategy func(strategy CompactionStrategy)
+
 	// The prompts of the /tree summarize-branch flow, /import and a missing session cwd are dialogs on the extension dialog
 	// stack, as upstream awaits them through showExtensionSelector, showExtensionConfirm and showExtensionEditor.
 	// ShowExtensionSelector returns the chosen option and true, or ("", false) when the selector is dismissed (Esc).
@@ -686,6 +690,7 @@ func defaultBuiltins() []BuiltinSlashCommand {
 		{Name: "logout", Description: "Remove provider authentication", Handler: logoutHandler},
 		{Name: "new", Description: "Start a new session", Handler: newHandler},
 		{Name: "compact", Description: "Manually compact the session context", TakesArguments: true, Handler: compactHandler},
+		{Name: "compaction", Description: "Switch context compaction strategy (summary / layered)", ArgumentHint: "<strategy>", TakesArguments: true, Handler: compactionStrategyHandler},
 		{Name: "resume", Description: "Resume another session", Handler: resumeHandler},
 		{Name: "reload", Description: "Reload keybindings, extensions, skills, prompts, themes, and context files", AdditiveArguments: func(rest string, _ bool) bool { return reloadExplainRequested(rest) }, Handler: reloadHandler},
 		{Name: "quit", Description: "Quit " + AppName, Handler: quitHandler},

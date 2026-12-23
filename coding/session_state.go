@@ -34,6 +34,27 @@ func (s *Session) SetAutoCompactionEnabled(enabled bool) {
 	}
 }
 
+// CompactionStrategy returns the active context compaction strategy (defaults to "summary").
+func (s *Session) CompactionStrategy() icodingagent.CompactionStrategy {
+	s.compactMu.Lock()
+	defer s.compactMu.Unlock()
+	if s.compactionStrategy == "" {
+		return icodingagent.CompactionStrategySummary
+	}
+	return s.compactionStrategy
+}
+
+// SetCompactionStrategy switches the active context compaction strategy for this session.
+func (s *Session) SetCompactionStrategy(strategy icodingagent.CompactionStrategy) {
+	parsed, ok := icodingagent.ParseCompactionStrategy(string(strategy))
+	if !ok {
+		parsed = icodingagent.CompactionStrategySummary
+	}
+	s.compactMu.Lock()
+	s.compactionStrategy = parsed
+	s.compactMu.Unlock()
+}
+
 // AutoRetryEnabled reports the global retry setting (agent-session.ts get autoRetryEnabled).
 func (s *Session) AutoRetryEnabled() bool {
 	return s.SettingsManager().GetRetryEnabled()

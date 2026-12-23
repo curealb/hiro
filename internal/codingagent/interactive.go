@@ -151,6 +151,8 @@ type InteractiveMode struct {
 	teardowns []func() error
 	// thinkingTail closes when the latest thinking-level request has run; the next request waits for it.
 	thinkingTail chan struct{}
+	// compactionStrategy is the fallback strategy when SessionHandle does not store one.
+	compactionStrategy CompactionStrategy
 	// exitOutputOverride is the fullscreenExitOutput argument of the Stop that is running.
 	exitOutputOverride *FullscreenExitOutput
 	extCtx             *ExtensionContext // shared state for slash commands
