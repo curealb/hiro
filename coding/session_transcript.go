@@ -379,6 +379,13 @@ func (s *Session) prepareNextTurn(ctx context.Context, turn agent.PrepareNextTur
 	projection := s.inner.Load().BuildSessionProjectionView()
 	// A virtual selection is checked in prepareRequest, against the model the request is routed to.
 	if model := s.Model(); model != nil && !IsVirtualModel(model) {
+		if s.CompactionStrategy() == codingagent.CompactionStrategyLayered {
+			if res, err := s.tryMicroCompaction(time.Now(), false); err != nil {
+				return nil, err
+			} else if res.Triggered {
+				projection = s.inner.Load().BuildSessionProjectionView()
+			}
+		}
 		exceeds, err := s.exceedsCompactionThreshold(model, projection)
 		if err != nil {
 			return nil, err

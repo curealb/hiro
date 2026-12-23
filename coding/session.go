@@ -3641,6 +3641,16 @@ func (s *Session) runAutoCompaction(ctx context.Context, reason string, willRetr
 		return false, nil
 	}
 
+	if reason == "threshold" && s.CompactionStrategy() == icodingagent.CompactionStrategyLayered {
+		resolved, err := s.tryThresholdMicroCompaction(model, settings)
+		if err != nil {
+			return false, err
+		}
+		if resolved {
+			return false, nil
+		}
+	}
+
 	entries := s.currentBranch()
 	prep := compaction.PrepareCompaction(entries, settings)
 	if prep == nil {
