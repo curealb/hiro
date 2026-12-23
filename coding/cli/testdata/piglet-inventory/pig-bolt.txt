@@ -18,6 +18,7 @@ extensions.codemode loaded
 extensions.llama.cpp loaded
 extensions.mcp loaded
 extensions.pig-login loaded
+extensions.purge loaded
 extensions.tool-search loaded
 commands./bug kept
 commands./changelog kept

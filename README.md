@@ -54,6 +54,21 @@ coding.AgentSession.Prompt()                coding/session_prompt.go, coding/ses
 | 模型 / API / 缓存 | `src/services/api/claude.ts`、`promptCacheBreakDetection.ts` | `ai/*`、`ai/cache_warming.go`、`coding/model_*.go`、`coding/session_cache_warming.go` |
 | 可观测性 | `src/services/analytics/*`、`src/utils/telemetry/*` | `telemetry/*`、`internal/usagetotals/*`、`agent/timings.go` |
 
+## DeepSeek 系统提示词
+
+Go 内置扩展 [builtin:purge](coding/extension/builtin/purge/) 默认关闭，无需安装 Node.js。先准备一份非空 UTF-8 提示词文件，然后在会话内执行以下命令。
+
+```text
+/purge deepseek source /absolute/path/to/deepseek.md
+/purge deepseek on
+/purge status
+/purge deepseek off
+```
+
+文件路径相对于用户的 Agent 目录解析，也支持绝对路径和 `~/`。若直接使用默认文件 `purge/deepseek.md`，可跳过 `source`。用 `/purge status` 查看实际路径。开关、模式和路径保存在该目录的 `settings.json` 的 `purge.deepseek` 下，重启后生效状态保留。项目设置不能指定此文件。
+
+开启后，每轮仅当提供商为 `deepseek` 时读取文件。第一版只支持 `strict`，系统提示词包含文件正文和当前工作目录，正文里的 `{{cwd}}` 会替换为该目录。原提示词里的 `AGENTS.md`、Skills 和工具使用说明会被移除，工具定义和对话历史保留。文件失效时，扩展报告错误，该轮沿用原提示词。
+
 ## 常用开发命令
 
 ```bash

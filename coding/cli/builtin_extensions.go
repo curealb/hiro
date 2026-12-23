@@ -24,13 +24,16 @@ func nativeBuiltInExtensions(settings *codingagent.SettingsManager) []extension.
 	var agentDir string
 	if settings != nil {
 		agentDir = settings.AgentDir()
+		options.Purge = settings
 	} else if dir, err := codingagent.ResolveAgentDir(); err == nil {
 		// The package-initialization list (builtInExtensions) is built before main can report an unresolvable home directory; it is the name list, and the session's list is built from the session's settings.
 		agentDir = dir
 	}
+	binary := currentPigletBinary()
+	options.DisablePurge = pigletBinaryClosed(binary)
 	options.ConfigureMcp(agentDir, codingagent.ConfigDirName(), codingagent.OpenBrowser, codingagent.CopyToClipboard)
 	// pig additive (D202): a closed Piglet Binary starts no server from the user or project mcp.json.
-	options.RefuseMcpConfigFiles(pigletBinaryMcpConfigRefusal(currentPigletBinary()))
+	options.RefuseMcpConfigFiles(pigletBinaryMcpConfigRefusal(binary))
 	// pig additive (D92): a Binary without llama.cpp has no llama.cpp entry.
 	inline := llamaInlineExtensions()
 	for _, entry := range builtin.All(options) {

@@ -97,7 +97,7 @@ func TestStripPigLoginBuildOmitsSpriteRegistration(t *testing.T) {
 // order. Unstripped, the registry is the stock list.
 func TestRuntimeStripDropsBuiltinRows(t *testing.T) {
 	stock := entryNamesOf(builtin.All(builtin.Options{}))
-	for _, name := range []string{"codemode", "tool-search", "mcp", "pig-login"} {
+	for _, name := range []string{"codemode", "tool-search", "mcp", "purge", "pig-login"} {
 		if pigstrip.Has(pigstrip.ListExtensions, name) {
 			continue // compiled out of this test binary: its OFF shim recorded the strip
 		}

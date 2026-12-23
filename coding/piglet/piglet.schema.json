@@ -361,6 +361,7 @@
         "llama.cpp",
         "mcp",
         "pig-login",
+        "purge",
         "tool-search"
       ]
     },

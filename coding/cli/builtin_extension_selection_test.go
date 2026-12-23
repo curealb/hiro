@@ -1,4 +1,4 @@
-//go:build !pig_strip_llama_cpp && !pig_strip_mcp && !pig_strip_codemode && !pig_strip_tool_search && !pig_strip_pig_login
+//go:build !pig_strip_llama_cpp && !pig_strip_mcp && !pig_strip_codemode && !pig_strip_tool_search && !pig_strip_pig_login && !pig_strip_purge
 
 package cli
 
@@ -57,7 +57,7 @@ func toolFactory(name, description string) extension.ExtensionFactory {
 // `tool_search` to the runner's registry but leave both out of the default active set until `defaultTools` or setActiveTools selects them.
 func TestProductionBuiltInRowsRegisterTheirToolsInactive(t *testing.T) {
 	paths, tools := builtinSelectionTools(t, nil, "")
-	if want := []string{"builtin:llama.cpp", "builtin:codemode", "builtin:tool-search", "builtin:mcp", "builtin:pig-login"}; !slices.Equal(paths, want) {
+	if want := []string{"builtin:llama.cpp", "builtin:codemode", "builtin:tool-search", "builtin:mcp", "builtin:purge", "builtin:pig-login"}; !slices.Equal(paths, want) {
 		t.Fatalf("paths = %q, want %q", paths, want)
 	}
 	for _, name := range []string{"codemode", "tool_search"} {
@@ -110,5 +110,15 @@ func TestThirdPartyToolOfABuiltInToolsNameReplacesIt(t *testing.T) {
 	}
 	if tools["tool_search"].Name == "" {
 		t.Fatal("the built-in tool_search row was lost")
+	}
+}
+
+func TestClosedPigletOmitsPurge(t *testing.T) {
+	original := currentPigletBinary
+	t.Cleanup(func() { currentPigletBinary = original })
+	closed := bakedPigletBinary(t, "pig-tern", closedPigletYAML)
+	currentPigletBinary = func() pigletBinary { return closed }
+	if slices.Contains(configBuiltinExtensionNames(nativeBuiltInExtensions(nil)), "purge") {
+		t.Fatal("closed binary permits overriding its fixed system prompt")
 	}
 }

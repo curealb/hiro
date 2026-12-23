@@ -34,14 +34,18 @@ type Options struct {
 	Codemode CodemodeOptions
 	// Mcp configures the MCP extension (unused when built with the `pig_strip_mcp` tag).
 	Mcp McpOptions
+	// Purge uses user-level settings only. Closed Piglets keep their fixed prompt.
+	Purge        PurgeSettings
+	DisablePurge bool
 }
 
-// All lists the built-in extensions in upstream's order, then PiG's own `pig-login`. A stripped built-in has no row.
+// All lists the built-in extensions in upstream's order, then purge and pig-login. A stripped built-in has no row.
 // pig additive (D92): each row comes from a registration shim a Piglet Binary compiles out with pig_strip_<name>.
 func All(options Options) []Extension {
 	registerCompiledInReferences()
 	entries := append(codemodeEntries(options), toolSearchEntries()...)
 	entries = append(entries, mcpEntries(options)...)
+	entries = append(entries, purgeEntries(options)...)
 	// pig divergence (D2): the sprite login is PiG's own built-in; upstream's index.ts lists no such entry.
 	return append(entries, pigLoginEntries()...)
 }

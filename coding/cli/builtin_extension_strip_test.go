@@ -54,8 +54,8 @@ func withoutCompiledOutBuiltins(paths []string) []string {
 // Piglet strips it at runtime (the inline list still has it; the path filter drops it) or the Binary compiled it out
 // (absent from the inline list and recorded in pigstrip). An unknown name still fails with Pi's message.
 func TestStrippedExplicitBuiltinLoadsNothingAndReportsNoError(t *testing.T) {
-	strip := &piglet.StripSpec{Extensions: []string{"codemode", "tool-search", "mcp", "pig-login"}}
-	explicit := []string{"builtin:codemode", "builtin:tool-search", "builtin:mcp", "builtin:pig-login", "builtin:missing"}
+	strip := &piglet.StripSpec{Extensions: []string{"codemode", "tool-search", "mcp", "purge", "pig-login"}}
+	explicit := []string{"builtin:codemode", "builtin:tool-search", "builtin:mcp", "builtin:purge", "builtin:pig-login", "builtin:missing"}
 	unknown := []extensionSetError{{Path: "builtin:missing", Error: "Unknown built-in extension: builtin:missing"}}
 	for _, tc := range []struct {
 		name   string

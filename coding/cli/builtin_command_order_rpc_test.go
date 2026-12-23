@@ -1,4 +1,4 @@
-//go:build !pig_strip_mcp
+//go:build !pig_strip_mcp && !pig_strip_purge
 
 package cli
 
@@ -10,7 +10,7 @@ import (
 
 // Pi 0.99.2 `pi --mode rpc` get_commands lists the built-in extension commands in builtInExtensions order, llama then mcp
 // (probed with the 0.99.2 binary: `llama extension builtin:llama.cpp`, `mcp extension builtin:mcp`).
-// pig divergence (D2): PiG's own built-in `pig-login` follows them and registers /sprite.
+// pig divergence (D2): The local built-ins add /purge and /sprite after the upstream commands.
 // Ports .upstream/v0.99.2/packages/coding-agent/src/extensions/index.ts:7-14 with src/modes/rpc/rpc-mode.ts:683.
 func TestRPCGetCommandsListsBuiltinExtensionCommandsInIndexOrder(t *testing.T) {
 	home := t.TempDir()
@@ -32,7 +32,7 @@ func TestRPCGetCommandsListsBuiltinExtensionCommandsInIndexOrder(t *testing.T) {
 				builtin = append(builtin, command["name"].(string))
 			}
 		}
-		if want := []string{"llama", "mcp", "sprite"}; !slices.Equal(builtin, want) {
+		if want := []string{"llama", "mcp", "purge", "sprite"}; !slices.Equal(builtin, want) {
 			t.Fatalf("built-in extension commands = %v, want %v", builtin, want)
 		}
 		return true

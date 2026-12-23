@@ -47,6 +47,7 @@ var knownIDs = map[string][]string{
 		"llama.cpp",
 		"mcp",
 		"pig-login",
+		"purge",
 		"tool-search",
 	},
 	ListAPIs: {

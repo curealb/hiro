@@ -8,6 +8,14 @@ This file records third-party software that PiG distributes in its source tree o
 
 The canonical license texts for the components below are in `LICENSES/`.
 
+## pi-purge 0.3.0
+
+The Go prompt composition code in `coding/extension/builtin/purge/` is adapted from
+[ZiChuanLan/pi-purge](https://github.com/ZiChuanLan/pi-purge/tree/d0196ccfd773b0ed342bd2f25372aff65f1a4a53).
+The original project credits [dsh-purge](https://github.com/YuJunZhiXue/dsh-purge) for its prompt modes.
+
+Copyright (c) 2026 ZiChuanLan. Distributed under the [MIT license](LICENSES/MIT.txt).
+
 ## ICU 78.3 CJK word segmentation
 
 Source: <https://github.com/unicode-org/icu/tree/release-78.3/icu4c/source>
