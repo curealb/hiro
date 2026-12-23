@@ -28,6 +28,9 @@ func (m *InteractiveMode) extensionCommandSlashEntry(command extension.ResolvedC
 	}
 	entry := tui.SlashCommand{Name: strings.TrimPrefix(command.InvocationName, "/"), Description: prefixAutocompleteDescription(command.Description, info)}
 	if command.GetArgumentCompletions != nil {
+		// The native purge command resolves paths relative to the agent directory,
+		// so a forced Tab must not switch to files in the project directory.
+		entry.PreferArgumentCompletions = command.SourceInfo.Path == "builtin:purge"
 		entry.AwaitArgumentCompletions = func(prefix string) ([]tui.AutocompleteItem, error) {
 			items, err := callArgumentCompletions(command.GetArgumentCompletions, prefix)
 			if err != nil {

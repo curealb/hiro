@@ -82,7 +82,21 @@ func (p *CombinedProvider) GetSuggestions(ctx context.Context, lines []string, c
 	return p.getSuggestions(ctx, lines, cursorLine, cursorCol, options.Force)
 }
 
-// ShouldTriggerFileCompletion reports whether Tab may force file completion at the cursor: it may not while the text before the cursor is a slash-command name (a trimmed leading "/" with no space), where the command list answers instead (upstream autocomplete.ts shouldTriggerFileCompletion). cursorCol is a byte offset into the line.
+func (p *CombinedProvider) prefersArguments(before string) bool {
+	name, _, ok := slashArgumentPrefix(before)
+	if !ok {
+		return false
+	}
+	for _, cmd := range p.slash.Commands {
+		if cmd.commandName() == name {
+			return cmd.PreferArgumentCompletions && cmd.AwaitArgumentCompletions != nil
+		}
+	}
+	return false
+}
+
+// ShouldTriggerFileCompletion gates forced Tab requests. Commands with their
+// own Tab handling also accept a request just after the first space.
 func (p *CombinedProvider) ShouldTriggerFileCompletion(lines []string, cursorLine, cursorCol int) bool {
 	var line string
 	if cursorLine >= 0 && cursorLine < len(lines) {
@@ -90,7 +104,7 @@ func (p *CombinedProvider) ShouldTriggerFileCompletion(lines []string, cursorLin
 	}
 	before := line[:max(0, min(cursorCol, len(line)))]
 	trimmed := widthx.JSTrim(before)
-	return !strings.HasPrefix(trimmed, "/") || strings.Contains(trimmed, " ")
+	return !strings.HasPrefix(trimmed, "/") || strings.Contains(trimmed, " ") || p.prefersArguments(before)
 }
 
 func (p *CombinedProvider) getSuggestions(ctx context.Context, lines []string, cursorLine, cursorCol int, force bool) *AutocompleteSuggestions {
@@ -150,6 +164,9 @@ func (p *CombinedProvider) SuggestionTask(lines []string, line, col int, force b
 	}
 	before := lines[line][:min(col, len(lines[line]))]
 	prefix := extractAtPrefix(before)
+	if (force || prefix != "") && p.prefersArguments(before) {
+		return p.slash.SuggestionTask(lines, line, col, force)
+	}
 	pathPrefix, pathMatch := extractPathPrefix(before, force)
 	if prefix != "" || force || (pathMatch && !strings.HasPrefix(widthx.JSTrimStart(before), "/")) {
 		lines = slices.Clone(lines)

@@ -27,6 +27,7 @@ const helpText = `DeepSeek system prompt (strict mode)
 /purge deepseek on             Replace the system prompt on the next DeepSeek run
 /purge deepseek off            Restore the default system prompt
 
+Type a prefix and press Tab to complete a command, prompt name or path.
 Put .md files in ` + promptDir + `/ under your agent directory.
 Selection and switch are saved separately. Strict mode sends the entire
 body after YAML frontmatter plus the working directory.`
@@ -230,6 +231,9 @@ func Factory(settings Settings) extension.ExtensionFactory {
 	return func(pi extension.API) error {
 		pi.RegisterCommand("purge", extension.CommandOptions{
 			Description: "Manage the DeepSeek system prompt. See /purge help for commands.",
+			GetArgumentCompletions: func(prefix string) ([]extension.AutocompleteItem, error) {
+				return completeArguments(settings, prefix)
+			},
 			Handler: func(ctx context.Context, args string) error {
 				message, err := command(settings, args)
 				if err != nil {

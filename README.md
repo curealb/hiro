@@ -67,6 +67,8 @@ Go 内置扩展 [builtin:purge](coding/extension/builtin/purge/) 默认关闭，
 
 执行 `/purge deepseek off` 恢复默认系统提示词。
 
+交互模式下，输入 `/purge ` 后用方向键选择候选项，按 Tab 补全。再按 Tab 可查看下一级。也可以逐级输入前缀，例如 `/purge d` 按 Tab，接着输入 `u` 按 Tab，再输入 `co` 按 Tab，即可补成 `/purge deepseek use code-re`。按 Enter 执行。`source` 支持补全目录和文件路径。
+
 `list` 用 `*` 标记当前选择。`use` 按去掉 `.md` 的文件名切换，保留开关状态。开启时，下一轮 DeepSeek 请求使用新文件。读取时会去掉文件开头由两行 `---` 包围的 YAML 元数据，原文件保持不变。文件不可用、元数据解析失败或正文为空时，切换失败并保留之前的选择。
 
 启用前请检查完整正文。扩展会发送所有章节，包括文件中的示例请求。Markdown 标题不会触发模型版本匹配，`{{PAYLOAD}}` 等占位符也会原样保留。

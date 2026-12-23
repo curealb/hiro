@@ -57,6 +57,9 @@ type SlashCommand struct {
 	GetArgumentCompletions func(argPrefix string) []AutocompleteItem
 	// AwaitArgumentCompletions is the Promise-returning form. The editor invokes it on its owned query worker, not while reading/rendering input.
 	AwaitArgumentCompletions func(argPrefix string) ([]AutocompleteItem, error)
+	// PreferArgumentCompletions keeps Tab on this command's arguments after a
+	// previous completion closed the popup, even for path-like arguments.
+	PreferArgumentCompletions bool
 }
 
 // commandName is the name the command list matches: Name, or an AutocompleteItem entry's Value (autocomplete.ts:344-345,382).

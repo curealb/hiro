@@ -8,8 +8,52 @@ import (
 
 	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/inproc"
+	"github.com/Pi-in-Go/PiG/tui"
 	"github.com/Pi-in-Go/PiG/tui/widthx"
 )
+
+func TestPurgeTabContinuesArgumentCompletion(t *testing.T) {
+	var m InteractiveMode
+	cmd := extension.ResolvedCommand{
+		InvocationName: "purge",
+		RegisteredCommand: extension.RegisteredCommand{
+			Name: "purge",
+			GetArgumentCompletions: func(prefix string) ([]extension.AutocompleteItem, error) {
+				return []extension.AutocompleteItem{{Value: prefix + "next"}}, nil
+			},
+		},
+	}
+	for _, source := range []string{"builtin:purge", "custom.ts"} {
+		cmd.SourceInfo.Path = source
+		provider := tui.NewCombinedProvider([]tui.SlashCommand{m.extensionCommandSlashEntry(cmd)}, t.TempDir(), "")
+		for _, input := range []string{"/purge ", "/purge deepseek ", "/purge deepseek source sub/"} {
+			lines := []string{input}
+			if !provider.ShouldTriggerFileCompletion(lines, 0, len(input)) {
+				if source == "builtin:purge" {
+					t.Fatalf("Tab ignored for %q", input)
+				}
+				continue
+			}
+			got, err := tui.NewAutocompleteQuery(provider, lines, 0, len(input), true).RunResult(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if source != "builtin:purge" {
+				if got != nil && len(got.Items) != 0 {
+					t.Fatalf("custom command lost file completion: %+v", got)
+				}
+				continue
+			}
+			if got == nil || len(got.Items) != 1 {
+				t.Fatalf("Tab on %q returned %+v", input, got)
+			}
+			result, _, _ := provider.ApplyCompletion(lines, 0, len(input), got.Items[0], got.Prefix)
+			if result[0] != input+"next" {
+				t.Fatalf("Tab on %q produced %q", input, result[0])
+			}
+		}
+	}
+}
 
 // Upstream's editor shows an extension command's getArgumentCompletions
 // after "/<command> ", and Enter accepts the highlighted argument without
