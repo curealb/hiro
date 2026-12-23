@@ -3,12 +3,14 @@ package coding
 // Ports packages/coding-agent/src/core/agent-session.ts.
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
 	icodingagent "github.com/Pi-in-Go/PiG/internal/codingagent"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/memory"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/prompts"
 	"github.com/Pi-in-Go/PiG/tui/widthx"
 )
@@ -155,7 +157,15 @@ func normalizePromptGuidelines(guidelines []string) []string {
 // buildToolSystemPromptSections uses executable definitions' prompt metadata, including extension overrides.
 func (s *Session) buildToolSystemPromptSections(names []string) ai.OrderedSections {
 	hints, guidelines := s.toolPromptMetadata()
-	options := prompts.Options{Model: s.promptModel(), Cwd: s.services.CWD(), Tools: names, HiddenTools: s.HiddenDeclarationNames(), ToolHints: hints, ToolGuidelines: guidelines}
+	options := prompts.Options{
+		Model:          s.promptModel(),
+		Cwd:            s.services.CWD(),
+		Tools:          names,
+		HiddenTools:    s.HiddenDeclarationNames(),
+		ToolHints:      hints,
+		ToolGuidelines: guidelines,
+		MemoryPrompt:   memory.LoadProjectMemoryPrompt(filepath.Dir(s.services.AgentDir()), s.services.CWD()),
+	}
 	var resources *SystemPromptResources
 	if s.systemPromptResources.Load() == nil {
 		resources = s.loaderSystemPromptResources()

@@ -58,6 +58,9 @@ type Options struct {
 	AppendSystemPrompt string
 	// ContextFiles are the loaded AGENTS.md and CLAUDE.md files.
 	ContextFiles []struct{ Path, Content string }
+	// MemoryPrompt is the pre-formatted per-project MEMORY.md index section.
+	// When empty, no <memory> section is emitted.
+	MemoryPrompt string
 	// PigDocsPath is the local documentation bundle synced by pigdocs. Empty
 	// uses the standard config-root location.
 	PigDocsPath string
@@ -141,6 +144,9 @@ func BuildSystemPromptSections(o Options) ai.OrderedSections {
 			parts = append(parts, `<project_instructions path="`+f.Path+`">`+"\n"+f.Content+"\n</project_instructions>")
 		}
 		sections = append(sections, section{"project_context", strings.Join(parts, "\n\n")})
+	}
+	if mem := strings.TrimSpace(o.MemoryPrompt); mem != "" {
+		sections = append(sections, section{"memory", mem})
 	}
 	// A hidden reader is still reachable through another tool, so skills stay but the hint names no tool.
 	if readTool := skillReadTool(declared, o.Tools); readTool != "" {

@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"path/filepath"
+
 	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/memory"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/prompts"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
 	"github.com/Pi-in-Go/PiG/internal/packagemanager"
@@ -61,6 +64,7 @@ func systemPromptRebuilder(cwd, agentDir string, projectTrusted bool, flags Args
 			Cwd: cwd, Tools: toolNames, ToolHints: toolHints, ToolGuidelines: toolGuidelines,
 			Skills: promptSkills, PigDocsPath: codingagent.GetDocsPath(), PigReadmePath: codingagent.GetReadmePath(), PigExamplesPath: codingagent.GetExamplesPath(),
 			AppendMode: "append", ContextFiles: promptCtxFiles,
+			MemoryPrompt: memory.LoadProjectMemoryPrompt(filepath.Dir(agentDir), cwd),
 			CustomPrompt: resolvedPrompts.custom, AppendSystemPrompt: resolvedPrompts.append,
 		}
 		if resolvedPrompts.custom != "" {

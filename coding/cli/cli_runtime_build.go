@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/extensionset"
 	piglet "github.com/Pi-in-Go/PiG/coding/piglet"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/memory"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/prompts"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
 	"github.com/Pi-in-Go/PiG/internal/packagemanager"
@@ -694,6 +696,7 @@ func (b *cliRuntimeBuilder) loadPromptResources(build *cliBuild, agentToolNames 
 		PigDocsPath:    codingagent.GetDocsPath(), PigReadmePath: codingagent.GetReadmePath(), PigExamplesPath: codingagent.GetExamplesPath(),
 		AppendMode:   "append",
 		ContextFiles: promptCtxFiles,
+		MemoryPrompt: memory.LoadProjectMemoryPrompt(filepath.Dir(b.agentDir), cwd),
 	}
 	if resolvedPrompts.custom != "" {
 		promptOptions.CustomPrompt = resolvedPrompts.custom

@@ -28,6 +28,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/changeobservers"
 	icodingagent "github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/compaction"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/memory"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
 	"github.com/Pi-in-Go/PiG/internal/compactprogress"
 	"github.com/Pi-in-Go/PiG/internal/imageprocessing"
@@ -191,6 +192,7 @@ type Session struct {
 	compactDone           chan struct{}                            // closed when the current compaction releases ownership
 	compactAbortRequested bool                                     // cancellation arrived before compactCancel was installed
 	compactionStrategy    icodingagent.CompactionStrategy          // active compaction algorithm ("summary" or "layered")
+	memoryExtractor       *memory.Extractor                        // incremental cross-session memory extractor (lazy init)
 	branchSumCancel       context.CancelFunc                       // non-nil while tree navigation owns its abortable operation
 	branchSumDone         chan struct{}                            // closed when the current tree navigation releases ownership
 
@@ -3687,6 +3689,12 @@ func (s *Session) runAutoCompaction(ctx context.Context, reason string, willRetr
 		s.emitOrderedEventSync(agent.CompactionEndEvent{Reason: reason, Aborted: true})
 		s.emitSessionCompactFailed(ctx, extension.SessionCompactFailedEvent{Reason: reason, Aborted: true})
 		return false, nil
+	}
+
+	if s.CompactionStrategy() == icodingagent.CompactionStrategyLayered {
+		if smCompacted, smErr := s.trySessionMemoryCompaction(compactCtx, prep, reason, willRetry); smErr == nil && smCompacted {
+			return true, nil
+		}
 	}
 
 	var result *sessionCompactionData
