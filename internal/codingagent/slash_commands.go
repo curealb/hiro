@@ -693,7 +693,7 @@ func defaultBuiltins() []BuiltinSlashCommand {
 		{Name: "compaction", Description: "Switch context compaction strategy (summary / layered)", ArgumentHint: "<strategy>", TakesArguments: true, Handler: compactionStrategyHandler},
 		{Name: "resume", Description: "Resume another session", Handler: resumeHandler},
 		{Name: "reload", Description: "Reload keybindings, extensions, skills, prompts, themes, and context files", AdditiveArguments: func(rest string, _ bool) bool { return reloadExplainRequested(rest) }, Handler: reloadHandler},
-		{Name: "quit", Aliases: []string{"exit"}, Description: "Quit " + AppName, Handler: quitHandler},
+		{Name: "exit", Aliases: []string{"quit"}, Description: "Exit " + AppName, Handler: quitHandler},
 		// Hidden: dispatchable but absent from /help and autocomplete, matching
 		// upstream (handled inline in the submit handler, not in the canonical
 		// slash-commands.js completion list). /debug writes a debug log; it is

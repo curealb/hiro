@@ -30,7 +30,7 @@ var compactionStrategyOptions = []CompactionStrategyOption{
 	{
 		Strategy:    CompactionStrategySummary,
 		Label:       string(CompactionStrategySummary),
-		Description: "Original PiG single-tier LLM summary compaction",
+		Description: "Original single-tier LLM summary compaction",
 	},
 	{
 		Strategy:    CompactionStrategyLayered,

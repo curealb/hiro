@@ -270,11 +270,11 @@ func (h configSelectorHeader) Render(width int) []string {
 	var lines []string
 	// Header mirrors upstream global/project write-scope ownership.
 	titleText := "Global Resources"
-	scopeHint := "~/.pig/agent/settings.json"
+	scopeHint := "~/.hiro/agent/settings.json"
 	action := "toggle"
 	if cs.writeScope == "project" {
 		titleText = "Project Local Resources"
-		scopeHint = ".pig/settings.json · inherited global resources are dimmed"
+		scopeHint = ".hiro/settings.json · inherited global resources are dimmed"
 		action = "cycle inherit/+/-"
 	}
 	title := ChalkBold(titleText)
@@ -615,9 +615,9 @@ func groupLabel(res *ResourceItem) string {
 			return "Project (" + formatBaseDir(res.BaseDir) + ")"
 		}
 		if res.Scope == "user" {
-			return "User (~/.pig/agent/)"
+			return "User (~/.hiro/agent/)"
 		}
-		return "Project (.pig/)"
+		return "Project (.hiro/)"
 	}
 	if res.Scope == "user" {
 		return "User settings"
