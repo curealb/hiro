@@ -29,6 +29,7 @@ import (
 	icodingagent "github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/compaction"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/memory"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/subagent"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
 	"github.com/Pi-in-Go/PiG/internal/compactprogress"
 	"github.com/Pi-in-Go/PiG/internal/imageprocessing"
@@ -193,6 +194,7 @@ type Session struct {
 	compactAbortRequested bool                                     // cancellation arrived before compactCancel was installed
 	compactionStrategy    icodingagent.CompactionStrategy          // active compaction algorithm ("summary" or "layered")
 	memoryExtractor       *memory.Extractor                        // incremental cross-session memory extractor (lazy init)
+	subagentTasks         *subagent.TaskManager                    // background subagent task manager (lazy init)
 	branchSumCancel       context.CancelFunc                       // non-nil while tree navigation owns its abortable operation
 	branchSumDone         chan struct{}                            // closed when the current tree navigation releases ownership
 
@@ -1638,6 +1640,7 @@ func (s *Session) Close() error {
 	s.AbortBash()
 	s.AbortCompaction()
 	s.AbortBranchSummary()
+	s.cancelSubagentTasks()
 	s.closeCacheWarming()
 	s.closeOnce.Do(func() {
 		if s.detachModelObserver != nil {
