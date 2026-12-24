@@ -25,6 +25,8 @@ const (
 var DefaultDisallowedTools = map[string]struct{}{
 	"subagent":          {},
 	"ask_user_question": {},
+	"enter_plan_mode":   {},
+	"exit_plan_mode":    {},
 }
 
 // Progress reports incremental subagent activity to the caller.
