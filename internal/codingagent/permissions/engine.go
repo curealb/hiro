@@ -2,6 +2,7 @@ package permissions
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"sync"
 )
@@ -46,6 +47,7 @@ type Decision struct {
 type Policy struct {
 	Mode                     Mode
 	AutoAllowBashIfSandboxed bool
+	PlanFilePath             string // sole file path writable while in ModePlan
 	DenyRules                []Rule
 	AskRules                 []Rule
 	AllowRules               []Rule
@@ -54,11 +56,13 @@ type Policy struct {
 // DefaultReadOnlyTools are auto-allowed in default/acceptEdits/plan modes unless
 // explicitly denied or marked ask by a rule.
 var DefaultReadOnlyTools = map[string]struct{}{
-	"read": {},
-	"grep": {},
-	"find": {},
-	"ls":   {},
-	"glob": {},
+	"read":            {},
+	"grep":            {},
+	"find":            {},
+	"ls":              {},
+	"glob":            {},
+	"enter_plan_mode": {},
+	"exit_plan_mode":  {},
 }
 
 // DefaultEditTools are auto-allowed in acceptEdits mode unless denied/asked.
@@ -97,6 +101,14 @@ func (e *Engine) SetMode(mode Mode) {
 	}
 	e.mu.Lock()
 	e.policy.Mode = mode
+	e.mu.Unlock()
+}
+
+// SetPlanFilePath sets the sole markdown plan file path allowed for edit/write
+// while the engine is in ModePlan.
+func (e *Engine) SetPlanFilePath(path string) {
+	e.mu.Lock()
+	e.policy.PlanFilePath = strings.TrimSpace(path)
 	e.mu.Unlock()
 }
 
@@ -200,9 +212,16 @@ func (e *Engine) Evaluate(req Request) Decision {
 				Source:   "mode",
 			}
 		}
+		if isEditTool(tool) && isPlanFileMatch(req.Subject, policy.PlanFilePath) {
+			return Decision{
+				Behavior: BehaviorAllow,
+				Reason:   "plan file write allowed in plan mode",
+				Source:   "mode",
+			}
+		}
 		return Decision{
 			Behavior: BehaviorDeny,
-			Reason:   fmt.Sprintf("tool %q is blocked in plan mode (read-only)", tool),
+			Reason:   fmt.Sprintf("tool %q is blocked in plan mode (read-only except plan file)", tool),
 			Source:   "mode",
 		}
 	}
@@ -255,4 +274,11 @@ func isReadOnlyTool(tool string) bool {
 func isEditTool(tool string) bool {
 	_, ok := DefaultEditTools[tool]
 	return ok
+}
+
+func isPlanFileMatch(subject, planFile string) bool {
+	if strings.TrimSpace(subject) == "" || strings.TrimSpace(planFile) == "" {
+		return false
+	}
+	return filepath.Clean(subject) == filepath.Clean(planFile)
 }
