@@ -352,3 +352,26 @@ func TestHistoryIndexReusedEntryID(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestHistoryIndexBuildOnly(t *testing.T) {
+	sm := tempSessionMgr(t)
+	s := historyFixture(t, sm, "live")
+	h := NewHistoryService(s, sm.CWD())
+	if _, err := h.indexedSearch(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	next := mustAppendContextMessage(t, s, mkUserMsg("new marker"))
+	// A late builder must leave an existing database alone, even if
+	// the session has advanced since another builder committed.
+	if _, err := h.indexedSearch(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	db := inspectHistoryIndex(t, h)
+	var n int
+	if err := db.QueryRow("SELECT count(*) FROM records").Scan(&n); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if got := searchIndex(t, h, "marker"); len(got.Matches) != 1 || got.Matches[0].EntryID != next {
+		t.Fatal(got)
+	}
+}

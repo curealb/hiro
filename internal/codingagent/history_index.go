@@ -81,25 +81,23 @@ CREATE TRIGGER removed AFTER DELETE ON records BEGIN
  INSERT INTO terms(terms,rowid,body,folded_tool) VALUES('delete',old.id,old.body,old.folded_tool);
 END;`
 
-func initHistoryIndex(ctx context.Context, tx *sql.Tx) (fresh bool, err error) {
-	var version int
-	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-		return false, err
+// Import without a search collector. The normal sync pass after this bulk
+// load reconciles appends, edits and leaf changes during the expensive work
+// before any transaction can publish the new cache.
+func (h *HistoryService) importHistory(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, historyTablesSQL+historyHanSQL); err != nil {
+		return err
 	}
-	switch version {
-	case 0:
-		_, err := tx.ExecContext(ctx, historyTablesSQL+historyHanSQL)
-		return true, err
-	case 1:
-		if _, err := tx.ExecContext(ctx, historyHanSQL); err != nil {
-			return false, err
-		}
-		return false, backfillHistoryHan(ctx, tx)
-	case 2:
-		return false, nil
-	default:
-		return false, errHistoryUnavailable
+	owner, revision := h.current.historyVersion()
+	sources, _, err := h.sources(ctx)
+	if err != nil {
+		return err
 	}
+	if _, err := h.syncHistory(ctx, tx, sources, owner, revision); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, historyIndexesSQL)
+	return err
 }
 
 type historyCheckpoint struct {
@@ -136,7 +134,8 @@ func removeHistorySource(ctx context.Context, tx *sql.Tx, id string) error {
 	return err
 }
 
-// Synchronization and search share one transaction. No reader can observe
+// A nil collector only builds a missing index. Synchronization and search
+// share one transaction. No reader can observe
 // another writer's half-switched branch, or a checkpoint ahead of its rows.
 func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (HistorySearchResult, error) {
 	var empty HistorySearchResult
@@ -156,9 +155,29 @@ func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (H
 		return empty, err
 	}
 	defer tx.Rollback()
-	fresh, err := initHistoryIndex(ctx, tx)
-	if err != nil {
+	var version int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return empty, err
+	}
+	// A build-only transaction may have lost a race to another process.
+	if c == nil && version != 0 {
+		return empty, nil
+	}
+	switch version {
+	case 0:
+		if err := h.importHistory(ctx, tx); err != nil {
+			return empty, err
+		}
+	case 1:
+		if _, err := tx.ExecContext(ctx, historyHanSQL); err != nil {
+			return empty, err
+		}
+		if err := backfillHistoryHan(ctx, tx); err != nil {
+			return empty, err
+		}
+	case 2:
+	default:
+		return empty, errHistoryUnavailable
 	}
 	owner, revision := h.current.historyVersion()
 	sources, partial, err := h.sources(ctx)
@@ -169,15 +188,13 @@ func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (H
 	if err != nil {
 		return empty, err
 	}
-	if fresh {
-		if _, err := tx.ExecContext(ctx, historyIndexesSQL); err != nil {
+	var got HistorySearchResult
+	if c != nil {
+		c.result.Partial = partial || skipped
+		got, err = searchHistoryIndex(ctx, tx, c)
+		if err != nil {
 			return empty, err
 		}
-	}
-	c.result.Partial = partial || skipped
-	got, err := searchHistoryIndex(ctx, tx, c)
-	if err != nil {
-		return empty, err
 	}
 
 	// SQLite's lock cannot stop another process changing a JSONL file, or a
