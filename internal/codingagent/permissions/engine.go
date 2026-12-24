@@ -1,0 +1,258 @@
+package permissions
+
+import (
+	"fmt"
+	"strings"
+	"sync"
+)
+
+// Mode controls the baseline approval policy for tool calls.
+// Mirrors PermissionMode in src/utils/permissions/PermissionMode.ts.
+type Mode string
+
+const (
+	ModeDefault           Mode = "default"
+	ModeAcceptEdits       Mode = "acceptEdits"
+	ModePlan              Mode = "plan"
+	ModeBypassPermissions Mode = "bypassPermissions"
+	ModeDontAsk           Mode = "dontAsk"
+)
+
+// Behavior is the three-state outcome of a permission check.
+type Behavior string
+
+const (
+	BehaviorAllow Behavior = "allow"
+	BehaviorDeny  Behavior = "deny"
+	BehaviorAsk   Behavior = "ask"
+)
+
+// Request describes one pending tool invocation to evaluate.
+type Request struct {
+	ToolName  string
+	Subject   string // command string for bash, path for read/edit/write, etc.
+	Sandboxed bool   // true when the command will execute inside the local sandbox
+}
+
+// Decision explains why a tool invocation was allowed, denied, or flagged for confirmation.
+type Decision struct {
+	Behavior    Behavior
+	Reason      string
+	MatchedRule string
+	Source      string // "deny_rule", "ask_rule", "allow_rule", "mode", "sandbox", "default"
+}
+
+// Policy configures the Engine's mode, rules, and sandbox auto-allow linkage.
+type Policy struct {
+	Mode                     Mode
+	AutoAllowBashIfSandboxed bool
+	DenyRules                []Rule
+	AskRules                 []Rule
+	AllowRules               []Rule
+}
+
+// DefaultReadOnlyTools are auto-allowed in default/acceptEdits/plan modes unless
+// explicitly denied or marked ask by a rule.
+var DefaultReadOnlyTools = map[string]struct{}{
+	"read": {},
+	"grep": {},
+	"find": {},
+	"ls":   {},
+	"glob": {},
+}
+
+// DefaultEditTools are auto-allowed in acceptEdits mode unless denied/asked.
+var DefaultEditTools = map[string]struct{}{
+	"edit":  {},
+	"write": {},
+}
+
+// Engine evaluates tool invocations against layered permission rules, modes,
+// and sandbox auto-allow settings.
+// Mirrors hasPermissionsToUseTool in src/utils/permissions/permissions.ts.
+type Engine struct {
+	mu     sync.RWMutex
+	policy Policy
+}
+
+// NewEngine creates an Engine with policy (defaulting empty Mode to ModeDefault).
+func NewEngine(policy Policy) *Engine {
+	if policy.Mode == "" {
+		policy.Mode = ModeDefault
+	}
+	return &Engine{policy: policy}
+}
+
+// Mode returns the active permission mode.
+func (e *Engine) Mode() Mode {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.policy.Mode
+}
+
+// SetMode changes the active permission mode.
+func (e *Engine) SetMode(mode Mode) {
+	if mode == "" {
+		mode = ModeDefault
+	}
+	e.mu.Lock()
+	e.policy.Mode = mode
+	e.mu.Unlock()
+}
+
+// AddAllowRule appends a dynamic allow rule (e.g., when the user chooses "allow for session").
+func (e *Engine) AddAllowRule(r Rule) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, existing := range e.policy.AllowRules {
+		if existing == r {
+			return
+		}
+	}
+	e.policy.AllowRules = append(e.policy.AllowRules, r)
+}
+
+// AddDenyRule appends a deny rule.
+func (e *Engine) AddDenyRule(r Rule) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.policy.DenyRules = append(e.policy.DenyRules, r)
+}
+
+// AddAskRule appends an ask rule.
+func (e *Engine) AddAskRule(r Rule) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.policy.AskRules = append(e.policy.AskRules, r)
+}
+
+// Evaluate applies the strict priority chain:
+//  1. Explicit Deny rules (always win, even in bypassPermissions)
+//  2. Explicit Ask rules (downgraded to Deny in dontAsk mode)
+//  3. Explicit Allow rules
+//  4. Permission mode policy (bypassPermissions / plan / read-only / acceptEdits)
+//  5. Sandbox auto-allow for sandboxed bash commands (AutoAllowBashIfSandboxed)
+//  6. Fallback: Ask (or Deny in dontAsk mode)
+func (e *Engine) Evaluate(req Request) Decision {
+	e.mu.RLock()
+	policy := e.policy
+	e.mu.RUnlock()
+
+	tool := strings.ToLower(strings.TrimSpace(req.ToolName))
+
+	// 1. Deny rules always win.
+	for _, r := range policy.DenyRules {
+		if r.Matches(tool, req.Subject) {
+			return Decision{
+				Behavior:    BehaviorDeny,
+				Reason:      fmt.Sprintf("blocked by deny rule %q", r.String()),
+				MatchedRule: r.String(),
+				Source:      "deny_rule",
+			}
+		}
+	}
+
+	// 2. Ask rules require confirmation (or deny in dontAsk mode).
+	for _, r := range policy.AskRules {
+		if r.Matches(tool, req.Subject) {
+			if policy.Mode == ModeDontAsk {
+				return Decision{
+					Behavior:    BehaviorDeny,
+					Reason:      fmt.Sprintf("dontAsk mode rejects ask rule %q", r.String()),
+					MatchedRule: r.String(),
+					Source:      "ask_rule",
+				}
+			}
+			return Decision{
+				Behavior:    BehaviorAsk,
+				Reason:      fmt.Sprintf("requires approval by ask rule %q", r.String()),
+				MatchedRule: r.String(),
+				Source:      "ask_rule",
+			}
+		}
+	}
+
+	// 3. Explicit Allow rules.
+	for _, r := range policy.AllowRules {
+		if r.Matches(tool, req.Subject) {
+			return Decision{
+				Behavior:    BehaviorAllow,
+				Reason:      fmt.Sprintf("allowed by rule %q", r.String()),
+				MatchedRule: r.String(),
+				Source:      "allow_rule",
+			}
+		}
+	}
+
+	// 4. Mode-level policies.
+	switch policy.Mode {
+	case ModeBypassPermissions:
+		return Decision{
+			Behavior: BehaviorAllow,
+			Reason:   "allowed by bypassPermissions mode",
+			Source:   "mode",
+		}
+	case ModePlan:
+		if isReadOnlyTool(tool) {
+			return Decision{
+				Behavior: BehaviorAllow,
+				Reason:   "read-only tool allowed in plan mode",
+				Source:   "mode",
+			}
+		}
+		return Decision{
+			Behavior: BehaviorDeny,
+			Reason:   fmt.Sprintf("tool %q is blocked in plan mode (read-only)", tool),
+			Source:   "mode",
+		}
+	}
+
+	if isReadOnlyTool(tool) {
+		return Decision{
+			Behavior: BehaviorAllow,
+			Reason:   "read-only tool auto-allowed",
+			Source:   "mode",
+		}
+	}
+
+	if policy.Mode == ModeAcceptEdits && isEditTool(tool) {
+		return Decision{
+			Behavior: BehaviorAllow,
+			Reason:   "file edit auto-allowed in acceptEdits mode",
+			Source:   "mode",
+		}
+	}
+
+	// 5. Sandbox linkage: auto-allow sandboxed bash commands when enabled.
+	if tool == "bash" && req.Sandboxed && policy.AutoAllowBashIfSandboxed {
+		return Decision{
+			Behavior: BehaviorAllow,
+			Reason:   "sandboxed bash command auto-allowed",
+			Source:   "sandbox",
+		}
+	}
+
+	// 6. Default fallback.
+	if policy.Mode == ModeDontAsk {
+		return Decision{
+			Behavior: BehaviorDeny,
+			Reason:   fmt.Sprintf("dontAsk mode rejects unapproved tool %q", tool),
+			Source:   "default",
+		}
+	}
+	return Decision{
+		Behavior: BehaviorAsk,
+		Reason:   fmt.Sprintf("tool %q requires user approval", tool),
+		Source:   "default",
+	}
+}
+
+func isReadOnlyTool(tool string) bool {
+	_, ok := DefaultReadOnlyTools[tool]
+	return ok
+}
+
+func isEditTool(tool string) bool {
+	_, ok := DefaultEditTools[tool]
+	return ok
+}
