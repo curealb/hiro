@@ -92,7 +92,7 @@ func (t historyAgentTool) Execute(ctx context.Context, _ string, args json.RawMe
 	if t.session == nil || t.session.noSession.Load() {
 		return empty, errors.New("history requires a persistent session")
 	}
-	service := codingagent.NewHistoryService(t.session.inner.Load(), t.session.services.CWD())
+	service := t.session.historyBuilder.NewService(t.session.inner.Load(), t.session.services.CWD())
 	var result any
 	var err error
 	if t.name == "history_search" {

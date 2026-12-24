@@ -66,6 +66,7 @@ type Session struct {
 	inner            atomic.Pointer[icodingagent.Session]
 	contextUsageMu   sync.Mutex
 	contextUsageMemo contextUsageMemo
+	historyBuilder   icodingagent.HistoryIndexBuilder
 	// boundaryRecords are the entry records the latest boundary projection handed its dispatch.
 	boundaryRecords boundaryRecords
 	agent           *agent.Agent
@@ -1638,6 +1639,7 @@ func (s *Session) EmitSessionShutdownTransition(reason, targetSessionFile string
 // a partial dispose. The Agent runs on its own goroutine here, so the Session
 // disconnects and invalidates before it aborts the Agent.
 func (s *Session) Dispose() {
+	s.historyBuilder.Close()
 	if s.detachAgentEvents != nil {
 		s.detachAgentEvents()
 	}
@@ -1674,6 +1676,7 @@ func (s *Session) closeSuperseded(successor *Session) error {
 
 // Close invalidates the extension runner this Session owns and releases the Session's resources without deleting its persisted JSONL. A runner borrowed from its Runtime or Clone source stays active; Runtime.Close invalidates the Runtime runner. Further Send calls fail; repeated Close calls are safe.
 func (s *Session) Close() error {
+	s.historyBuilder.Close()
 	s.AbortRetry()
 	s.AbortBash()
 	s.AbortCompaction()

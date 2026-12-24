@@ -17,10 +17,11 @@ import (
 type HistoryService struct {
 	current *Session
 	cwd     string
+	builder *HistoryIndexBuilder
 }
 
 func NewHistoryService(current *Session, cwd string) *HistoryService {
-	return &HistoryService{current: current, cwd: cwd}
+	return new(HistoryIndexBuilder).NewService(current, cwd)
 }
 
 var errHistoryUnavailable = errors.New("history: session or entry unavailable")

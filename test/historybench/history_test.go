@@ -25,7 +25,9 @@ func TestHistoryConcurrentAppend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := codingagent.NewHistoryService(s, dir)
+	var builder codingagent.HistoryIndexBuilder
+	t.Cleanup(builder.Close)
+	h := builder.NewService(s, dir)
 	done := make(chan error, 1)
 	go func() {
 		for i := 0; i < 100; i++ {
@@ -68,7 +70,9 @@ func TestHistoryAcrossSimilarSessions(t *testing.T) {
 	if _, err := current.AppendMessage(message("ParserRetry issue-418 实际执行了什么命令？")); err != nil {
 		t.Fatal(err)
 	}
-	h := codingagent.NewHistoryService(current, cwd)
+	var builder codingagent.HistoryIndexBuilder
+	t.Cleanup(builder.Close)
+	h := builder.NewService(current, cwd)
 	broad, err := h.Search(t.Context(), codingagent.HistorySearchRequest{Query: "ParserRetry"})
 	if err != nil || broad.Partial || !broad.Truncated || len(broad.Matches) != 10 {
 		t.Fatalf("broad search: %+v %v", broad, err)

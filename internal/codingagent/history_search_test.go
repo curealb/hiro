@@ -20,6 +20,7 @@ func TestHistorySearch(t *testing.T) {
 	mustCompact(t, old, "summary", "", 9999)
 	current := historyFixture(t, sm, "live")
 	h := NewHistoryService(current, sm.CWD())
+	t.Cleanup(h.builder.Close)
 	for _, tc := range []struct{ query, role, id string }{
 		{"泄漏", "user", id}, {"内存泄漏", "all", id}, {"TESTLEAK", "toolCall", call}, {"./pkg/a.go", "", call}, {"-count=100", "", call},
 	} {
@@ -45,6 +46,7 @@ func TestHistorySearchRedactedMatches(t *testing.T) {
 	s := historyFixture(t, sm, "live")
 	historyResult(t, s, "bash", "c", "TOKEN=hiddenValue done")
 	h := NewHistoryService(s, sm.CWD())
+	t.Cleanup(h.builder.Close)
 	for _, query := range []string{"bash", "TOKEN", "redacted", "token=[red", "ted] done", "done"} {
 		got, err := h.Search(t.Context(), HistorySearchRequest{Query: query})
 		if err != nil || len(got.Matches) != 1 || got.Matches[0].Snippet != "TOKEN=[redacted] done" {
@@ -63,6 +65,7 @@ func TestHistorySearchLimits(t *testing.T) {
 	sm := tempSessionMgr(t)
 	s := historyFixture(t, sm, "live")
 	h := NewHistoryService(s, sm.CWD())
+	t.Cleanup(h.builder.Close)
 	for i := 0; i < 72; i++ {
 		mustAppendContextMessage(t, s, mkUserMsg("match"))
 	}

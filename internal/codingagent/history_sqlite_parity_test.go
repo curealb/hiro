@@ -26,15 +26,11 @@ func checkHistoryParity(t *testing.T, h *HistoryService, snap *historySnapshot, 
 			t.Fatalf("query=%q role=%q fts=%t error=%v\nSQL=%+v\nJSONL=%+v", req.Query, req.Role, fts, err, got, want)
 		}
 	}
-	c, err := newHistorySearch(req)
-	if err != nil {
-		t.Fatal(err)
-	}
 	// The persistent path also exercises the recent-window probe and Han
 	// index. The frozen snapshot above retains the original trigram baseline.
-	got, err := h.indexedSearch(t.Context(), c)
-	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Fatalf("persistent %q: %+v %v, want %+v", req.Query, got, err, want)
+	got := searchIndexRequest(t, h, req)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("persistent %q: %+v, want %+v", req.Query, got, want)
 	}
 	return want
 }

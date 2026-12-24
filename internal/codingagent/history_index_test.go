@@ -14,11 +14,24 @@ import (
 
 func searchIndex(t testing.TB, h *HistoryService, query string) HistorySearchResult {
 	t.Helper()
-	c, err := newHistorySearch(HistorySearchRequest{Query: query})
+	return searchIndexRequest(t, h, HistorySearchRequest{Query: query})
+}
+
+// Exercise the SQL path without JSONL fallback, including synchronous build
+// cost in the original cold-import benchmark.
+func searchIndexRequest(t testing.TB, h *HistoryService, req HistorySearchRequest) HistorySearchResult {
+	t.Helper()
+	c, err := newHistorySearch(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, err := h.indexedSearch(t.Context(), c)
+	if errors.Is(err, errHistoryCold) {
+		if _, err := h.indexedSearch(t.Context(), nil); err != nil {
+			t.Fatal(err)
+		}
+		got, err = h.indexedSearch(t.Context(), c)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +40,7 @@ func searchIndex(t testing.TB, h *HistoryService, query string) HistorySearchRes
 
 func inspectHistoryIndex(t *testing.T, h *HistoryService) *sql.DB {
 	t.Helper()
-	db, err := openHistoryIndex(h.indexPath())
+	db, err := openHistoryIndex(h.indexPath(), true)
 	if err != nil {
 		t.Fatal(err)
 	}

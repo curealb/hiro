@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -21,7 +22,7 @@ func (h *HistoryService) indexPath() string {
 	return filepath.Join(h.current.GetSessionDir(), ".hiro-history", fmt.Sprintf("v1-%x.sqlite", key))
 }
 
-func openHistoryIndex(path string) (*sql.DB, error) {
+func openHistoryIndex(path string, allowEmpty bool) (*sql.DB, error) {
 	dir := filepath.Dir(path)
 	if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
 		return nil, err
@@ -41,6 +42,11 @@ func openHistoryIndex(path string) (*sql.DB, error) {
 	info, err = os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
 		return nil, errHistoryUnavailable
+	}
+	// Concurrent first searches can all arrive before the builder registers.
+	// An empty file needs no SQLite writer lock to identify a cold cache.
+	if !allowEmpty && info.Size() == 0 {
+		return nil, errHistoryCold
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -134,9 +140,11 @@ func removeHistorySource(ctx context.Context, tx *sql.Tx, id string) error {
 	return err
 }
 
-// A nil collector only builds a missing index. Synchronization and search
-// share one transaction. No reader can observe
-// another writer's half-switched branch, or a checkpoint ahead of its rows.
+var errHistoryCold = errors.New("history: index not built")
+
+// A nil collector only builds a missing index. An ordinary query never
+// imports one. Synchronization and search share a transaction so no reader
+// can observe a half-switched branch or a checkpoint ahead of its rows.
 func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (HistorySearchResult, error) {
 	var empty HistorySearchResult
 	if err := ctx.Err(); err != nil {
@@ -145,7 +153,13 @@ func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (H
 	if h.current == nil || !h.current.IsPersisted() || !sessionCwdMatches(h.current.GetHeader().CWD, h.cwd) {
 		return empty, errHistoryUnavailable
 	}
-	db, err := openHistoryIndex(h.indexPath())
+	path := h.indexPath()
+	if c != nil {
+		if _, building := historyBuilds.Load(path); building {
+			return empty, errHistoryUnavailable
+		}
+	}
+	db, err := openHistoryIndex(path, c == nil)
 	if err != nil {
 		return empty, err
 	}
@@ -165,6 +179,9 @@ func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (H
 	}
 	switch version {
 	case 0:
+		if c != nil {
+			return empty, errHistoryCold
+		}
 		if err := h.importHistory(ctx, tx); err != nil {
 			return empty, err
 		}
