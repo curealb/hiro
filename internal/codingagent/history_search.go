@@ -37,67 +37,90 @@ type HistorySearchResult struct {
 
 // Search keeps only the best limit matches while walking one session at a time.
 func (h *HistoryService) Search(ctx context.Context, req HistorySearchRequest) (HistorySearchResult, error) {
-	var out HistorySearchResult
+	c, err := newHistorySearch(req)
+	if err != nil {
+		return HistorySearchResult{}, err
+	}
+	sources, partial, err := h.sources(ctx)
+	if err != nil {
+		return HistorySearchResult{}, err
+	}
+	c.result.Partial = partial
+	for _, src := range sources {
+		s, err := h.open(ctx, src)
+		if err == nil {
+			err = walkHistory(ctx, s, c.query, c.add)
+		}
+		if ctx.Err() != nil {
+			return HistorySearchResult{}, ctx.Err()
+		}
+		if err != nil {
+			c.result.Partial = true
+		}
+	}
+	return c.finish(), nil
+}
+
+// historySearch applies the same literal match, ranking and response budget
+// regardless of how candidate records were selected.
+type historySearch struct {
+	query, role string
+	limit       int
+	result      HistorySearchResult
+}
+
+func newHistorySearch(req HistorySearchRequest) (*historySearch, error) {
 	query := strings.ToLower(strings.TrimSpace(req.Query))
 	if query == "" {
-		return out, errors.New("history_search: query is required")
+		return nil, errors.New("history_search: query is required")
 	}
 	limit := 10
 	if req.Limit != nil {
 		limit = *req.Limit
 	}
 	if limit < 1 || limit > 30 {
-		return out, errors.New("history_search: limit must be 1..30")
+		return nil, errors.New("history_search: limit must be 1..30")
 	}
 	switch req.Role {
 	case "", "all":
 		req.Role = ""
 	case "user", "assistant", "toolCall", "toolResult":
 	default:
-		return out, errors.New("history_search: unsupported role")
+		return nil, errors.New("history_search: unsupported role")
 	}
-	sources, partial, err := h.sources(ctx)
-	if err != nil {
-		return out, err
+	return &historySearch{
+		query: query, role: req.Role, limit: limit,
+		result: HistorySearchResult{Matches: make([]HistoryMatch, 0, limit+1)},
+	}, nil
+}
+
+func (c *historySearch) add(r HistoryRecord) {
+	if c.role != "" && r.Role != c.role {
+		return
 	}
-	out.Partial = partial
-	out.Matches = make([]HistoryMatch, 0, limit+1)
-	visit := func(r HistoryRecord) {
-		if req.Role != "" && r.Role != req.Role {
-			return
-		}
-		folded := strings.ToLower(r.Content)
-		i := strings.Index(folded, query)
-		if i < 0 && !strings.Contains(strings.ToLower(r.ToolName), query) {
-			return
-		}
-		at, _ := time.Parse(time.RFC3339Nano, r.Timestamp)
-		match := HistoryMatch{SessionID: r.SessionID, EntryID: r.EntryID, Timestamp: r.Timestamp, Role: r.Role, ToolName: r.ToolName, at: at}
-		pos, _ := slices.BinarySearchFunc(out.Matches, match, compareHistory)
-		if len(out.Matches) == limit {
-			out.Truncated = true
-		}
-		if pos >= limit {
-			return
-		}
-		match.Snippet = historySnippet(r.Content, utf8.RuneCountInString(folded[:max(i, 0)]), utf8.RuneCountInString(query))
-		out.Matches = slices.Insert(out.Matches, pos, match)
-		if len(out.Matches) > limit {
-			out.Matches = out.Matches[:limit]
-		}
+	folded := strings.ToLower(r.Content)
+	i := strings.Index(folded, c.query)
+	if i < 0 && !strings.Contains(strings.ToLower(r.ToolName), c.query) {
+		return
 	}
-	for _, src := range sources {
-		s, err := h.open(ctx, src)
-		if err == nil {
-			err = walkHistory(ctx, s, query, visit)
-		}
-		if ctx.Err() != nil {
-			return HistorySearchResult{}, ctx.Err()
-		}
-		if err != nil {
-			out.Partial = true
-		}
+	at, _ := time.Parse(time.RFC3339Nano, r.Timestamp)
+	match := HistoryMatch{SessionID: r.SessionID, EntryID: r.EntryID, Timestamp: r.Timestamp, Role: r.Role, ToolName: r.ToolName, at: at}
+	pos, _ := slices.BinarySearchFunc(c.result.Matches, match, compareHistory)
+	if len(c.result.Matches) == c.limit {
+		c.result.Truncated = true
 	}
+	if pos >= c.limit {
+		return
+	}
+	match.Snippet = historySnippet(r.Content, utf8.RuneCountInString(folded[:max(i, 0)]), utf8.RuneCountInString(c.query))
+	c.result.Matches = slices.Insert(c.result.Matches, pos, match)
+	if len(c.result.Matches) > c.limit {
+		c.result.Matches = c.result.Matches[:c.limit]
+	}
+}
+
+func (c *historySearch) finish() HistorySearchResult {
+	out := c.result
 	for len(out.Matches) > 0 {
 		raw, _ := json.Marshal(out)
 		if len(raw) <= historyResponseLimit {
@@ -106,7 +129,7 @@ func (h *HistoryService) Search(ctx context.Context, req HistorySearchRequest) (
 		out.Truncated = true
 		out.Matches = out.Matches[:len(out.Matches)-1]
 	}
-	return out, nil
+	return out
 }
 
 func compareHistory(a, b HistoryMatch) int {
