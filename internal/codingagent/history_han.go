@@ -54,9 +54,12 @@ func historyHanTerms(body, tool string) string {
 	return b.String()
 }
 
-// Upgrade v1 from its redacted projection without replaying session logs.
-// Normal synchronization will reconcile any changes before the first query.
-func backfillHistoryHan(ctx context.Context, tx *sql.Tx) error {
+// Upgrade v1 from its redacted projection. Schema, postings, user_version
+// and the subsequent synchronization must all commit together.
+func upgradeHistoryIndex(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, historyHanSQL); err != nil {
+		return err
+	}
 	insert, err := tx.PrepareContext(ctx, historyHanInsertSQL)
 	if err != nil {
 		return err

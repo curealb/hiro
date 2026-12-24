@@ -71,8 +71,8 @@ func TestHistoryHanUpgrade(t *testing.T) {
 		CREATE TRIGGER guard BEFORE INSERT ON records BEGIN SELECT RAISE(ABORT,'unexpected rewrite'); END;`); err != nil {
 		t.Fatal(err)
 	}
-	if got := searchIndex(t, h, "索引"); len(got.Matches) != 2 {
-		t.Fatal(got)
+	if _, err := h.indexedSearch(t.Context(), nil); err != nil {
+		t.Fatal(err)
 	}
 	var version int
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 2 {
@@ -80,6 +80,9 @@ func TestHistoryHanUpgrade(t *testing.T) {
 	}
 	if _, err := db.Exec("DROP TRIGGER guard"); err != nil {
 		t.Fatal(err)
+	}
+	if got := searchIndex(t, h, "索引"); len(got.Matches) != 2 {
+		t.Fatal(got)
 	}
 	mustAppendContextMessage(t, s, mkUserMsg("新索引"))
 	if got := searchIndex(t, h, "索引"); len(got.Matches) != 3 {

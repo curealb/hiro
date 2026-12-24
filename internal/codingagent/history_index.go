@@ -142,8 +142,8 @@ func removeHistorySource(ctx context.Context, tx *sql.Tx, id string) error {
 
 var errHistoryCold = errors.New("history: index not built")
 
-// A nil collector only builds a missing index. An ordinary query never
-// imports one. Synchronization and search share a transaction so no reader
+// A nil collector builds or upgrades an index under the same writer lock.
+// Synchronization and search share a transaction so no reader
 // can observe a half-switched branch or a checkpoint ahead of its rows.
 func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (HistorySearchResult, error) {
 	var empty HistorySearchResult
@@ -173,10 +173,6 @@ func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (H
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return empty, err
 	}
-	// A build-only transaction may have lost a race to another process.
-	if c == nil && version != 0 {
-		return empty, nil
-	}
 	switch version {
 	case 0:
 		if c != nil {
@@ -186,13 +182,14 @@ func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (H
 			return empty, err
 		}
 	case 1:
-		if _, err := tx.ExecContext(ctx, historyHanSQL); err != nil {
-			return empty, err
-		}
-		if err := backfillHistoryHan(ctx, tx); err != nil {
+		if err := upgradeHistoryIndex(ctx, tx); err != nil {
 			return empty, err
 		}
 	case 2:
+		// Another process may have completed the work before we got the lock.
+		if c == nil {
+			return empty, nil
+		}
 	default:
 		return empty, errHistoryUnavailable
 	}
