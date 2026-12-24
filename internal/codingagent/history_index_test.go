@@ -1,0 +1,212 @@
+package codingagent
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"testing"
+)
+
+func searchIndex(t testing.TB, h *HistoryService, query string) HistorySearchResult {
+	t.Helper()
+	c, err := newHistorySearch(HistorySearchRequest{Query: query})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.indexedSearch(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func inspectHistoryIndex(t *testing.T, h *HistoryService) *sql.DB {
+	t.Helper()
+	db, err := openHistoryIndex(h.indexPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return db
+}
+
+func TestHistoryIndexIncremental(t *testing.T) {
+	sm := tempSessionMgr(t)
+	old := historyFixture(t, sm, "old")
+	live := historyFixture(t, sm, "live")
+	h := NewHistoryService(live, sm.CWD())
+	if got := searchIndex(t, h, "first"); got.Partial || len(got.Matches) != 2 {
+		t.Fatal(got)
+	}
+	db := inspectHistoryIndex(t, h)
+	// Count physical changes, including delete/reinsert with reused rowids.
+	if _, err := db.Exec(`CREATE TABLE writes(op TEXT);
+	CREATE TRIGGER observe_insert AFTER INSERT ON records BEGIN INSERT INTO writes VALUES('insert'); END;
+	CREATE TRIGGER observe_delete AFTER DELETE ON records BEGIN INSERT INTO writes VALUES('delete'); END;`); err != nil {
+		t.Fatal(err)
+	}
+	checkWrites := func(want int) {
+		t.Helper()
+		var n int
+		if err := db.QueryRow("SELECT count(*) FROM writes").Scan(&n); err != nil || n != want {
+			t.Fatalf("writes=%d want %d: %v", n, want, err)
+		}
+	}
+	searchIndex(t, NewHistoryService(live, sm.CWD()), "first")
+	checkWrites(0)
+	mustAppendContextMessage(t, live, mkUserMsg("live addition"))
+	if got := searchIndex(t, h, "addition"); len(got.Matches) != 1 {
+		t.Fatal(got)
+	}
+	checkWrites(1)
+	mustAppendContextMessage(t, old, mkUserMsg("older addition"))
+	if got := searchIndex(t, h, "addition"); len(got.Matches) != 2 {
+		t.Fatal(got)
+	}
+	checkWrites(2)
+	if err := os.Remove(old.Path()); err != nil {
+		t.Fatal(err)
+	}
+	if got := searchIndex(t, h, "older"); len(got.Matches) != 0 {
+		t.Fatal(got)
+	}
+	checkWrites(4)
+	if _, err := db.Exec(`INSERT INTO terms(terms,rank) VALUES('integrity-check',1)`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHistoryIndexBranchAndEdits(t *testing.T) {
+	sm := tempSessionMgr(t)
+	old := historyFixture(t, sm, "old")
+	fork := *old.GetLeafID()
+	mustAppendContextMessage(t, old, mkUserMsg("dropped branch"))
+	live := historyFixture(t, sm, "live")
+	root := *live.GetLeafID()
+	target := mustAppendContextMessage(t, live, mkUserMsg("original TOKEN=hiddenvalue"))
+	h := NewHistoryService(live, sm.CWD())
+	check := func(q string, n int) {
+		t.Helper()
+		got := searchIndex(t, h, q)
+		if got.Partial || len(got.Matches) != n {
+			t.Fatalf("%s: %+v", q, got)
+		}
+	}
+	check("original", 1)
+	check("hiddenvalue", 0)
+	check("dropped", 1)
+	if err := old.Branch(fork); err != nil {
+		t.Fatal(err)
+	}
+	mustAppendContextMessage(t, old, mkUserMsg("kept branch"))
+	check("dropped", 0)
+	check("kept", 1)
+	mustEdit(t, live, target, replacementText(t, "replacement"))
+	check("original", 0)
+	check("replacement", 1)
+	mustEdit(t, live, target, nil)
+	check("replacement", 0)
+	check("original", 0)
+	if err := live.Branch(target); err != nil {
+		t.Fatal(err)
+	}
+	check("original", 1)
+	if err := live.Branch(root); err != nil {
+		t.Fatal(err)
+	}
+	check("original", 0)
+	if err := live.SetLeafID(nil); err != nil {
+		t.Fatal(err)
+	}
+	check("first message", 1)
+	mustAppendContextMessage(t, live, mkUserMsg("new root"))
+	check("new root", 1)
+	check("original", 0)
+	// A different live session must resolve the persisted leaf of this file.
+	if got := searchIndex(t, NewHistoryService(old, sm.CWD()), "new root"); len(got.Matches) != 1 {
+		t.Fatal(got)
+	}
+}
+
+func TestHistoryIndexInvalidation(t *testing.T) {
+	sm := tempSessionMgr(t)
+	old := historyFixture(t, sm, "old")
+	mustAppendContextMessage(t, old, mkUserMsg("rewrite-old"))
+	live := historyFixture(t, sm, "live")
+	h := NewHistoryService(live, sm.CWD())
+	searchIndex(t, h, "rewrite-old")
+	info, err := os.Stat(old.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(old.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = bytes.ReplaceAll(body, []byte("rewrite-old"), []byte("rewrite-new"))
+	if err := os.WriteFile(old.Path(), body, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(old.Path(), info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	got := searchIndex(t, h, "rewrite")
+	if len(got.Matches) != 1 || got.Matches[0].Snippet != "rewrite-new" {
+		t.Fatal(got)
+	}
+	duplicate := filepath.Join(sm.SessionDir(), "copy.jsonl")
+	if err := os.WriteFile(duplicate, body, 0600); err != nil {
+		t.Fatal(err)
+	}
+	got = searchIndex(t, h, "rewrite")
+	if !got.Partial || len(got.Matches) != 0 {
+		t.Fatal(got)
+	}
+	if err := os.Remove(duplicate); err != nil {
+		t.Fatal(err)
+	}
+	searchIndex(t, h, "rewrite")
+	if err := os.WriteFile(old.Path(), append(body, []byte("{broken")...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got = searchIndex(t, h, "rewrite")
+	if !got.Partial || len(got.Matches) != 0 {
+		t.Fatal(got)
+	}
+}
+
+func TestHistoryIndexStorage(t *testing.T) {
+	sm := tempSessionMgr(t)
+	s := historyFixture(t, sm, "live")
+	other := historyFixture(t, NewSessionManagerWithDir(t.TempDir(), sm.SessionDir()), "foreign")
+	mustAppendContextMessage(t, other, mkUserMsg("foreign only"))
+	h := NewHistoryService(s, sm.CWD())
+	if got := searchIndex(t, h, "foreign"); len(got.Matches) != 0 {
+		t.Fatal(got)
+	}
+	h2 := NewHistoryService(other, other.CWD())
+	if h.indexPath() == h2.indexPath() || len(searchIndex(t, h2, "foreign").Matches) != 1 {
+		t.Fatal("shared scope")
+	}
+	for _, path := range []string{h.indexPath(), filepath.Dir(h.indexPath())} {
+		stat, err := os.Stat(path)
+		if err != nil || runtime.GOOS != "windows" && stat.Mode().Perm()&0077 != 0 {
+			t.Fatalf("%s: %v %v", path, stat, err)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	c, _ := newHistorySearch(HistorySearchRequest{Query: "first"})
+	if _, err := h.indexedSearch(ctx, c); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	want, err := h.Search(t.Context(), HistorySearchRequest{Query: "first"})
+	if err != nil || !reflect.DeepEqual(want, searchIndex(t, h, "first")) {
+		t.Fatal(want, err)
+	}
+}

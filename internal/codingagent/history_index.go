@@ -1,0 +1,186 @@
+package codingagent
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+)
+
+// A session directory may contain several workspaces. Never share an index
+// between them. Bump the filename version on schema or visibility changes.
+func (h *HistoryService) indexPath() string {
+	key := sha256.Sum256([]byte(canonicalDir(h.cwd)))
+	return filepath.Join(h.current.GetSessionDir(), ".hiro-history", fmt.Sprintf("v1-%x.sqlite", key))
+}
+
+func openHistoryIndex(path string) (*sql.DB, error) {
+	dir := filepath.Dir(path)
+	if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
+		return nil, err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() || runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
+		return nil, errHistoryUnavailable
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if err == nil {
+		if err := f.Close(); err != nil {
+			return nil, err
+		}
+	} else if !os.IsExist(err) {
+		return nil, err
+	}
+	info, err = os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
+		return nil, errHistoryUnavailable
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	name := filepath.ToSlash(abs)
+	if !strings.HasPrefix(name, "/") {
+		name = "/" + name
+	}
+	// Acquire the writer lock before reading checkpoints, including across
+	// processes. A busy or unavailable cache must never block a JSONL search.
+	dsn := url.URL{Scheme: "file", Path: name, RawQuery: "_txlock=immediate&_pragma=busy_timeout(500)"}
+	db, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	return db, nil
+}
+
+const historySchema = historyRecordsSQL + `;
+CREATE INDEX by_time ON records(` + historyOrder + `);
+CREATE INDEX by_session ON records(session);
+CREATE TABLE sources (
+ session TEXT PRIMARY KEY, owner TEXT, revision INTEGER, leaf TEXT,
+ stamp TEXT, size INTEGER, digest BLOB
+);
+` + historyFTSSQL + `;
+CREATE TRIGGER added AFTER INSERT ON records BEGIN
+ INSERT INTO terms(rowid,body,folded_tool) VALUES(new.id,new.body,new.folded_tool);
+END;
+CREATE TRIGGER removed AFTER DELETE ON records BEGIN
+ INSERT INTO terms(terms,rowid,body,folded_tool) VALUES('delete',old.id,old.body,old.folded_tool);
+END;
+PRAGMA user_version=1;`
+
+func initHistoryIndex(ctx context.Context, tx *sql.Tx) error {
+	var version int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	switch version {
+	case 0:
+		_, err := tx.ExecContext(ctx, historySchema)
+		return err
+	case 1:
+		return nil
+	default:
+		return errHistoryUnavailable
+	}
+}
+
+type historyCheckpoint struct {
+	owner       string
+	revision    uint64
+	leaf, stamp string
+	size        int64
+	digest      []byte
+}
+
+func historyCheckpoints(ctx context.Context, tx *sql.Tx) (map[string]historyCheckpoint, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT session,owner,revision,leaf,stamp,size,digest FROM sources")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	prev := make(map[string]historyCheckpoint)
+	for rows.Next() {
+		var id string
+		var p historyCheckpoint
+		if err := rows.Scan(&id, &p.owner, &p.revision, &p.leaf, &p.stamp, &p.size, &p.digest); err != nil {
+			return nil, err
+		}
+		prev[id] = p
+	}
+	return prev, rows.Err()
+}
+
+func removeHistorySource(ctx context.Context, tx *sql.Tx, id string) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM records WHERE session=?", id); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "DELETE FROM sources WHERE session=?", id)
+	return err
+}
+
+// Synchronization and search share one transaction. No reader can observe
+// another writer's half-switched branch, or a checkpoint ahead of its rows.
+func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (HistorySearchResult, error) {
+	var empty HistorySearchResult
+	if err := ctx.Err(); err != nil {
+		return empty, err
+	}
+	if h.current == nil || !h.current.IsPersisted() || !sessionCwdMatches(h.current.GetHeader().CWD, h.cwd) {
+		return empty, errHistoryUnavailable
+	}
+	db, err := openHistoryIndex(h.indexPath())
+	if err != nil {
+		return empty, err
+	}
+	defer db.Close()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return empty, err
+	}
+	defer tx.Rollback()
+	if err := initHistoryIndex(ctx, tx); err != nil {
+		return empty, err
+	}
+	owner, revision := h.current.historyVersion()
+	sources, partial, err := h.sources(ctx)
+	if err != nil {
+		return empty, err
+	}
+	skipped, err := h.syncHistory(ctx, tx, sources, owner, revision)
+	if err != nil {
+		return empty, err
+	}
+	c.result.Partial = partial || skipped
+	got, err := searchHistoryIndex(ctx, tx, c)
+	if err != nil {
+		return empty, err
+	}
+
+	// SQLite's lock cannot stop another process changing a JSONL file, or a
+	// tree navigation that moves the live leaf without appending anything.
+	after, incomplete, err := h.sources(ctx)
+	if err != nil {
+		return empty, err
+	}
+	if incomplete != partial || !slices.EqualFunc(sources, after, sameHistorySource) || h.current.Revision() != revision {
+		return empty, errHistoryUnavailable
+	}
+	if err := tx.Commit(); err != nil {
+		return empty, err
+	}
+	return got, nil
+}
+
+func sameHistorySource(a, b historySource) bool {
+	return a.id == b.id && a.path == b.path && os.SameFile(a.info, b.info) &&
+		a.info.Size() == b.info.Size() && a.info.ModTime().Equal(b.info.ModTime()) &&
+		historyChangeStamp(a.info) == historyChangeStamp(b.info)
+}

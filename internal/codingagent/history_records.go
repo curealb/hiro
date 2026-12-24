@@ -48,6 +48,11 @@ func historyTool(name string) bool { return name == "history_read" || name == "h
 // walkHistory follows the complete branch, including pre-compaction records.
 // Only the latest edit on that branch controls visibility of a given entry.
 func walkHistory(ctx context.Context, s *Session, query string, visit func(HistoryRecord)) error {
+	return walkHistoryRefs(ctx, s, s.BranchRefs(), query, visit)
+}
+
+// A suffix is safe only for a straight append with no context edits.
+func walkHistoryRefs(ctx context.Context, s *Session, refs []BranchRef, query string, visit func(HistoryRecord)) error {
 	// A replacement can create a match inside the mask or across its edges.
 	// In those cases (and for reads) pass every record through redaction.
 	// Search always verifies the final match on the redacted record.
@@ -61,7 +66,6 @@ func walkHistory(ctx context.Context, s *Session, query string, visit func(Histo
 		r.Content = redactHistory(text)
 		visit(r)
 	}
-	refs := s.BranchRefs()
 	var edits []string
 	for _, ref := range refs {
 		if ref.Type == "context_edit" {

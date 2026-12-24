@@ -153,6 +153,7 @@ func (s *Session) replaceSessionLog(branched *Session) {
 	s.name = branched.name
 	s.undecodable = nil
 	s.renderIdentities.clear()
+	s.historyEpoch = ""
 	s.revision++
 	s.msgMu.Unlock()
 	s.mu.Unlock()

@@ -252,6 +252,9 @@ type Session struct {
 
 	// revision changes, under mu, whenever the entries or the leaf change, so a caller can reuse a value derived from the branch until the log moves.
 	revision uint64
+
+	// Assigned on the first history search. Revisions are local to one loaded log.
+	historyEpoch string
 }
 
 // sessionClock is the time a new session's header and a compaction entry record; tests replace it to make two sessions share a timestamp, as Pi's `new Date()` does for two sessions created in one millisecond.
