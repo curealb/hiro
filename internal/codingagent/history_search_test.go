@@ -40,6 +40,25 @@ func TestHistorySearch(t *testing.T) {
 	}
 }
 
+func TestHistorySearchRedactedMatches(t *testing.T) {
+	sm := tempSessionMgr(t)
+	s := historyFixture(t, sm, "live")
+	historyResult(t, s, "bash", "c", "TOKEN=hiddenValue done")
+	h := NewHistoryService(s, sm.CWD())
+	for _, query := range []string{"bash", "TOKEN", "redacted", "token=[red", "ted] done", "done"} {
+		got, err := h.Search(t.Context(), HistorySearchRequest{Query: query})
+		if err != nil || len(got.Matches) != 1 || got.Matches[0].Snippet != "TOKEN=[redacted] done" {
+			t.Fatalf("%q: %+v %v", query, got, err)
+		}
+	}
+	for _, query := range []string{"hiddenValue", "token=h"} {
+		got, err := h.Search(t.Context(), HistorySearchRequest{Query: query})
+		if err != nil || len(got.Matches) != 0 {
+			t.Fatalf("%q: %+v %v", query, got, err)
+		}
+	}
+}
+
 func TestHistorySearchLimits(t *testing.T) {
 	sm := tempSessionMgr(t)
 	s := historyFixture(t, sm, "live")

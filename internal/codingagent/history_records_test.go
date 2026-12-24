@@ -39,7 +39,7 @@ func TestHistoryRecordsVisibility(t *testing.T) {
 	}
 	mustCompact(t, s, "summary", "", 1000)
 	var records []HistoryRecord
-	if err := walkHistory(t.Context(), s, func(r HistoryRecord) { records = append(records, r) }); err != nil {
+	if err := walkHistory(t.Context(), s, "", func(r HistoryRecord) { records = append(records, r) }); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(records)

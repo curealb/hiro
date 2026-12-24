@@ -25,6 +25,8 @@ type HistoryRecord struct {
 	Truncated  bool   `json:"truncated,omitempty"`
 }
 
+const historyMask = "[redacted]"
+
 var (
 	historyPrivateKey = lazyregexp.New(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)`)
 	historyToken      = lazyregexp.New(`(?i)\b(?:(?:bearer|basic)[ \t]+[a-z0-9._+/=-]+|(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-)[a-z0-9_-]{12,}|AKIA[A-Z0-9]{16})`)
@@ -35,17 +37,30 @@ var (
 // Redact before matching or clipping, including when a secret crosses the
 // edge of a snippet. This is best effort for free-form shell output.
 func redactHistory(text string) string {
-	text = historyPrivateKey.ReplaceAllString(text, "[redacted]")
-	text = historyToken.ReplaceAllString(text, "[redacted]")
-	text = historyURLAuth.ReplaceAllString(text, "$1[redacted]@")
-	return historyCredential.ReplaceAllString(text, "$1[redacted]")
+	text = historyPrivateKey.ReplaceAllString(text, historyMask)
+	text = historyToken.ReplaceAllString(text, historyMask)
+	text = historyURLAuth.ReplaceAllString(text, "$1"+historyMask+"@")
+	return historyCredential.ReplaceAllString(text, "$1"+historyMask)
 }
 
 func historyTool(name string) bool { return name == "history_read" || name == "history_search" }
 
 // walkHistory follows the complete branch, including pre-compaction records.
 // Only the latest edit on that branch controls visibility of a given entry.
-func walkHistory(ctx context.Context, s *Session, visit func(HistoryRecord)) error {
+func walkHistory(ctx context.Context, s *Session, query string, visit func(HistoryRecord)) error {
+	// A replacement can create a match inside the mask or across its edges.
+	// In those cases (and for reads) pass every record through redaction.
+	// Search always verifies the final match on the redacted record.
+	if strings.Contains(historyMask, query) || strings.ContainsAny(query, "[]") {
+		query = ""
+	}
+	send := func(r HistoryRecord, text string) {
+		if query != "" && !strings.Contains(strings.ToLower(text), query) && !strings.Contains(strings.ToLower(r.ToolName), query) {
+			return
+		}
+		r.Content = redactHistory(text)
+		visit(r)
+	}
 	refs := s.BranchRefs()
 	var edits []string
 	for _, ref := range refs {
@@ -88,19 +103,15 @@ func walkHistory(ctx context.Context, s *Session, visit func(HistoryRecord)) err
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			emitHistory(s.ID(), entry, latest[entry.Base().ID], visit)
+			emitHistory(s.ID(), entry, latest[entry.Base().ID], send)
 		}
 	}
 	return ctx.Err()
 }
 
-func emitHistory(sessionID string, entry SessionEntry, edit *ContextEditEntry, visit func(HistoryRecord)) {
+func emitHistory(sessionID string, entry SessionEntry, edit *ContextEditEntry, send func(HistoryRecord, string)) {
 	base := entry.Base()
 	record := HistoryRecord{SessionID: sessionID, EntryID: base.ID, Timestamp: base.Timestamp}
-	send := func(r HistoryRecord, text string) {
-		r.Content = redactHistory(text)
-		visit(r)
-	}
 	if base.Type == "compaction" {
 		var c CompactionEntry
 		if json.Unmarshal(entry.Raw(), &c) == nil && c.Summary != "" {

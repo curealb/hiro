@@ -44,6 +44,8 @@ GOTOOLCHAIN=local go test -race ./test/historybench ./internal/codingagent ./cod
 
 `BenchmarkHistoryScan` 每次重新发现并扫描一个含 1,024 条消息的旧会话，排除造数时间。另有 `TestHistoryConcurrentAppend` 检查当前会话边追加边搜索。评估 SQLite 前，应在接近实际规模和内容分布的合成日志上比较延迟、分配量和证据命中率。
 
+在 Linux amd64、i7-12700K 上用 `-benchtime=5x -count=3` 对比优化前的 `e830b0667f` 和加入候选筛选后的版本。约 1.21 MB 的日志只有 1 条命中，三组单次平均耗时的中位数从 181 ms 降至 21 ms，单次分配量从约 24 MB 降至 15 MB。搜索依然要解析全部日志。高频词和可能匹配脱敏占位符的查询需要处理更多候选，不能直接套用这个倍数。
+
 ## 可选的真实模型对照
 
 需要设置 `DEEPSEEK_API_KEY`，会向 `deepseek/deepseek-flash` 发送合成任务并产生费用。仅显式传入 `-history-live` 才启用。

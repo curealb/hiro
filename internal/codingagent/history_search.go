@@ -89,7 +89,7 @@ func (h *HistoryService) Search(ctx context.Context, req HistorySearchRequest) (
 	for _, src := range sources {
 		s, err := h.open(ctx, src)
 		if err == nil {
-			err = walkHistory(ctx, s, visit)
+			err = walkHistory(ctx, s, query, visit)
 		}
 		if ctx.Err() != nil {
 			return HistorySearchResult{}, ctx.Err()

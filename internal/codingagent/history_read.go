@@ -54,7 +54,7 @@ func (h *HistoryService) Read(ctx context.Context, req HistoryReadRequest) (Hist
 	var records []HistoryRecord
 	var ids []string
 	positions := make(map[string]int)
-	err = walkHistory(ctx, s, func(r HistoryRecord) {
+	err = walkHistory(ctx, s, "", func(r HistoryRecord) {
 		if _, ok := positions[r.EntryID]; !ok {
 			positions[r.EntryID] = len(ids)
 			ids = append(ids, r.EntryID)
