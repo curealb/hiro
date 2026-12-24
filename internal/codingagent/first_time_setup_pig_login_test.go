@@ -179,6 +179,28 @@ func TestFirstTimeSetupKeepsTheHighlightedSpriteThroughAnalyticsAndSubmit(t *tes
 	}
 }
 
+func TestFirstTimeSetupFallsBackWhenSavedSpriteIsMissing(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("PIG_HOME", home)
+	if err := piglogin.SaveVariant(home, "removed-sprite"); err != nil {
+		t.Fatal(err)
+	}
+	piglogin.Refresh()
+	t.Cleanup(piglogin.Refresh)
+
+	var got *FirstTimeSetupResult
+	c := NewFirstTimeSetupComponent(FirstTimeSetupOptions{OnSubmit: func(r FirstTimeSetupResult) { got = &r }})
+	want := piglogin.Default()
+	if text := firstTimeSetupText(c); !strings.Contains(text, "→ "+want.Name+": ") {
+		t.Fatalf("missing saved sprite should highlight %q:\n%s", want.Name, text)
+	}
+	c.HandleInput(setupEnter)
+	c.HandleInput(setupEnter)
+	if got == nil || got.Sprite != want.ID {
+		t.Fatalf("submitted %+v, want default sprite %q", got, want.ID)
+	}
+}
+
 // "Create your own..." in the sprite step shows how to create a sprite, keeps the active sprite and continues setup: it
 // starts no model turn and saves no sprite.
 func TestFirstTimeSetupCreateYourOwnShowsTheHintAndKeepsTheSprite(t *testing.T) {
@@ -213,8 +235,8 @@ func TestFirstTimeSetupCreateYourOwnShowsTheHintAndKeepsTheSprite(t *testing.T) 
 	if _, err := os.Stat(piglogin.StatePath(pigHome)); err == nil {
 		t.Fatal("Create your own... saved a sprite")
 	}
-	if got := piglogin.Active().ID; got != piglogin.DefaultID {
-		t.Fatalf("active sprite = %q, want %q", got, piglogin.DefaultID)
+	if got, want := piglogin.Active().ID, piglogin.Default().ID; got != want {
+		t.Fatalf("active sprite = %q, want %q", got, want)
 	}
 }
 
