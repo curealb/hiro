@@ -5,15 +5,23 @@ import (
 	"sync"
 )
 
-// Tools create a new service for each invocation. Deduplicate builds and upgrades
-// by database across sessions, including cloned sessions and parallel calls.
-// SQLite's immediate transaction and version check arbitrate across processes.
-var historyBuilds sync.Map // index path -> struct{}
+// Tools create a new service on every invocation. Share one writer per
+// database across sessions, with at most one follow-up for newer changes.
+// The lock guards scheduling and cancellation only, never SQLite or log I/O.
+var historyBuilds = struct {
+	sync.Mutex
+	active map[string]*historyJob
+}{active: make(map[string]*historyJob)}
+
+type historyJob struct {
+	owner *HistoryIndexBuilder
+	run   func(context.Context)
+	next  *historyJob
+}
 
 // HistoryIndexBuilder owns the background work of one agent session. Its
 // zero value is ready for use. A tool request can end before the work does.
 type HistoryIndexBuilder struct {
-	mu     sync.Mutex
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
@@ -24,44 +32,70 @@ func (b *HistoryIndexBuilder) NewService(current *Session, cwd string) *HistoryS
 	return &HistoryService{current: current, cwd: cwd, builder: b}
 }
 
-// Only schedule from a live request. Once started, the session owns the job.
-// A failed transaction leaves the old version available for the next retry.
-func (h *HistoryService) startIndexBuild(ctx context.Context) {
+func (h *HistoryService) scheduleHistory(ctx context.Context, changed bool) {
 	if ctx.Err() == nil {
-		h.builder.start(h.indexPath(), func(ctx context.Context) {
+		h.builder.start(h.indexPath(), changed, func(ctx context.Context) {
 			_ = h.refreshHistoryIndex(ctx)
 		})
 	}
 }
 
-func (b *HistoryIndexBuilder) start(path string, build func(context.Context)) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.closed {
-		return
-	}
-	if _, loaded := historyBuilds.LoadOrStore(path, struct{}{}); loaded {
+func (b *HistoryIndexBuilder) start(path string, changed bool, build func(context.Context)) {
+	historyBuilds.Lock()
+	defer historyBuilds.Unlock()
+	current := historyBuilds.active[path]
+	if b.closed || current != nil && !changed {
 		return
 	}
 	if b.ctx == nil {
 		b.ctx, b.cancel = context.WithCancel(context.Background())
 	}
-	b.wg.Go(func() {
-		defer historyBuilds.Delete(path)
-		build(b.ctx)
-	})
+	job := &historyJob{owner: b, run: build}
+	b.wg.Add(1)
+	if current != nil {
+		// A change observed after the writer's last validation must not get
+		// lost. The latest request will rediscover all logs under the lock.
+		if current.next != nil {
+			current.next.owner.wg.Done()
+		}
+		current.next = job
+		return
+	}
+	historyBuilds.active[path] = job
+	go runHistoryJobs(path, job)
+}
+
+func runHistoryJobs(path string, job *historyJob) {
+	for job != nil {
+		job.run(job.owner.ctx)
+		historyBuilds.Lock()
+		if job.next == nil {
+			delete(historyBuilds.active, path)
+		} else {
+			historyBuilds.active[path] = job.next
+		}
+		job.owner.wg.Done()
+		job = job.next
+		historyBuilds.Unlock()
+	}
 }
 
 // Wait drains outstanding work once the caller has stopped issuing searches.
 func (b *HistoryIndexBuilder) Wait() { b.wg.Wait() }
 
-// Close prevents new work and waits for any in-flight transaction to roll back.
+// Close drops queued work without waiting on another session's active job.
 func (b *HistoryIndexBuilder) Close() {
-	b.mu.Lock()
+	historyBuilds.Lock()
 	b.closed = true
 	if b.cancel != nil {
 		b.cancel()
 	}
-	b.mu.Unlock()
-	b.wg.Wait()
+	for _, job := range historyBuilds.active {
+		if job.next != nil && job.next.owner == b {
+			job.next = nil
+			b.wg.Done()
+		}
+	}
+	historyBuilds.Unlock()
+	b.Wait()
 }

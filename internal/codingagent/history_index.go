@@ -170,12 +170,13 @@ func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (H
 		return empty, err
 	}
 	if upgrade || delta.changed() {
-		h.startIndexBuild(ctx)
+		h.scheduleHistory(ctx, delta.changed())
 	}
 	if err := h.mergeHistory(ctx, c, delta); err != nil {
 		return empty, err
 	}
 	if err := h.checkHistoryView(ctx, sources, partial, revision); err != nil {
+		h.scheduleHistory(ctx, true)
 		return empty, err
 	}
 	return c.finish(), nil

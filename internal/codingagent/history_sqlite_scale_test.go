@@ -221,7 +221,7 @@ func BenchmarkHistoryAsync(b *testing.B) {
 				if err != nil || got.Partial || len(got.Matches) != 1 {
 					b.Fatal(got, err)
 				}
-				h.builder.wg.Wait()
+				h.builder.Wait()
 				ready += time.Since(start)
 				c, err := newHistorySearch(req)
 				if err != nil {
@@ -270,7 +270,7 @@ func BenchmarkHistoryUpgrade(b *testing.B) {
 				start := time.Now()
 				got, err := h.Search(b.Context(), req)
 				first += time.Since(start)
-				h.builder.wg.Wait()
+				h.builder.Wait()
 				ready += time.Since(start)
 				b.StopTimer()
 				if err != nil || !reflect.DeepEqual(got, want) {

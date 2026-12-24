@@ -50,7 +50,11 @@ func (h *HistoryService) Search(ctx context.Context, req HistorySearchRequest) (
 		return HistorySearchResult{}, err
 	}
 	if errors.Is(err, errHistoryCold) {
-		h.startIndexBuild(ctx)
+		h.scheduleHistory(ctx, false)
+	} else if historyIndexBusy(err) {
+		// An exclusive writer prevented even a checkpoint read. Queue a
+		// recheck, since this call may have observed a newer branch.
+		h.scheduleHistory(ctx, true)
 	}
 	return h.SearchJSONL(ctx, req)
 }

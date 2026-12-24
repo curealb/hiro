@@ -7,6 +7,12 @@ import (
 	"testing"
 )
 
+func historyJobActive(path string) bool {
+	historyBuilds.Lock()
+	defer historyBuilds.Unlock()
+	return historyBuilds.active[path] != nil
+}
+
 func TestHistoryAsyncFirstSearch(t *testing.T) {
 	checkHistoryPendingSearch(t, false)
 }
@@ -49,7 +55,7 @@ func checkHistoryPendingSearch(t *testing.T, upgrade bool) {
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("first search=%+v, want %+v: %v", got, want, err)
 	}
-	if _, ok := historyBuilds.Load(h.indexPath()); !ok {
+	if !historyJobActive(h.indexPath()) {
 		t.Fatal("expected pending index work")
 	}
 	if err := s.Branch(root); err != nil {
@@ -63,7 +69,7 @@ func checkHistoryPendingSearch(t *testing.T, upgrade bool) {
 	if err := lock.Rollback(); err != nil {
 		t.Fatal(err)
 	}
-	h.builder.wg.Wait()
+	h.builder.Wait()
 	var version int
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 2 {
 		t.Fatalf("version=%d err=%v", version, err)
@@ -88,22 +94,22 @@ func TestHistoryAsyncDedupAndClose(t *testing.T) {
 	t.Cleanup(other.builder.Close)
 	path := h.indexPath()
 	stopped := make(chan struct{})
-	h.builder.start(path, func(ctx context.Context) {
+	h.builder.start(path, false, func(ctx context.Context) {
 		<-ctx.Done()
 		close(stopped)
 	})
-	other.builder.start(path, func(context.Context) { t.Error("duplicate builder") })
-	other.builder.wg.Wait()
+	other.builder.start(path, false, func(context.Context) { t.Error("duplicate builder") })
+	other.builder.Wait()
 	h.builder.Close()
 	select {
 	case <-stopped:
 	default:
 		t.Fatal("close returned before background worker stopped")
 	}
-	if _, loaded := historyBuilds.Load(path); loaded {
+	if historyJobActive(path) {
 		t.Fatal("build slot leaked")
 	}
-	h.builder.start(path, func(context.Context) { t.Error("started after close") })
+	h.builder.start(path, false, func(context.Context) { t.Error("started after close") })
 	h.builder.Close()
 }
 
@@ -122,7 +128,7 @@ func TestHistoryAsyncRetry(t *testing.T) {
 		if err != nil || len(got.Matches) != 1 {
 			t.Fatal(got, err)
 		}
-		h.builder.wg.Wait()
+		h.builder.Wait()
 		c, _ := newHistorySearch(req)
 		warm, err := h.indexedSearch(t.Context(), c)
 		if attempt == 0 {
@@ -158,7 +164,7 @@ func TestHistoryAsyncUpgradeRetry(t *testing.T) {
 		if err != nil || len(got.Matches) != 1 || got.Matches[0].EntryID != id {
 			t.Fatal(got, err)
 		}
-		h.builder.wg.Wait()
+		h.builder.Wait()
 		var version, tables int
 		if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 1 {
 			t.Fatalf("version=%d err=%v", version, err)
@@ -175,7 +181,7 @@ func TestHistoryAsyncUpgradeRetry(t *testing.T) {
 	if err != nil || len(got.Matches) != 1 || got.Matches[0].EntryID != id {
 		t.Fatal(got, err)
 	}
-	h.builder.wg.Wait()
+	h.builder.Wait()
 	var entry string
 	if err := db.QueryRow(`SELECT entry FROM records JOIN han ON records.id=han.rowid WHERE han MATCH '索引'`).Scan(&entry); err != nil || entry != id {
 		t.Fatal(entry, err)
@@ -214,7 +220,7 @@ func TestHistoryAsyncSessionRefresh(t *testing.T) {
 	}
 	mustAppendContextMessage(t, s, mkUserMsg("marker suffix"))
 	check()
-	if _, ok := historyBuilds.Load(h.indexPath()); !ok {
+	if !historyJobActive(h.indexPath()) {
 		t.Fatal("missing pending refresh")
 	}
 	if err := s.Branch(root); err != nil {
@@ -232,5 +238,60 @@ func TestHistoryAsyncSessionRefresh(t *testing.T) {
 	var body string
 	if err := db.QueryRow("SELECT count(*), min(body) FROM records WHERE body LIKE 'marker%'").Scan(&count, &body); err != nil || count != 1 || body != "marker edited" {
 		t.Fatalf("committed %d rows, body=%q err=%v", count, body, err)
+	}
+}
+
+func TestHistoryRefreshCoalescesChanges(t *testing.T) {
+	path := t.TempDir()
+	var first, other HistoryIndexBuilder
+	t.Cleanup(first.Close)
+	t.Cleanup(other.Close)
+	release := make(chan struct{})
+	first.start(path, true, func(ctx context.Context) {
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+	})
+	for range 20 {
+		other.start(path, true, func(context.Context) { t.Error("obsolete refresh ran") })
+	}
+	// Cancel only the pending owner. This must not wait for the first owner.
+	other.Close()
+	for range 20 {
+		first.start(path, true, func(context.Context) { t.Error("obsolete refresh ran") })
+	}
+	ran := false
+	first.start(path, true, func(context.Context) { ran = true })
+	close(release)
+	first.Wait()
+	if !ran || historyJobActive(path) {
+		t.Fatal("latest refresh was lost or work was left behind")
+	}
+}
+
+func TestHistoryRefreshAfterExclusiveLock(t *testing.T) {
+	sm := tempSessionMgr(t)
+	s := historyFixture(t, sm, "live")
+	h := NewHistoryService(s, sm.CWD())
+	t.Cleanup(h.builder.Close)
+	searchIndex(t, h, "first")
+	db := inspectHistoryIndex(t, h)
+	if _, err := db.Exec("BEGIN EXCLUSIVE"); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec("ROLLBACK")
+	id := mustAppendContextMessage(t, s, mkUserMsg("locked addition"))
+	got, err := h.Search(t.Context(), HistorySearchRequest{Query: "locked"})
+	if err != nil || len(got.Matches) != 1 || got.Matches[0].EntryID != id || !historyJobActive(h.indexPath()) {
+		t.Fatal(got, err)
+	}
+	if _, err := db.Exec("ROLLBACK"); err != nil {
+		t.Fatal(err)
+	}
+	h.builder.Wait()
+	var leaf string
+	if err := db.QueryRow("SELECT leaf FROM sources WHERE session=?", s.ID()).Scan(&leaf); err != nil || leaf != id {
+		t.Fatal(leaf, err)
 	}
 }
