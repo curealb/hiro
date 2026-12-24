@@ -7,12 +7,8 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
-
-	_ "modernc.org/sqlite"
 )
 
 // An immutable, disposable snapshot of synthetic sessions. The runtime never
@@ -23,10 +19,6 @@ type historySnapshot struct {
 	projectTime, indexTime   time.Duration
 	projectBytes, totalBytes int64
 }
-
-// Match compareHistory, including its tie break for records from different
-// sessions. The last key preserves traversal order for otherwise equal blocks.
-const historyOrder = "seconds DESC, nanos DESC, session, entry, role, id"
 
 func buildHistorySnapshot(t testing.TB, h *HistoryService) *historySnapshot {
 	t.Helper()
@@ -49,16 +41,12 @@ func buildHistorySnapshot(t testing.TB, h *HistoryService) *historySnapshot {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `CREATE TABLE records(
-		id INTEGER PRIMARY KEY, session TEXT, entry TEXT, stamp TEXT, seconds INTEGER, nanos INTEGER,
-		role TEXT, tool TEXT, folded_tool TEXT, body TEXT, original TEXT)`); err != nil {
+	if _, err := tx.ExecContext(ctx, historyRecordsSQL); err != nil {
 		t.Fatal(err)
 	}
 	// Fold in Go to match strings.ToLower even for non-ASCII queries. Retain
 	// original casing for snippets only when it differs from the indexed text.
-	insert, err := tx.PrepareContext(ctx, `INSERT INTO records
-		(session,entry,stamp,seconds,nanos,role,tool,folded_tool,body,original)
-		VALUES(?,?,?,?,?,?,?,?,?,?)`)
+	insert, err := tx.PrepareContext(ctx, historyInsertSQL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,15 +63,7 @@ func buildHistorySnapshot(t testing.TB, h *HistoryService) *historySnapshot {
 			continue
 		}
 		err = walkHistory(ctx, s, "", func(r HistoryRecord) {
-			at, _ := time.Parse(time.RFC3339Nano, r.Timestamp)
-			body := strings.ToLower(r.Content)
-			var original any
-			if body != r.Content {
-				original = r.Content
-			}
-			_, err := insert.ExecContext(ctx, r.SessionID, r.EntryID, r.Timestamp, at.Unix(), at.Nanosecond(),
-				r.Role, r.ToolName, strings.ToLower(r.ToolName), body, original)
-			if err != nil {
+			if err := insertHistoryRecord(ctx, insert, r); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -108,8 +88,7 @@ func buildHistorySnapshot(t testing.TB, h *HistoryService) *historySnapshot {
 	snap.projectBytes = size()
 	start = time.Now()
 	// External content avoids a second copy of the text in the FTS table.
-	if _, err := db.ExecContext(ctx, `CREATE VIRTUAL TABLE terms USING fts5(
-		body,folded_tool,content='records',content_rowid='id',tokenize='trigram case_sensitive 1');
+	if _, err := db.ExecContext(ctx, historyFTSSQL+`;
 		INSERT INTO terms(terms) VALUES('rebuild')`); err != nil {
 		t.Fatal(err)
 	}
@@ -125,31 +104,11 @@ func (s *historySnapshot) search(ctx context.Context, req HistorySearchRequest, 
 		return empty, err
 	}
 	c.result.Partial = s.partial
-	// instr handles short substrings and embedded NULs, which cannot be
-	// expressed as a trigram MATCH phrase. Neither path interprets wildcards.
-	from := "records AS r WHERE (instr(body, ?1)>0 OR instr(folded_tool, ?1)>0)"
-	arg := c.query
-	if useFTS && utf8.RuneCountInString(c.query) >= 3 && !strings.ContainsRune(c.query, 0) {
-		from = "terms CROSS JOIN records AS r ON r.id=terms.rowid WHERE terms MATCH ?1"
-		arg = `"` + strings.ReplaceAll(c.query, `"`, `""`) + `"`
+	mode := historyScan
+	if useFTS {
+		mode = historyFTS
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT session,entry,stamp,role,tool,coalesce(original,r.body)
-		FROM `+from+` AND (?2='' OR role=?2) ORDER BY `+historyOrder+" LIMIT ?3", arg, c.role, c.limit+1)
-	if err != nil {
-		return empty, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var r HistoryRecord
-		if err := rows.Scan(&r.SessionID, &r.EntryID, &r.Timestamp, &r.Role, &r.ToolName, &r.Content); err != nil {
-			return empty, err
-		}
-		c.add(r)
-	}
-	if err := rows.Err(); err != nil {
-		return empty, err
-	}
-	return c.finish(), nil
+	return queryHistorySQL(ctx, s.db, c, mode)
 }
 
 func TestHistorySQLiteSnapshot(t *testing.T) {

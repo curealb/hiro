@@ -26,6 +26,15 @@ func checkHistoryParity(t *testing.T, h *HistoryService, snap *historySnapshot, 
 			t.Fatalf("query=%q role=%q fts=%t error=%v\nSQL=%+v\nJSONL=%+v", req.Query, req.Role, fts, err, got, want)
 		}
 	}
+	c, err := newHistorySearch(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.result.Partial = snap.partial
+	got, err := searchHistoryIndex(t.Context(), snap.db, c)
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("hybrid %q: %+v %v, want %+v", req.Query, got, err, want)
+	}
 	return want
 }
 
@@ -48,7 +57,7 @@ func TestHistorySQLiteParity(t *testing.T) {
 	mustEdit(t, s, mustAppendContextMessage(t, s, mkUserMsg("hiddenMarker")), nil)
 	mustEdit(t, s, mustAppendContextMessage(t, s, mkUserMsg("replacedMarker")), replacementText(t, "visibleReplacement"))
 	historyResult(t, s, "history_read", "self", "recursiveMarker")
-	for range 35 {
+	for range 150 {
 		mustAppendContextMessage(t, s, mkUserMsg("shared"+strings.Repeat("<", 280)))
 	}
 	h := NewHistoryService(s, sm.CWD())
