@@ -38,7 +38,7 @@ func searchIndexRequest(t testing.TB, h *HistoryService, req HistorySearchReques
 	return got
 }
 
-func inspectHistoryIndex(t *testing.T, h *HistoryService) *sql.DB {
+func inspectHistoryIndex(t testing.TB, h *HistoryService) *sql.DB {
 	t.Helper()
 	db, err := openHistoryIndex(h.indexPath(), true)
 	if err != nil {

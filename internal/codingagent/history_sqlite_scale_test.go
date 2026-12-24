@@ -240,3 +240,53 @@ func BenchmarkHistoryAsync(b *testing.B) {
 		})
 	}
 }
+
+// Restore an otherwise current database to v1 before each query. Time the
+// caller's wait separately from the point at which v2 is fully committed.
+func BenchmarkHistoryUpgrade(b *testing.B) {
+	for _, tc := range []struct {
+		name, query, padding string
+		sessions             int
+	}{
+		{"specific", "task-0512", strings.Repeat("worker log: abc ", 64), 64},
+		{"short", "泄漏", strings.Repeat("排查服务缓存异常，重试后请求成功。", 20), 16},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			h, _ := sqliteHistoryCorpusWithPadding(b, tc.sessions, tc.padding)
+			b.Cleanup(h.builder.Close)
+			req := HistorySearchRequest{Query: tc.query}
+			want := searchIndex(b, h, tc.query)
+			if want.Partial || len(want.Matches) != 1 {
+				b.Fatal(want)
+			}
+			db := inspectHistoryIndex(b, h)
+			var first, ready time.Duration
+			for b.Loop() {
+				b.StopTimer()
+				if _, err := db.Exec(restoreHistoryV1SQL); err != nil {
+					b.Fatal(err)
+				}
+				b.StartTimer()
+				start := time.Now()
+				got, err := h.Search(b.Context(), req)
+				first += time.Since(start)
+				h.builder.wg.Wait()
+				ready += time.Since(start)
+				b.StopTimer()
+				if err != nil || !reflect.DeepEqual(got, want) {
+					b.Fatalf("first=%+v want=%+v err=%v", got, want, err)
+				}
+				var version int
+				if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 2 {
+					b.Fatalf("version=%d err=%v", version, err)
+				}
+				if warm := searchIndex(b, h, tc.query); !reflect.DeepEqual(warm, want) {
+					b.Fatalf("upgraded=%+v want=%+v", warm, want)
+				}
+				b.StartTimer()
+			}
+			b.ReportMetric(float64(first)/float64(b.N)/1e6, "ms/first")
+			b.ReportMetric(float64(ready)/float64(b.N)/1e6, "ms/ready")
+		})
+	}
+}
