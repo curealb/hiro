@@ -58,6 +58,8 @@ func TestHistoryHanIndex(t *testing.T) {
 	postings("缓存", 140)
 }
 
+const restoreHistoryV1SQL = `DROP TRIGGER removed_han; DROP TABLE han; PRAGMA user_version=1;`
+
 func TestHistoryHanUpgrade(t *testing.T) {
 	sm := tempSessionMgr(t)
 	s := historyFixture(t, sm, "live")
@@ -67,7 +69,7 @@ func TestHistoryHanUpgrade(t *testing.T) {
 	searchIndex(t, h, "first")
 	db := inspectHistoryIndex(t, h)
 	// Simulate a v1 cache and disallow any rebuild of the original rows.
-	if _, err := db.Exec(`DROP TRIGGER removed_han; DROP TABLE han; PRAGMA user_version=1;
+	if _, err := db.Exec(restoreHistoryV1SQL + `
 		CREATE TRIGGER guard BEFORE INSERT ON records BEGIN SELECT RAISE(ABORT,'unexpected rewrite'); END;`); err != nil {
 		t.Fatal(err)
 	}

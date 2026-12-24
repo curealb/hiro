@@ -8,6 +8,15 @@ import (
 )
 
 func TestHistoryAsyncFirstSearch(t *testing.T) {
+	checkHistoryPendingSearch(t, false)
+}
+
+func TestHistoryAsyncUpgrade(t *testing.T) {
+	checkHistoryPendingSearch(t, true)
+}
+
+func checkHistoryPendingSearch(t *testing.T, upgrade bool) {
+	t.Helper()
 	sm := tempSessionMgr(t)
 	s := historyFixture(t, sm, "live")
 	root := *s.GetLeafID()
@@ -20,9 +29,15 @@ func TestHistoryAsyncFirstSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Hold SQLite's writer lock on an empty file. The first search must
+	// Hold SQLite's writer lock on an empty or v1 file. The first search must
 	// return the log result while the background writer is still blocked.
 	db := inspectHistoryIndex(t, h)
+	if upgrade {
+		searchIndex(t, h, "marker")
+		if _, err := db.Exec(restoreHistoryV1SQL); err != nil {
+			t.Fatal(err)
+		}
+	}
 	lock, err := db.Begin()
 	if err != nil {
 		t.Fatal(err)
@@ -35,7 +50,7 @@ func TestHistoryAsyncFirstSearch(t *testing.T) {
 		t.Fatalf("first search=%+v, want %+v: %v", got, want, err)
 	}
 	if _, ok := historyBuilds.Load(h.indexPath()); !ok {
-		t.Fatal("expected a pending import")
+		t.Fatal("expected pending index work")
 	}
 	if err := s.Branch(root); err != nil {
 		t.Fatal(err)
@@ -49,6 +64,15 @@ func TestHistoryAsyncFirstSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.builder.wg.Wait()
+	var version int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 2 {
+		t.Fatalf("version=%d err=%v", version, err)
+	}
+	// Check the committed view before a warm query can repair stale rows.
+	var entry string
+	if err := db.QueryRow("SELECT entry FROM records WHERE body LIKE 'marker%'").Scan(&entry); err != nil || entry != kept {
+		t.Fatalf("committed marker=%q want %q err=%v", entry, kept, err)
+	}
 	c, _ := newHistorySearch(req)
 	if got, err := h.indexedSearch(t.Context(), c); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("warm search=%+v, want %+v: %v", got, want, err)
@@ -111,5 +135,49 @@ func TestHistoryAsyncRetry(t *testing.T) {
 		} else if err != nil || !reflect.DeepEqual(got, warm) {
 			t.Fatal(warm, err)
 		}
+	}
+}
+
+func TestHistoryAsyncUpgradeRetry(t *testing.T) {
+	sm := tempSessionMgr(t)
+	s := historyFixture(t, sm, "live")
+	h := NewHistoryService(s, sm.CWD())
+	t.Cleanup(h.builder.Close)
+	searchIndex(t, h, "first")
+	db := inspectHistoryIndex(t, h)
+	// The trigger name conflicts only after the new FTS table is created.
+	if _, err := db.Exec(restoreHistoryV1SQL + `
+		CREATE TRIGGER removed_han AFTER DELETE ON records BEGIN SELECT 1; END;`); err != nil {
+		t.Fatal(err)
+	}
+	id := mustAppendContextMessage(t, s, mkUserMsg("索引 marker"))
+	for _, q := range []string{"索引", "marker"} {
+		// Require v1 itself to serve both query modes, including a new append.
+		c, _ := newHistorySearch(HistorySearchRequest{Query: q})
+		got, err := h.indexedSearch(t.Context(), c)
+		if err != nil || len(got.Matches) != 1 || got.Matches[0].EntryID != id {
+			t.Fatal(got, err)
+		}
+		h.builder.wg.Wait()
+		var version, tables int
+		if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 1 {
+			t.Fatalf("version=%d err=%v", version, err)
+		}
+		if err := db.QueryRow("SELECT count(*) FROM sqlite_schema WHERE name='han'").Scan(&tables); err != nil || tables != 0 {
+			t.Fatalf("partial schema: tables=%d err=%v", tables, err)
+		}
+	}
+	if _, err := db.Exec("DROP TRIGGER removed_han"); err != nil {
+		t.Fatal(err)
+	}
+	req := HistorySearchRequest{Query: "索引"}
+	got, err := h.Search(t.Context(), req)
+	if err != nil || len(got.Matches) != 1 || got.Matches[0].EntryID != id {
+		t.Fatal(got, err)
+	}
+	h.builder.wg.Wait()
+	var entry string
+	if err := db.QueryRow(`SELECT entry FROM records JOIN han ON records.id=han.rowid WHERE han MATCH '索引'`).Scan(&entry); err != nil || entry != id {
+		t.Fatal(entry, err)
 	}
 }
