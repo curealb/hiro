@@ -38,7 +38,11 @@ func TestHistoryToolSelection(t *testing.T) {
 			}
 			defer s.Close()
 			names := s.ActiveToolNames()
-			if slices.Contains(names, "history_search") != tc.search || slices.Contains(names, "history_read") != tc.read || strings.Contains(s.SystemPrompt(), historyGuidance) != (tc.search || tc.read) {
+			wantGuidance := 0
+			if tc.search || tc.read {
+				wantGuidance = 1
+			}
+			if slices.Contains(names, "history_search") != tc.search || slices.Contains(names, "history_read") != tc.read || strings.Count(s.SystemPrompt(), historyGuidance) != wantGuidance {
 				t.Fatalf("names=%v prompt=%s", names, s.SystemPrompt())
 			}
 		})
