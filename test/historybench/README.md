@@ -46,6 +46,13 @@ GOTOOLCHAIN=local go test -race ./test/historybench ./internal/codingagent ./cod
 
 在 Linux amd64、i7-12700K 上用 `-benchtime=5x -count=3` 对比优化前的 `e830b0667f` 和加入候选筛选后的版本。约 1.21 MB 的日志只有 1 条命中，三组单次平均耗时的中位数从 181 ms 降至 21 ms，单次分配量从约 24 MB 降至 15 MB。搜索依然要解析全部日志。高频词和可能匹配脱敏占位符的查询需要处理更多候选，不能直接套用这个倍数。
 
+### 重复检索的统计口径
+
+- `DuplicateCalls` 按题次统计同名、同 JSON 参数的重复请求，忽略调用 ID 和对象键顺序。不同查询词、不同窗口和隐式默认值不做等价推断。
+- `CallsAfterEvidence` 统计读到目标证据后，模型在后续轮次发起的历史工具调用。同一批并行请求互相看不到结果，不计为拿到证据后继续检索。
+
+两项可以重叠。它们用于分析多次调用的成因，不会阻止模型核对冲突或追查缺失的细节。脚本模型按固定流程执行，提示词调整对真实调用量的影响需要单独测量。
+
 ## 可选的真实模型对照
 
 需要设置 `DEEPSEEK_API_KEY`，会向 `deepseek/deepseek-flash` 发送合成任务并产生费用。仅显式传入 `-history-live` 才启用。

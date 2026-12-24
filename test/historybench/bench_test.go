@@ -82,11 +82,52 @@ func scripted(kind, topic, question string, enabled bool, tr ai.TranscriptContex
 
 type metrics struct {
 	Passed, EvidenceHits, ToolCalls, ModelCalls, UnrelatedCalls int
+	DuplicateCalls, CallsAfterEvidence                          int
 	BudgetExceeded                                              int
 	Input, Output, CacheRead, CacheWrite                        int
 	Cost                                                        float64
 	ElapsedMS, SearchP95MS                                      float64
 	durations                                                   []float64
+}
+
+// Count requests in assistant turns, not results. A parallel sibling of a
+// successful read was requested before the model saw that read's contents.
+func (m *metrics) countRequests(t *testing.T, blocks []ai.AssistantContentBlock, seen map[string]bool, hit bool) {
+	t.Helper()
+	for _, block := range blocks {
+		call, ok := block.(ai.ToolCall)
+		if !ok || (call.Name != "history_search" && call.Name != "history_read") {
+			continue
+		}
+		args, err := json.Marshal(call.Arguments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key := call.Name + string(args)
+		if seen[key] {
+			m.DuplicateCalls++
+		}
+		seen[key] = true
+		if hit {
+			m.CallsAfterEvidence++
+		}
+	}
+}
+
+func TestHistoryRequestCounts(t *testing.T) {
+	var m metrics
+	seen := make(map[string]bool)
+	search := ai.ToolCall{ID: "first", Name: "history_search", Arguments: ai.JsonObject{"query": "worker", "role": "user"}}
+	read := ai.ToolCall{ID: "read", Name: "history_read", Arguments: ai.JsonObject{"sessionId": "a", "entryIds": []string{"b"}}}
+	m.countRequests(t, []ai.AssistantContentBlock{read, search}, seen, false)
+	search.ID = "again"
+	search.Arguments = ai.JsonObject{"role": "user", "query": "worker"}
+	m.countRequests(t, []ai.AssistantContentBlock{search, ai.TextContent{Text: "worker"}}, seen, true)
+	search.Arguments["query"] = "retry"
+	m.countRequests(t, []ai.AssistantContentBlock{search}, seen, true)
+	if m.DuplicateCalls != 1 || m.CallsAfterEvidence != 2 {
+		t.Fatal(m)
+	}
 }
 
 func trial(t *testing.T, tc task, enabled bool, m *metrics) {
@@ -171,8 +212,10 @@ func trial(t *testing.T, tc task, enabled bool, m *metrics) {
 	}
 	var answer string
 	hit := false
+	seen := make(map[string]bool)
 	for _, msg := range messages {
 		if a := msg.Assistant; a != nil {
+			m.countRequests(t, a.Content, seen, hit)
 			if !overBudget && (a.StopReason == ai.StopReasonError || a.StopReason == ai.StopReasonAborted) {
 				t.Fatalf("model stopped: %s", a.ErrorMessage)
 			}
@@ -243,7 +286,7 @@ func TestHistoryComparison(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Logf("live=%t history=%t tasks=30 evidenceTasks=20 %s", *live, arm == 1, data)
-		if !*live && (m.UnrelatedCalls != 0 || m.ToolCalls != 45*arm) {
+		if !*live && (m.UnrelatedCalls != 0 || m.ToolCalls != 45*arm || m.DuplicateCalls != 0 || m.CallsAfterEvidence != 0) {
 			t.Errorf("unexpected routing: %s", data)
 		}
 	}
