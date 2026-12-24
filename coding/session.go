@@ -193,17 +193,19 @@ type Session struct {
 	compactDone           chan struct{}                            // closed when the current compaction releases ownership
 	compactAbortRequested bool                                     // cancellation arrived before compactCancel was installed
 	compactionStrategy    icodingagent.CompactionStrategy          // active compaction algorithm ("summary" or "layered")
-	memoryExtractor       *memory.Extractor                        // incremental cross-session memory extractor (lazy init)
-	sessionMemoryUpdater  *memory.SessionMemoryUpdater             // rolling per-session memory updater (lazy init)
-	memoryCompleter       memory.ExtractCompleter                  // optional completer override for background memory jobs
-	autoMemoryHooks       atomic.Bool                              // explicitly enable post-turn background memory jobs
-	memoryBgCtx           context.Context                          // session-scoped background context for memory jobs
-	memoryBgCancel        context.CancelFunc                       // cancels background memory jobs on Session.Close
-	memoryBgRunning       atomic.Bool                              // single-flight guard for post-turn memory goroutine
-	memoryBgWG            sync.WaitGroup                           // tracks in-flight background memory goroutines
-	subagentTasks         *subagent.TaskManager                    // background subagent task manager (lazy init)
-	branchSumCancel       context.CancelFunc                       // non-nil while tree navigation owns its abortable operation
-	branchSumDone         chan struct{}                            // closed when the current tree navigation releases ownership
+	beforeAutoCompaction  func(*Session, string, bool) error
+	onContextMaintenance  func(ContextMaintenanceEvent) // immutable observer for automatic context maintenance
+	memoryExtractor       *memory.Extractor             // incremental cross-session memory extractor (lazy init)
+	sessionMemoryUpdater  *memory.SessionMemoryUpdater  // rolling per-session memory updater (lazy init)
+	memoryCompleter       memory.ExtractCompleter       // optional completer override for background memory jobs
+	autoMemoryHooks       atomic.Bool                   // explicitly enable post-turn background memory jobs
+	memoryBgCtx           context.Context               // session-scoped background context for memory jobs
+	memoryBgCancel        context.CancelFunc            // cancels background memory jobs on Session.Close
+	memoryBgRunning       atomic.Bool                   // single-flight guard for post-turn memory goroutine
+	memoryBgWG            sync.WaitGroup                // tracks in-flight background memory goroutines
+	subagentTasks         *subagent.TaskManager         // background subagent task manager (lazy init)
+	branchSumCancel       context.CancelFunc            // non-nil while tree navigation owns its abortable operation
+	branchSumDone         chan struct{}                 // closed when the current tree navigation releases ownership
 
 	// overflowRecoveryAttempted prevents recursive overflow compaction.
 	// Set to true on the first overflow recovery attempt; any subsequent
@@ -282,6 +284,15 @@ type callerHooks struct {
 
 // SessionOptions configures NewSession.
 type SessionOptions struct {
+	// OnContextMaintenance observes automatic compaction decisions and background
+	// memory outcomes. It may run concurrently with the agent or a memory job.
+	// The callback must return promptly and must not call back into the Session.
+	OnContextMaintenance func(ContextMaintenanceEvent)
+
+	// BeforeAutoCompaction runs synchronously before any threshold edits or
+	// overflow summary. Only read state here. A snapshot may contain secrets.
+	BeforeAutoCompaction func(*Session, string, bool) error
+
 	// SessionManager supplies the actual backing log instead of creating or loading another one.
 	SessionManager *SessionManager
 
@@ -778,6 +789,8 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 	agent.SetSessionID(inner.ID())
 
 	sess = &Session{
+		onContextMaintenance:    opts.OnContextMaintenance,
+		beforeAutoCompaction:    opts.BeforeAutoCompaction,
 		processImage:            imageprocessing.ProcessImage,
 		services:                svcs,
 		agent:                   agent,
@@ -3659,7 +3672,14 @@ func (s *Session) runAutoCompaction(ctx context.Context, reason string, willRetr
 		return false, nil
 	}
 	if s.autoCompactBreakerOpen() {
+		s.observeMaintenance(ContextMaintenanceEvent{Kind: "breaker_open", Reason: reason})
 		return false, nil
+	}
+
+	if s.beforeAutoCompaction != nil {
+		if err := s.beforeAutoCompaction(s, reason, willRetry); err != nil {
+			return false, err
+		}
 	}
 
 	if reason == "threshold" && s.CompactionStrategy() == icodingagent.CompactionStrategyLayered {
@@ -3714,6 +3734,7 @@ func (s *Session) runAutoCompaction(ctx context.Context, reason string, willRetr
 	cancelledByExtension := isCompactionCancelled(err)
 	if err == nil && result == nil {
 		// upstream: agent-session.ts:3034-3080 (_runDefaultCompaction after the session_before_compact hook).
+		s.observeMaintenance(ContextMaintenanceEvent{Kind: "llm_summary", Reason: reason})
 		generated, compactErr := s.runDefaultCompaction(compactCtx, *prep, model, "", reason)
 		err = compactErr
 		if compactErr == nil {

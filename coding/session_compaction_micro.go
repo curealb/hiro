@@ -93,5 +93,15 @@ func (s *Session) tryMicroCompaction(now time.Time, force bool) (compaction.Micr
 		return res, nil
 	}
 	s.refreshContext()
+	if s.onContextMaintenance != nil {
+		reason := "gap"
+		if force {
+			reason = "threshold"
+		}
+		s.observeMaintenance(ContextMaintenanceEvent{
+			Kind: "micro", Reason: reason, Duration: time.Since(now),
+			Cleared: applied, TokensSaved: res.TokensSaved,
+		})
+	}
 	return res, nil
 }

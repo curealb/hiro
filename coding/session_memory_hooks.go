@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
@@ -144,6 +145,7 @@ func (s *Session) TriggerPostTurnMemoryJobs(message *agent.AssistantMessage) boo
 	// Single-flight guard: if a previous post-turn memory pass is still running,
 	// skip spawning a duplicate goroutine.
 	if !s.memoryBgRunning.CompareAndSwap(false, true) {
+		s.observeMaintenance(s.memoryCheckpoint("memory_busy"))
 		return false
 	}
 
@@ -159,16 +161,25 @@ func (s *Session) TriggerPostTurnMemoryJobs(message *agent.AssistantMessage) boo
 		return false
 	}
 
+	checkpoint := s.memoryCheckpoint("session_memory")
 	s.memoryBgWG.Add(1)
 	go func() {
 		defer s.memoryBgWG.Done()
 		defer s.memoryBgRunning.Store(false)
 
-		_, _ = s.UpdateSessionMemoryAuto(bgCtx, s.resolveMemoryCompleter("session-memory"))
+		start := time.Now()
+		notes, err := s.UpdateSessionMemoryAuto(bgCtx, s.resolveMemoryCompleter("session-memory"))
+		session := checkpoint
+		session.BytesWritten = notes.Bytes
+		s.observeMemoryUpdate(session, start, notes.Skipped, notes.SkipReason, err)
 		if bgCtx.Err() != nil {
 			return
 		}
-		_, _ = s.ExtractProjectMemories(bgCtx, s.resolveMemoryCompleter("project-memory"))
+		start = time.Now()
+		project, err := s.ExtractProjectMemories(bgCtx, s.resolveMemoryCompleter("project-memory"))
+		checkpoint.Kind = "project_memory"
+		checkpoint.FilesWritten = len(project.WrittenFiles)
+		s.observeMemoryUpdate(checkpoint, start, project.Skipped, project.SkipReason, err)
 	}()
 	return true
 }

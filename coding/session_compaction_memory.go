@@ -65,6 +65,7 @@ func (s *Session) trySessionMemoryCompaction(
 		return false, err
 	}
 
+	s.observeMaintenance(s.memoryCheckpoint("session_memory_hit"))
 	s.resetAutoCompactBreaker()
 	s.refreshContext()
 	estimatedTokensAfter := estimateMessagesTokens(s.agent.Messages())
