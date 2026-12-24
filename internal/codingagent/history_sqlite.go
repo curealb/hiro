@@ -3,6 +3,7 @@ package codingagent
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -64,8 +65,7 @@ const (
 	historyHan
 )
 
-func queryHistorySQL(ctx context.Context, db historyQueryer, c *historySearch, mode historyQueryMode) (HistorySearchResult, error) {
-	var empty HistorySearchResult
+func queryHistorySQL(ctx context.Context, db historyQueryer, c *historySearch, mode historyQueryMode, exclude []string) error {
 	// instr handles short substrings and embedded NULs, which cannot be
 	// expressed as a trigram MATCH phrase. Neither path interprets wildcards.
 	source := "records"
@@ -80,23 +80,29 @@ func queryHistorySQL(ctx context.Context, db historyQueryer, c *historySearch, m
 	} else if mode == historyHan {
 		from = "han CROSS JOIN records AS r ON r.id=han.rowid WHERE han MATCH ?1"
 	}
+	args := []any{arg, c.role, c.limit + 1}
+	if len(exclude) != 0 {
+		ids, err := json.Marshal(exclude)
+		if err != nil {
+			return err
+		}
+		from += " AND r.session NOT IN (SELECT value FROM json_each(?4))"
+		args = append(args, string(ids))
+	}
 	rows, err := db.QueryContext(ctx, `SELECT session,entry,stamp,role,tool,coalesce(original,r.body)
-		FROM `+from+` AND (?2='' OR role=?2) ORDER BY `+historyOrder+" LIMIT ?3", arg, c.role, c.limit+1)
+		FROM `+from+` AND (?2='' OR role=?2) ORDER BY `+historyOrder+" LIMIT ?3", args...)
 	if err != nil {
-		return empty, err
+		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var r HistoryRecord
 		if err := rows.Scan(&r.SessionID, &r.EntryID, &r.Timestamp, &r.Role, &r.ToolName, &r.Content); err != nil {
-			return empty, err
+			return err
 		}
 		c.add(r)
 	}
-	if err := rows.Err(); err != nil {
-		return empty, err
-	}
-	return c.finish(), nil
+	return rows.Err()
 }
 
 func historyCanUseFTS(query string) bool {
@@ -105,7 +111,7 @@ func historyCanUseFTS(query string) bool {
 
 // A full recent window proves that older hits cannot change the top results.
 // Otherwise query the entire index. Never merge the probe into that result.
-func searchHistoryIndex(ctx context.Context, db historyQueryer, c *historySearch, hasHan bool) (HistorySearchResult, error) {
+func searchHistoryIndex(ctx context.Context, db historyQueryer, c *historySearch, hasHan bool, exclude []string) error {
 	mode := historyScan
 	if historyCanUseFTS(c.query) {
 		mode = historyFTS
@@ -114,10 +120,13 @@ func searchHistoryIndex(ctx context.Context, db historyQueryer, c *historySearch
 	}
 	if mode != historyScan {
 		probe := *c
-		got, err := queryHistorySQL(ctx, db, &probe, historyRecent)
-		if err != nil || got.Truncated {
-			return got, err
+		if err := queryHistorySQL(ctx, db, &probe, historyRecent, exclude); err != nil {
+			return err
+		}
+		if probe.result.Truncated {
+			*c = probe
+			return nil
 		}
 	}
-	return queryHistorySQL(ctx, db, c, mode)
+	return queryHistorySQL(ctx, db, c, mode, exclude)
 }

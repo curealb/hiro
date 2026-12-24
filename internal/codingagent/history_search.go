@@ -66,19 +66,26 @@ func (h *HistoryService) SearchJSONL(ctx context.Context, req HistorySearchReque
 		return HistorySearchResult{}, err
 	}
 	c.result.Partial = partial
+	if err := h.searchHistorySources(ctx, c, sources); err != nil {
+		return HistorySearchResult{}, err
+	}
+	return c.finish(), nil
+}
+
+func (h *HistoryService) searchHistorySources(ctx context.Context, c *historySearch, sources []historySource) error {
 	for _, src := range sources {
 		s, err := h.open(ctx, src)
 		if err == nil {
 			err = walkHistory(ctx, s, c.query, c.add)
 		}
 		if ctx.Err() != nil {
-			return HistorySearchResult{}, ctx.Err()
+			return ctx.Err()
 		}
 		if err != nil {
 			c.result.Partial = true
 		}
 	}
-	return c.finish(), nil
+	return ctx.Err()
 }
 
 // historySearch applies the same literal match, ranking and response budget

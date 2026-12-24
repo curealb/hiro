@@ -226,10 +226,10 @@ func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (H
 	var got HistorySearchResult
 	if c != nil {
 		c.result.Partial = partial || skipped
-		got, err = searchHistoryIndex(ctx, tx, c, hasHan)
-		if err != nil {
+		if err := searchHistoryIndex(ctx, tx, c, hasHan, nil); err != nil {
 			return empty, err
 		}
+		got = c.finish()
 	}
 
 	// SQLite's lock cannot stop another process changing a JSONL file, or a

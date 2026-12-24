@@ -108,7 +108,10 @@ func (s *historySnapshot) search(ctx context.Context, req HistorySearchRequest, 
 	if useFTS {
 		mode = historyFTS
 	}
-	return queryHistorySQL(ctx, s.db, c, mode)
+	if err := queryHistorySQL(ctx, s.db, c, mode, nil); err != nil {
+		return empty, err
+	}
+	return c.finish(), nil
 }
 
 func TestHistorySQLiteSnapshot(t *testing.T) {
