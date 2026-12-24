@@ -60,14 +60,19 @@ func openHistoryIndex(path string) (*sql.DB, error) {
 	return db, nil
 }
 
-const historySchema = historyRecordsSQL + `;
-CREATE INDEX by_time ON records(` + historyOrder + `);
-CREATE INDEX by_session ON records(session);
+const historyTablesSQL = historyRecordsSQL + `;
 CREATE TABLE sources (
  session TEXT PRIMARY KEY, owner TEXT, revision INTEGER, leaf TEXT,
  stamp TEXT, size INTEGER, digest BLOB
-);
+);`
+
+// Load a new projection before building the indexes. FTS5 can then read
+// records in rowid order without firing an INSERT trigger for every row.
+const historyIndexesSQL = `
+CREATE INDEX by_time ON records(` + historyOrder + `);
+CREATE INDEX by_session ON records(session);
 ` + historyFTSSQL + `;
+INSERT INTO terms(terms) VALUES('rebuild');
 CREATE TRIGGER added AFTER INSERT ON records BEGIN
  INSERT INTO terms(rowid,body,folded_tool) VALUES(new.id,new.body,new.folded_tool);
 END;
@@ -76,19 +81,19 @@ CREATE TRIGGER removed AFTER DELETE ON records BEGIN
 END;
 PRAGMA user_version=1;`
 
-func initHistoryIndex(ctx context.Context, tx *sql.Tx) error {
+func initHistoryIndex(ctx context.Context, tx *sql.Tx) (fresh bool, err error) {
 	var version int
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-		return err
+		return false, err
 	}
 	switch version {
 	case 0:
-		_, err := tx.ExecContext(ctx, historySchema)
-		return err
+		_, err := tx.ExecContext(ctx, historyTablesSQL)
+		return true, err
 	case 1:
-		return nil
+		return false, nil
 	default:
-		return errHistoryUnavailable
+		return false, errHistoryUnavailable
 	}
 }
 
@@ -146,7 +151,8 @@ func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (H
 		return empty, err
 	}
 	defer tx.Rollback()
-	if err := initHistoryIndex(ctx, tx); err != nil {
+	fresh, err := initHistoryIndex(ctx, tx)
+	if err != nil {
 		return empty, err
 	}
 	owner, revision := h.current.historyVersion()
@@ -157,6 +163,11 @@ func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (H
 	skipped, err := h.syncHistory(ctx, tx, sources, owner, revision)
 	if err != nil {
 		return empty, err
+	}
+	if fresh {
+		if _, err := tx.ExecContext(ctx, historyIndexesSQL); err != nil {
+			return empty, err
+		}
 	}
 	c.result.Partial = partial || skipped
 	got, err := searchHistoryIndex(ctx, tx, c)
