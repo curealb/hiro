@@ -103,7 +103,7 @@ func firstTimeSetupBody(t *testing.T, c *FirstTimeSetupComponent) []string {
 	t.Helper()
 	lines := strings.Split(firstTimeSetupText(c), "\n")
 	for i, line := range lines {
-		if strings.HasPrefix(line, " Welcome to PiG") {
+		if strings.HasPrefix(line, " Welcome to Hiro") {
 			body := lines[i:]
 			for j := range body {
 				body[j] = strings.TrimRight(body[j], " ")

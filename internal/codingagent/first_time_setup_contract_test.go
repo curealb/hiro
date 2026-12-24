@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"os/exec"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/internal/coding/pigversion"
@@ -65,18 +64,6 @@ func TestFirstTimeSetupBindingOverlapsMatchPi(t *testing.T) {
 		tui.SetKittyProtocolActive(previousKitty)
 		tui.SetKeybindings(previousBindings)
 	})
-	body := func(lines []string) []string {
-		out := []string{}
-		seen := false
-		for _, line := range lines {
-			line = strings.NewReplacer("Welcome to PiG", "Welcome to pi", "within PiG", "within Pi").Replace(visibleText([][]string{{line}})[0][0])
-			seen = seen || strings.Contains(line, "Welcome to")
-			if seen {
-				out = append(out, line)
-			}
-		}
-		return out
-	}
 	submitted, cancelled := 0, 0
 	for i, probe := range probes {
 		tui.SetCapabilities(tui.TerminalCapabilities{TrueColor: true})
@@ -97,12 +84,12 @@ func TestFirstTimeSetupBindingOverlapsMatchPi(t *testing.T) {
 			component.step = firstTimeSetupStepAnalytics
 			component.update()
 		}
-		got := firstSetupOracleResult{Steps: [][][]any{{}}, Frames: [][]string{body(component.Render(probe.Width))}}
+		got := firstSetupOracleResult{Steps: [][][]any{{}}, Frames: [][]string{firstSetupOracleBody(component.Render(probe.Width))}}
 		for _, key := range probe.Keys {
 			events = [][]any{}
 			component.HandleInput(key)
 			got.Steps = append(got.Steps, events)
-			got.Frames = append(got.Frames, body(component.Render(probe.Width)))
+			got.Frames = append(got.Frames, firstSetupOracleBody(component.Render(probe.Width)))
 		}
 		want := expected[i]
 		for k, step := range want.Steps {
@@ -119,7 +106,7 @@ func TestFirstTimeSetupBindingOverlapsMatchPi(t *testing.T) {
 			}
 		}
 		for k, f := range want.Frames {
-			want.Frames[k] = body(f)
+			want.Frames[k] = firstSetupOracleBody(f)
 		}
 		if !reflect.DeepEqual(got.Steps, want.Steps) || !reflect.DeepEqual(got.Frames, want.Frames) {
 			t.Errorf("probe %d bindings=%v keys=%q\nPig steps %v\nPi  steps %v", i, probe.Bindings, probe.Keys, got.Steps, want.Steps)

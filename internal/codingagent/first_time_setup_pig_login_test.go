@@ -261,11 +261,11 @@ func TestFirstTimeSetupRendersPisStepsAndNavigates(t *testing.T) {
 	c.HandleInput("\n") // sprite -> analytics
 	analytics := func(share, dont string) []string {
 		return []string{
-			" Welcome to PiG, the minimal coding agent.", "",
+			" Welcome to Hiro, the minimal coding agent.", "",
 			" Opt-in to anonymous usage data sharing?",
 			" Opting in stores a tracking identifier in settings.json and enables anonymous",
 			" usage analytics. This helps us to better debug, reproduce, and resolve issues",
-			" and bugs within PiG. You can observe what is shared using /privacy and make",
+			" and bugs within Hiro. You can observe what is shared using /privacy and make",
 			" changes anytime in settings.json.", "",
 			share, dont, "", hint("finish"), "", rule,
 		}

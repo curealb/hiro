@@ -26,8 +26,21 @@ type firstSetupOracleResult struct {
 	Frames [][]string `json:"frames"`
 }
 
+// Compare the dialog below the custom logo using Pi's product name.
+func firstSetupOracleBody(lines []string) []string {
+	brand := strings.NewReplacer("Welcome to Hiro", "Welcome to pi", "within Hiro", "within Pi")
+	var body []string
+	for _, line := range visibleText([][]string{lines})[0] {
+		if len(body) == 0 && !strings.Contains(line, "Welcome to") {
+			continue
+		}
+		body = append(body, brand.Replace(line))
+	}
+	return body
+}
+
 // first-time-setup.ts handleInput against pinned Pi: confirm (or LF) continues then submits, the cancel binding skips.
-// pig divergence (D88): PiG inserts a sprite step before the analytics step and draws its own logo and "PiG" name (Pi: APP_NAME "pi"),
+// pig divergence (D88): Hiro inserts a sprite step before the analytics step and draws its own logo and name (Pi: APP_NAME "pi"),
 // so the harness presses LF once on the sprite step (Pi has no such step) and the frames compare from the "Welcome" line down
 // with the app name read as Pi's; events, results and every option line must agree.
 func TestFirstTimeSetupMatchesPi(t *testing.T) {
@@ -73,18 +86,6 @@ func TestFirstTimeSetupMatchesPi(t *testing.T) {
 		tui.SetKittyProtocolActive(previousKitty)
 		tui.SetKeybindings(previousBindings)
 	})
-	body := func(lines []string) []string {
-		out := []string{}
-		seen := false
-		for _, line := range lines {
-			line = strings.NewReplacer("Welcome to PiG", "Welcome to pi", "within PiG", "within Pi").Replace(visibleText([][]string{{line}})[0][0])
-			seen = seen || strings.Contains(line, "Welcome to")
-			if seen {
-				out = append(out, line)
-			}
-		}
-		return out
-	}
 	failures, submitted, cancelled := 0, 0, 0
 	for i, probe := range probes {
 		tui.SetCapabilities(tui.TerminalCapabilities{TrueColor: true})
@@ -107,12 +108,12 @@ func TestFirstTimeSetupMatchesPi(t *testing.T) {
 			component.step = firstTimeSetupStepAnalytics
 			component.update()
 		}
-		got := firstSetupOracleResult{Steps: [][][]any{{}}, Frames: [][]string{body(component.Render(probe.Width))}}
+		got := firstSetupOracleResult{Steps: [][][]any{{}}, Frames: [][]string{firstSetupOracleBody(component.Render(probe.Width))}}
 		for _, key := range probe.Keys {
 			events = [][]any{}
 			component.HandleInput(key)
 			got.Steps = append(got.Steps, events)
-			got.Frames = append(got.Frames, body(component.Render(probe.Width)))
+			got.Frames = append(got.Frames, firstSetupOracleBody(component.Render(probe.Width)))
 		}
 		want := expected[i]
 		for k, step := range want.Steps {
@@ -129,7 +130,7 @@ func TestFirstTimeSetupMatchesPi(t *testing.T) {
 			}
 		}
 		for k, f := range want.Frames {
-			want.Frames[k] = body(f)
+			want.Frames[k] = firstSetupOracleBody(f)
 		}
 		if !reflect.DeepEqual(got.Steps, want.Steps) || !reflect.DeepEqual(got.Frames, want.Frames) {
 			failures++
