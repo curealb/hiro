@@ -327,6 +327,9 @@ func createSessionToolRegistry(services *AgentSessionServices, opts SessionOptio
 		default:
 			activeNames = icodingagent.ApplyToolModifiers(services.SettingsManager().ResolvedDefaultTools(), opts.DefaultToolModifiers)
 		}
+		if opts.BaseToolsOverride == nil && !opts.NoSession {
+			activeNames = registry.registerHistory(activeNames, nil)
+		}
 	}
 	var customActiveNames []string
 	for _, tool := range opts.Tools {
@@ -578,6 +581,9 @@ func (s *Session) refreshTools(includeAllExtensionTools bool) error {
 	}
 	// upstream: agent-session.ts:3598-3609: a reload activates the tools it newly added to defaultTools.
 	active := append(s.ActiveToolNames(), s.toolRegistry.addedDefaultTools...)
+	if len(s.toolRegistry.addedDefaultTools) != 0 && !s.noSession.Load() && s.toolRegistry.usesDefaultTools {
+		s.toolRegistry.registerHistory(s.toolRegistry.addedDefaultTools, s)
+	}
 	s.toolRegistry.addedDefaultTools = nil
 	if err := s.toolRegistry.refresh(s.currentRunner()); err != nil {
 		return err

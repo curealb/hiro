@@ -813,7 +813,6 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 		agent:                   agent,
 		previousPrepareRequest:  previousRequest,
 		previousPrepareNextTurn: previousNextTurn,
-		tools:                   registry.tools(),
 		toolRegistry:            registry,
 		modelRuntime:            svcs.ModelRuntime(),
 		modelRegistry:           svcs.Registry(),
@@ -834,6 +833,8 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 		},
 	}
 	sess.inner.Store(inner)
+	sess.bindHistoryTools()
+	sess.tools = sess.toolRegistry.tools()
 	sess.noSession.Store(opts.NoSession)
 	sess.resourceLoader.Store(resourceLoader)
 	sess.SetScopedModels(opts.ScopedModels)

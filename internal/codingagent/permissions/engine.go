@@ -61,6 +61,8 @@ var DefaultReadOnlyTools = map[string]struct{}{
 	"find":            {},
 	"ls":              {},
 	"glob":            {},
+	"history_search":  {},
+	"history_read":    {},
 	"enter_plan_mode": {},
 	"exit_plan_mode":  {},
 }
