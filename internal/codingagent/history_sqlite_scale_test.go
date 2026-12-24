@@ -15,10 +15,13 @@ import (
 // Same scale and padding as test/historybench.BenchmarkHistoryScale. Add a
 // single Chinese marker for short and long queries over the same evidence.
 func sqliteHistoryCorpus(b *testing.B, sessions int) (*HistoryService, int64) {
+	return sqliteHistoryCorpusWithPadding(b, sessions, strings.Repeat("worker log: abc ", 64))
+}
+
+func sqliteHistoryCorpusWithPadding(b *testing.B, sessions int, padding string) (*HistoryService, int64) {
 	dir := b.TempDir()
 	mgr := NewSessionManagerWithDir(dir, dir)
 	var size int64
-	padding := strings.Repeat("worker log: abc ", 64)
 	for n := range sessions {
 		old, err := mgr.Create(fmt.Sprintf("past-%03d", n), "")
 		if err != nil {
@@ -106,6 +109,39 @@ func BenchmarkHistorySQLite(b *testing.B) {
 						return snap.search(ctx, r, true)
 					})
 				})
+			}
+		})
+	}
+}
+
+// Include Han hits in every row to measure the cost of short-term postings,
+// even when almost no rows contain the requested substring.
+func BenchmarkHistoryChinese(b *testing.B) {
+	padding := strings.Repeat("排查服务缓存异常，重试后请求成功。", 20)
+	h, size := sqliteHistoryCorpusWithPadding(b, 16, padding)
+	start := time.Now()
+	first := searchIndex(b, h, "泄漏")
+	elapsed := time.Since(start)
+	if len(first.Matches) != 1 || first.Partial {
+		b.Fatal(first)
+	}
+	info, err := os.Stat(h.indexPath())
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Logf("sessions=16 JSONL=%d index=%d firstSearch=%s", size, info.Size(), elapsed)
+	for _, q := range []string{"漏", "泄漏", "故障", "缓存"} {
+		b.Run(q, func(b *testing.B) {
+			want, err := h.SearchJSONL(b.Context(), HistorySearchRequest{Query: q})
+			if err != nil || want.Partial {
+				b.Fatal(want, err)
+			}
+			var got HistorySearchResult
+			for b.Loop() {
+				got = searchIndex(b, h, q)
+			}
+			if !reflect.DeepEqual(got, want) {
+				b.Fatalf("index=%+v JSONL=%+v", got, want)
 			}
 		})
 	}
