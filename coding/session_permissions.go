@@ -1,0 +1,103 @@
+package coding
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"github.com/Pi-in-Go/PiG/agent"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/permissions"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/sandbox"
+)
+
+// EnablePermissions installs (or replaces) the Session's tool-call permission
+// engine and approval prompter on the underlying agent's BeforeToolCallHook.
+func (s *Session) EnablePermissions(policy permissions.Policy, prompter permissions.Prompter) *permissions.Approver {
+	approver := permissions.NewApprover(permissions.NewEngine(policy), prompter)
+
+	s.compactMu.Lock()
+	s.permissionApprover = approver
+	needHook := !s.permissionHookInstalled && s.agent != nil
+	if needHook {
+		s.permissionHookInstalled = true
+	}
+	s.compactMu.Unlock()
+
+	if needHook {
+		s.agent.AddBeforeToolCallHook(s.permissionBeforeToolCallHook)
+	}
+	return approver
+}
+
+// PermissionApprover returns the active permission Approver, or nil if disabled.
+func (s *Session) PermissionApprover() *permissions.Approver {
+	s.compactMu.Lock()
+	defer s.compactMu.Unlock()
+	return s.permissionApprover
+}
+
+func (s *Session) permissionBeforeToolCallHook(ctx context.Context, _ string, toolName string, args json.RawMessage) agent.ToolCallHookResult {
+	approver := s.PermissionApprover()
+	if approver == nil {
+		return agent.ToolCallHookResult{}
+	}
+
+	subject := extractToolPermissionSubject(toolName, args)
+	sandboxed := s.isCommandSandboxedForPermissions(toolName, subject)
+
+	dec, _ := approver.Authorize(ctx, permissions.Request{
+		ToolName:  toolName,
+		Subject:   subject,
+		Sandboxed: sandboxed,
+	})
+	if dec.Behavior == permissions.BehaviorDeny {
+		return agent.ToolCallHookResult{
+			Block:  true,
+			Reason: dec.Reason,
+		}
+	}
+	return agent.ToolCallHookResult{}
+}
+
+// isCommandSandboxedForPermissions reports whether a bash tool call will run
+// inside the Session's active sandbox (enabled and not in ExcludedCommands).
+// Mirrors Claude Code's shouldUseSandbox + autoAllowBashIfSandboxed linkage.
+func (s *Session) isCommandSandboxedForPermissions(toolName, command string) bool {
+	if !strings.EqualFold(strings.TrimSpace(toolName), "bash") {
+		return false
+	}
+	mgr := s.SandboxManager()
+	if mgr == nil {
+		return false
+	}
+	cfg := mgr.Config()
+	if !cfg.Enabled {
+		return false
+	}
+	return !sandbox.IsExcludedCommand(command, cfg.ExcludedCommands)
+}
+
+func extractToolPermissionSubject(toolName string, rawArgs json.RawMessage) string {
+	if len(rawArgs) == 0 {
+		return ""
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(rawArgs, &payload); err != nil || payload == nil {
+		return ""
+	}
+
+	tool := strings.ToLower(strings.TrimSpace(toolName))
+	switch tool {
+	case "bash", "powershell":
+		if cmd, ok := payload["command"].(string); ok {
+			return strings.TrimSpace(cmd)
+		}
+	default:
+		for _, key := range []string{"path", "file_path", "filePath", "command"} {
+			if val, ok := payload[key].(string); ok && strings.TrimSpace(val) != "" {
+				return strings.TrimSpace(val)
+			}
+		}
+	}
+	return ""
+}
