@@ -28,6 +28,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/changeobservers"
 	icodingagent "github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/compaction"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/editguard"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/memory"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/permissions"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/planmode"
@@ -211,6 +212,9 @@ type Session struct {
 	permissionApprover      *permissions.Approver         // tool-call permission & approval gate
 	permissionHookInstalled bool                          // true once BeforeToolCallHook is registered on agent
 	planMode                *planmode.Controller          // Plan Mode state machine controller
+	editStateCache          *editguard.FileStateCache     // read-before-edit & stale-file freshness cache
+	fileHistory             *editguard.FileHistory        // pre-edit file backup & rewind history
+	editGuardHooksInstalled bool                          // true once edit-guard hooks are registered on agent
 	branchSumCancel         context.CancelFunc            // non-nil while tree navigation owns its abortable operation
 	branchSumDone         chan struct{}                 // closed when the current tree navigation releases ownership
 
