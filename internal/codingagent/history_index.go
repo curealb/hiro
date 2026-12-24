@@ -14,7 +14,8 @@ import (
 )
 
 // A session directory may contain several workspaces. Never share an index
-// between them. Bump the filename version on schema or visibility changes.
+// between them. Bump the filename version for incompatible projections or
+// visibility changes. Additive indexes migrate in place via user_version.
 func (h *HistoryService) indexPath() string {
 	key := sha256.Sum256([]byte(canonicalDir(h.cwd)))
 	return filepath.Join(h.current.GetSessionDir(), ".hiro-history", fmt.Sprintf("v1-%x.sqlite", key))
@@ -78,8 +79,7 @@ CREATE TRIGGER added AFTER INSERT ON records BEGIN
 END;
 CREATE TRIGGER removed AFTER DELETE ON records BEGIN
  INSERT INTO terms(terms,rowid,body,folded_tool) VALUES('delete',old.id,old.body,old.folded_tool);
-END;
-PRAGMA user_version=1;`
+END;`
 
 func initHistoryIndex(ctx context.Context, tx *sql.Tx) (fresh bool, err error) {
 	var version int
@@ -88,9 +88,14 @@ func initHistoryIndex(ctx context.Context, tx *sql.Tx) (fresh bool, err error) {
 	}
 	switch version {
 	case 0:
-		_, err := tx.ExecContext(ctx, historyTablesSQL)
+		_, err := tx.ExecContext(ctx, historyTablesSQL+historyHanSQL)
 		return true, err
 	case 1:
+		if _, err := tx.ExecContext(ctx, historyHanSQL); err != nil {
+			return false, err
+		}
+		return false, backfillHistoryHan(ctx, tx)
+	case 2:
 		return false, nil
 	default:
 		return false, errHistoryUnavailable

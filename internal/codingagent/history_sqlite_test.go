@@ -63,7 +63,7 @@ func buildHistorySnapshot(t testing.TB, h *HistoryService) *historySnapshot {
 			continue
 		}
 		err = walkHistory(ctx, s, "", func(r HistoryRecord) {
-			if err := insertHistoryRecord(ctx, insert, r); err != nil {
+			if err := insertHistoryRecord(ctx, insert, nil, r); err != nil {
 				t.Fatal(err)
 			}
 		})

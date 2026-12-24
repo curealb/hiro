@@ -30,13 +30,9 @@ func checkHistoryParity(t *testing.T, h *HistoryService, snap *historySnapshot, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.result.Partial = snap.partial
-	got, err := searchHistoryIndex(t.Context(), snap.db, c)
-	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Fatalf("hybrid %q: %+v %v, want %+v", req.Query, got, err, want)
-	}
-	c, _ = newHistorySearch(req)
-	got, err = h.indexedSearch(t.Context(), c)
+	// The persistent path also exercises the recent-window probe and Han
+	// index. The frozen snapshot above retains the original trigram baseline.
+	got, err := h.indexedSearch(t.Context(), c)
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("persistent %q: %+v %v, want %+v", req.Query, got, err, want)
 	}

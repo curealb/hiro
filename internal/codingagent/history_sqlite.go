@@ -26,15 +26,28 @@ const historyFTSSQL = `CREATE VIRTUAL TABLE terms USING fts5(
 		body,folded_tool,content='records',content_rowid='id',tokenize='trigram case_sensitive 1')`
 
 // Fold in Go so matching and snippets have the same Unicode semantics as JSONL.
-func insertHistoryRecord(ctx context.Context, insert *sql.Stmt, r HistoryRecord) error {
+func insertHistoryRecord(ctx context.Context, insert, han *sql.Stmt, r HistoryRecord) error {
 	at, _ := time.Parse(time.RFC3339Nano, r.Timestamp)
 	body := strings.ToLower(r.Content)
 	var original any
 	if body != r.Content {
 		original = r.Content
 	}
-	_, err := insert.ExecContext(ctx, r.SessionID, r.EntryID, r.Timestamp, at.Unix(), at.Nanosecond(),
-		r.Role, r.ToolName, strings.ToLower(r.ToolName), body, original)
+	tool := strings.ToLower(r.ToolName)
+	result, err := insert.ExecContext(ctx, r.SessionID, r.EntryID, r.Timestamp, at.Unix(), at.Nanosecond(),
+		r.Role, r.ToolName, tool, body, original)
+	if err != nil || han == nil {
+		return err
+	}
+	grams := historyHanTerms(body, tool)
+	if grams == "" {
+		return nil
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		return err
+	}
+	_, err = han.ExecContext(ctx, id, grams)
 	return err
 }
 
@@ -48,6 +61,7 @@ const (
 	historyScan historyQueryMode = iota
 	historyRecent
 	historyFTS
+	historyHan
 )
 
 func queryHistorySQL(ctx context.Context, db historyQueryer, c *historySearch, mode historyQueryMode) (HistorySearchResult, error) {
@@ -63,6 +77,8 @@ func queryHistorySQL(ctx context.Context, db historyQueryer, c *historySearch, m
 	if mode == historyFTS && historyCanUseFTS(c.query) {
 		from = "terms CROSS JOIN records AS r ON r.id=terms.rowid WHERE terms MATCH ?1"
 		arg = `"` + strings.ReplaceAll(c.query, `"`, `""`) + `"`
+	} else if mode == historyHan {
+		from = "han CROSS JOIN records AS r ON r.id=han.rowid WHERE han MATCH ?1"
 	}
 	rows, err := db.QueryContext(ctx, `SELECT session,entry,stamp,role,tool,coalesce(original,r.body)
 		FROM `+from+` AND (?2='' OR role=?2) ORDER BY `+historyOrder+" LIMIT ?3", arg, c.role, c.limit+1)
@@ -90,12 +106,18 @@ func historyCanUseFTS(query string) bool {
 // A full recent window proves that older hits cannot change the top results.
 // Otherwise query the entire index. Never merge the probe into that result.
 func searchHistoryIndex(ctx context.Context, db historyQueryer, c *historySearch) (HistorySearchResult, error) {
+	mode := historyScan
 	if historyCanUseFTS(c.query) {
+		mode = historyFTS
+	} else if historyShortHan(c.query) {
+		mode = historyHan
+	}
+	if mode != historyScan {
 		probe := *c
 		got, err := queryHistorySQL(ctx, db, &probe, historyRecent)
 		if err != nil || got.Truncated {
 			return got, err
 		}
 	}
-	return queryHistorySQL(ctx, db, c, historyFTS)
+	return queryHistorySQL(ctx, db, c, mode)
 }

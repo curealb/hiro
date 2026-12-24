@@ -91,6 +91,11 @@ func (h *HistoryService) syncHistory(ctx context.Context, tx *sql.Tx, sources []
 		return false, err
 	}
 	defer insert.Close()
+	han, err := tx.PrepareContext(ctx, historyHanInsertSQL)
+	if err != nil {
+		return false, err
+	}
+	defer han.Close()
 	partial := false
 	for _, src := range sources {
 		old, ok := prev[src.id]
@@ -145,7 +150,7 @@ func (h *HistoryService) syncHistory(ctx context.Context, tx *sql.Tx, sources []
 		var writeErr error
 		err = walkHistoryRefs(ctx, s, refs, "", func(r HistoryRecord) {
 			if writeErr == nil {
-				writeErr = insertHistoryRecord(ctx, insert, r)
+				writeErr = insertHistoryRecord(ctx, insert, han, r)
 			}
 		})
 		if writeErr != nil {
