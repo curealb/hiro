@@ -73,7 +73,7 @@ func BenchmarkHistorySQLite(b *testing.B) {
 			} {
 				b.Run(tc.name, func(b *testing.B) {
 					req := HistorySearchRequest{Query: tc.query}
-					want, err := h.Search(b.Context(), req)
+					want, err := h.SearchJSONL(b.Context(), req)
 					if err != nil || want.Partial || len(want.Matches) != tc.count || want.Truncated != (tc.name == "common") {
 						b.Fatalf("invalid baseline: %+v %v", want, err)
 					}
@@ -97,7 +97,7 @@ func BenchmarkHistorySQLite(b *testing.B) {
 							}
 						})
 					}
-					run("JSONL", h.Search)
+					run("JSONL", h.SearchJSONL)
 					run("SQLite", func(ctx context.Context, r HistorySearchRequest) (HistorySearchResult, error) {
 						return snap.search(ctx, r, false)
 					})

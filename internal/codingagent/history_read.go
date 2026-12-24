@@ -50,6 +50,7 @@ func (h *HistoryService) Read(ctx context.Context, req HistoryReadRequest) (Hist
 	if err != nil {
 		return empty, historyReadError(ctx)
 	}
+	revision := s.Revision()
 
 	var records []HistoryRecord
 	var ids []string
@@ -146,6 +147,17 @@ func (h *HistoryService) Read(ctx context.Context, req HistoryReadRequest) (Hist
 		if ok {
 			out.Entries = append(out.Entries, records[i])
 		}
+	}
+	// A read may take long enough for a tree switch, context edit or log
+	// replacement. Never return a window whose source has since changed.
+	refreshed, _, err := h.sources(ctx)
+	if err != nil {
+		return empty, err
+	}
+	if !slices.ContainsFunc(refreshed, func(src historySource) bool {
+		return sameHistorySource(sources[idx], src)
+	}) || s.Revision() != revision {
+		return empty, errHistoryUnavailable
 	}
 	return out, nil
 }

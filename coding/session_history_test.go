@@ -2,6 +2,7 @@ package coding
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -89,6 +90,9 @@ func TestHistoryToolsAgentLoop(t *testing.T) {
 	var search codingagent.HistorySearchResult
 	if json.Unmarshal([]byte(results[0].Text()), &search) != nil || len(search.Matches) != 1 || search.Matches[0].EntryID != id {
 		t.Fatal(results[0].Text())
+	}
+	if files, err := filepath.Glob(filepath.Join(dir, ".hiro-history", "*.sqlite")); err != nil || len(files) != 1 {
+		t.Fatalf("missing project history index: %v %v", files, err)
 	}
 	text := results[1].Text()
 	if !strings.Contains(text, "stable-repro") || !strings.Contains(text, "go test -run TestLeak") || strings.Contains(text, "myfakevalue") || results[1].IsError {

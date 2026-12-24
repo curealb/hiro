@@ -35,8 +35,24 @@ type HistorySearchResult struct {
 	Partial   bool           `json:"partial,omitempty"`
 }
 
-// Search keeps only the best limit matches while walking one session at a time.
+// Search treats the index as disposable. Discard all tentative matches on
+// failure and scan the authoritative logs using a fresh collector.
 func (h *HistoryService) Search(ctx context.Context, req HistorySearchRequest) (HistorySearchResult, error) {
+	c, err := newHistorySearch(req)
+	if err != nil {
+		return HistorySearchResult{}, err
+	}
+	if got, err := h.indexedSearch(ctx, c); err == nil {
+		return got, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return HistorySearchResult{}, err
+	}
+	return h.SearchJSONL(ctx, req)
+}
+
+// SearchJSONL is the read-only fallback and the baseline for comparisons.
+func (h *HistoryService) SearchJSONL(ctx context.Context, req HistorySearchRequest) (HistorySearchResult, error) {
 	c, err := newHistorySearch(req)
 	if err != nil {
 		return HistorySearchResult{}, err

@@ -205,8 +205,82 @@ func TestHistoryIndexStorage(t *testing.T) {
 	if _, err := h.indexedSearch(ctx, c); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	want, err := h.Search(t.Context(), HistorySearchRequest{Query: "first"})
+	want, err := h.SearchJSONL(t.Context(), HistorySearchRequest{Query: "first"})
 	if err != nil || !reflect.DeepEqual(want, searchIndex(t, h, "first")) {
 		t.Fatal(want, err)
+	}
+}
+
+func TestHistorySearchLazyFallback(t *testing.T) {
+	sm := tempSessionMgr(t)
+	live := historyFixture(t, sm, "live")
+	h := NewHistoryService(live, sm.CWD())
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := h.Search(ctx, HistorySearchRequest{Query: "first"}); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if _, err := h.Search(t.Context(), HistorySearchRequest{}); err == nil {
+		t.Fatal("accepted empty query")
+	}
+	if _, err := h.Read(t.Context(), HistoryReadRequest{SessionID: live.ID(), EntryIDs: []string{*live.GetLeafID()}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(h.indexPath()); !os.IsNotExist(err) {
+		t.Fatal("unexpected index before search", err)
+	}
+	if err := os.Mkdir(filepath.Dir(h.indexPath()), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h.indexPath(), []byte("not a database"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	req := HistorySearchRequest{Query: "first"}
+	got, err := h.Search(t.Context(), req)
+	if err != nil || got.Partial || len(got.Matches) != 1 {
+		t.Fatal(got, err)
+	}
+	// The cache can be removed without losing history.
+	if err := os.Remove(h.indexPath()); err != nil {
+		t.Fatal(err)
+	}
+	if rebuilt := searchIndex(t, h, "first"); !reflect.DeepEqual(rebuilt, got) {
+		t.Fatal(rebuilt)
+	}
+}
+
+func TestHistorySearchRollsBackFailedSync(t *testing.T) {
+	sm := tempSessionMgr(t)
+	live := historyFixture(t, sm, "live")
+	first := *live.GetLeafID()
+	abandoned := mustAppendContextMessage(t, live, mkUserMsg("evidence obsolete"))
+	h := NewHistoryService(live, sm.CWD())
+	searchIndex(t, h, "evidence")
+	db := inspectHistoryIndex(t, h)
+	if _, err := db.Exec("CREATE TRIGGER fail BEFORE INSERT ON records BEGIN SELECT RAISE(ABORT,'test failure'); END;"); err != nil {
+		t.Fatal(err)
+	}
+	if err := live.Branch(first); err != nil {
+		t.Fatal(err)
+	}
+	kept := mustAppendContextMessage(t, live, mkUserMsg("evidence updated"))
+	got, err := h.Search(t.Context(), HistorySearchRequest{Query: "evidence"})
+	if err != nil || len(got.Matches) != 1 || got.Matches[0].EntryID != kept {
+		t.Fatal(got, err)
+	}
+	// The pre-failure checkpoint and row survive together, but neither
+	// is allowed to answer this search or a read on the new branch.
+	var leaf, entry string
+	if err := db.QueryRow("SELECT leaf,entry FROM sources JOIN records USING(session) WHERE body LIKE 'evidence%'").Scan(&leaf, &entry); err != nil || leaf != abandoned || entry != abandoned {
+		t.Fatal(leaf, entry, err)
+	}
+	if _, err := h.Read(t.Context(), HistoryReadRequest{SessionID: live.ID(), EntryIDs: []string{abandoned}}); !errors.Is(err, errHistoryUnavailable) {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("DROP TRIGGER fail"); err != nil {
+		t.Fatal(err)
+	}
+	if recovered := searchIndex(t, h, "evidence"); !reflect.DeepEqual(got, recovered) {
+		t.Fatal(recovered)
 	}
 }

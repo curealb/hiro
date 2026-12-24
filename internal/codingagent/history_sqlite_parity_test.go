@@ -16,7 +16,7 @@ import (
 // flags. Compare both SQL paths to the original log on the same frozen corpus.
 func checkHistoryParity(t *testing.T, h *HistoryService, snap *historySnapshot, req HistorySearchRequest) HistorySearchResult {
 	t.Helper()
-	want, err := h.Search(t.Context(), req)
+	want, err := h.SearchJSONL(t.Context(), req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,6 +34,11 @@ func checkHistoryParity(t *testing.T, h *HistoryService, snap *historySnapshot, 
 	got, err := searchHistoryIndex(t.Context(), snap.db, c)
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("hybrid %q: %+v %v, want %+v", req.Query, got, err, want)
+	}
+	c, _ = newHistorySearch(req)
+	got, err = h.indexedSearch(t.Context(), c)
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("persistent %q: %+v %v, want %+v", req.Query, got, err, want)
 	}
 	return want
 }

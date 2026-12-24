@@ -150,7 +150,7 @@ func benchmarkHistoryQuery(b *testing.B, h *codingagent.HistoryService, size int
 	b.SetBytes(size)
 	b.ReportAllocs()
 	for b.Loop() {
-		result, err := h.Search(b.Context(), codingagent.HistorySearchRequest{Query: query})
+		result, err := h.SearchJSONL(b.Context(), codingagent.HistorySearchRequest{Query: query})
 		if err != nil || len(result.Matches) != min(totalMatches, defaultLimit) || result.Partial || result.Truncated != (totalMatches > defaultLimit) {
 			b.Fatalf("%+v %v", result, err)
 		}
