@@ -30,6 +30,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/codingagent/compaction"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/memory"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/permissions"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/planmode"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/sandbox"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/subagent"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
@@ -209,6 +210,7 @@ type Session struct {
 	sandboxManager          *sandbox.Manager              // local lightweight bwrap/proxy sandbox manager
 	permissionApprover      *permissions.Approver         // tool-call permission & approval gate
 	permissionHookInstalled bool                          // true once BeforeToolCallHook is registered on agent
+	planMode                *planmode.Controller          // Plan Mode state machine controller
 	branchSumCancel         context.CancelFunc            // non-nil while tree navigation owns its abortable operation
 	branchSumDone         chan struct{}                 // closed when the current tree navigation releases ownership
 
