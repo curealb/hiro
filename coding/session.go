@@ -194,6 +194,13 @@ type Session struct {
 	compactAbortRequested bool                                     // cancellation arrived before compactCancel was installed
 	compactionStrategy    icodingagent.CompactionStrategy          // active compaction algorithm ("summary" or "layered")
 	memoryExtractor       *memory.Extractor                        // incremental cross-session memory extractor (lazy init)
+	sessionMemoryUpdater  *memory.SessionMemoryUpdater             // rolling per-session memory updater (lazy init)
+	memoryCompleter       memory.ExtractCompleter                  // optional completer override for background memory jobs
+	autoMemoryHooks       atomic.Bool                              // explicitly enable post-turn background memory jobs
+	memoryBgCtx           context.Context                          // session-scoped background context for memory jobs
+	memoryBgCancel        context.CancelFunc                       // cancels background memory jobs on Session.Close
+	memoryBgRunning       atomic.Bool                              // single-flight guard for post-turn memory goroutine
+	memoryBgWG            sync.WaitGroup                           // tracks in-flight background memory goroutines
 	subagentTasks         *subagent.TaskManager                    // background subagent task manager (lazy init)
 	branchSumCancel       context.CancelFunc                       // non-nil while tree navigation owns its abortable operation
 	branchSumDone         chan struct{}                            // closed when the current tree navigation releases ownership
@@ -1641,6 +1648,7 @@ func (s *Session) Close() error {
 	s.AbortCompaction()
 	s.AbortBranchSummary()
 	s.cancelSubagentTasks()
+	s.cancelMemoryJobs()
 	s.closeCacheWarming()
 	s.closeOnce.Do(func() {
 		if s.detachModelObserver != nil {

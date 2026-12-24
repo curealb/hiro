@@ -310,6 +310,9 @@ func (s *Session) handlePostAgentRun(ctx context.Context) (bool, error) {
 	if compacted {
 		return !s.agentRunAborted(ctx), nil
 	}
+	if !s.agentRunAborted(ctx) {
+		s.TriggerPostTurnMemoryJobs(message)
+	}
 	return !s.agentRunAborted(ctx) && s.agent.HasQueuedMessages(), nil
 }
 
