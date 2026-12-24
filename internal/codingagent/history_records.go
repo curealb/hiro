@@ -3,6 +3,7 @@ package codingagent
 import (
 	"context"
 	"encoding/json"
+	"regexp/syntax"
 	"strings"
 
 	"github.com/Pi-in-Go/PiG/agent"
@@ -37,10 +38,51 @@ var (
 // Redact before matching or clipping, including when a secret crosses the
 // edge of a snippet. This is best effort for free-form shell output.
 func redactHistory(text string) string {
-	text = historyPrivateKey.ReplaceAllString(text, historyMask)
-	text = historyToken.ReplaceAllString(text, historyMask)
-	text = historyURLAuth.ReplaceAllString(text, "$1"+historyMask+"@")
-	return historyCredential.ReplaceAllString(text, "$1"+historyMask)
+	// Indexing visits every record. Skip a regexp only if none of its
+	// required literals can occur. Keep these guards in sync with the rules
+	// above. Go's case-insensitive regexp also folds long s to ASCII s.
+	if strings.Contains(text, "-----BEGIN ") {
+		text = historyPrivateKey.ReplaceAllString(text, historyMask)
+	}
+	lower := strings.ToLower(text)
+	if hasHistoryTokenMarker(text, lower) {
+		text = historyToken.ReplaceAllString(text, historyMask)
+	}
+	if strings.Contains(text, "://") {
+		text = historyURLAuth.ReplaceAllString(text, "$1"+historyMask+"@")
+	}
+	if containsHistoryMarker(lower, "key", "pass", "secret", "token", "authorization", "cookie", "ſ") {
+		text = historyCredential.ReplaceAllString(text, "$1"+historyMask)
+	}
+	return text
+}
+
+// The token rule requires a word boundary. Avoid matching "sk-" inside
+// "task-..." in ordinary logs. Folding can change byte offsets and word
+// boundaries, so only check the preceding byte in unchanged text.
+func hasHistoryTokenMarker(text, lower string) bool {
+	for _, marker := range []string{"bearer", "basic", "sk-", "gh", "github_pat_", "xox", "akia", "ſ"} {
+		for rest := lower; ; {
+			i := strings.Index(rest, marker)
+			if i < 0 {
+				break
+			}
+			if text != lower || i == 0 || !syntax.IsWordChar(rune(rest[i-1])) || marker == "ſ" {
+				return true
+			}
+			rest = rest[i+1:]
+		}
+	}
+	return false
+}
+
+func containsHistoryMarker(text string, markers ...string) bool {
+	for _, marker := range markers {
+		if strings.Contains(text, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 func historyTool(name string) bool { return name == "history_read" || name == "history_search" }

@@ -55,3 +55,28 @@ func TestHistoryCredentialFiltering(t *testing.T) {
 		}
 	}
 }
+
+// Compare with the original, unconditionally applied rule sequence. A fast
+// rejection must never change what is persisted in the search database.
+func TestHistoryRedactionGuards(t *testing.T) {
+	for _, input := range []string{
+		"worker log: abc", "内存泄漏", "-----BEGIN PRIVATE KEY-----\nexample\n-----END PRIVATE KEY-----",
+		"Bearer fake", "BASIC abc==", "sk-abcdefghijkl", "ghp_abcdefghijkl",
+		"task-0001 sk-abcdefghijkl", "Ksk-abcdefghijkl", "baſic fake",
+		"github_pat_abcdefghijkl", "xoxb-abcdefghijkl", "AKIA0123456789ABCDEF",
+		"API_KEY=fake", "ACCESS-KEY=fake", "privateKey: fake", "PASSWD=fake",
+		"--password fake", "--token fake", "--api-key fake", "--secret fake",
+		"Authorization: Bearer fake", "Cookie: fake", "https://user:fake@example.org",
+		"ſecret=fake", "API_KEY=fake", "token=https://a:fake@host",
+	} {
+		for _, text := range []string{input, strings.ToUpper(input), strings.Repeat("日志 ", 80) + input + " tail"} {
+			want := historyPrivateKey.ReplaceAllString(text, historyMask)
+			want = historyToken.ReplaceAllString(want, historyMask)
+			want = historyURLAuth.ReplaceAllString(want, "$1"+historyMask+"@")
+			want = historyCredential.ReplaceAllString(want, "$1"+historyMask)
+			if got := redactHistory(text); got != want {
+				t.Errorf("input %q: got %q, want %q", text, got, want)
+			}
+		}
+	}
+}
