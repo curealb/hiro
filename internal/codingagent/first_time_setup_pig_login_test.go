@@ -14,10 +14,25 @@ import (
 	"github.com/Pi-in-Go/PiG/tui"
 )
 
+// A fresh setup starts on the default sprite. One Down must select a different one.
+func nextSetupSprite(t *testing.T) piglogin.Variant {
+	t.Helper()
+	sprites := piglogin.All()
+	if len(sprites) < 2 {
+		t.Fatalf("need at least two sprites to test selection, got %d", len(sprites))
+	}
+	if active := piglogin.Active().ID; sprites[0].ID != active || sprites[1].ID == active {
+		t.Fatalf("expected a distinct sprite after %q, got %q and %q", active, sprites[0].ID, sprites[1].ID)
+	}
+	return sprites[1]
+}
+
 // The dialog's logo is the pig head, never Pi's SETUP_LOGO_LINES; the sprite step previews the highlighted sprite's head.
 func TestFirstTimeSetupLogoIsThePigHeadAndPreviewsTheSprite(t *testing.T) {
+	pinTrueColorCapabilities(t)
 	t.Setenv("PIG_HOME", t.TempDir())
 	piglogin.Refresh()
+	next := nextSetupSprite(t)
 	c := NewFirstTimeSetupComponent(FirstTimeSetupOptions{})
 	mode := tui.ActiveTheme().GetColorMode()
 	rendered := strings.Join(c.Render(100), "\n")
@@ -28,7 +43,6 @@ func TestFirstTimeSetupLogoIsThePigHeadAndPreviewsTheSprite(t *testing.T) {
 		t.Fatalf("sprite step does not draw the active sprite's head")
 	}
 	c.HandleInput(setupDown)
-	next := piglogin.All()[1]
 	if !containsHead(strings.Join(c.Render(100), "\n"), piglogin.HeadLines(next, mode)) {
 		t.Fatalf("sprite step does not preview %s's head", next.ID)
 	}
@@ -93,19 +107,14 @@ func TestShowFirstTimeSetupSavesTheChoiceBeforeTheTUI(t *testing.T) {
 	t.Cleanup(func() { piglogin.Refresh() })
 	agentDir := filepath.Join(pigHome, "agent")
 	settings := NewSettingsManager(cwd, agentDir)
-	sprites := piglogin.All()
-	kratos := slices.IndexFunc(sprites, func(v piglogin.Variant) bool { return v.ID == "kratos" })
-	var keys []string
-	for range kratos {
-		keys = append(keys, setupDown)
-	}
-	keys = append(keys, setupEnter, setupEnter)
+	want := nextSetupSprite(t)
+	keys := []string{setupDown, setupEnter, setupEnter}
 	result, err := showFirstTimeSetupWith(settings, StartupUIOptions{AgentDir: agentDir}, tui.NewWithOutput(io.Discard, 100, 30), keysStartupTerminal{keys})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result == nil || result.Sprite != "kratos" || !result.ShareAnalytics {
-		t.Fatalf("result = %+v", result)
+	if result == nil || result.Sprite != want.ID || !result.ShareAnalytics {
+		t.Fatalf("result = %+v, want sprite %q and analytics enabled", result, want.ID)
 	}
 	if got := settings.GetThemeSetting(); got != nil {
 		t.Fatalf("saved theme = %v, want nil (default system theme)", got)
@@ -113,11 +122,11 @@ func TestShowFirstTimeSetupSavesTheChoiceBeforeTheTUI(t *testing.T) {
 	if !settings.GetEnableAnalytics() {
 		t.Fatal("analytics opt-in was not saved")
 	}
-	if got := piglogin.LoadVariant(pigHome).ID; got != "kratos" {
-		t.Fatalf("saved sprite = %q, want kratos", got)
+	if got := piglogin.LoadVariant(pigHome).ID; got != want.ID {
+		t.Fatalf("saved sprite = %q, want %q", got, want.ID)
 	}
-	if got := piglogin.Active().ID; got != "kratos" {
-		t.Fatalf("active sprite = %q, want kratos", got)
+	if got := piglogin.Active().ID; got != want.ID {
+		t.Fatalf("active sprite = %q, want %q", got, want.ID)
 	}
 }
 
@@ -142,34 +151,31 @@ func TestShowFirstTimeSetupSkipSavesNothing(t *testing.T) {
 	}
 }
 
-// The pig in the dialog is the highlighted sprite on the sprite step and the chosen one after it, and the submitted ID is
-// the highlighted sprite's: choosing Kratos never saves another sprite or shows the default on the analytics step.
+// The highlighted sprite stays visible on the analytics step and its ID is submitted.
 func TestFirstTimeSetupKeepsTheHighlightedSpriteThroughAnalyticsAndSubmit(t *testing.T) {
+	pinTrueColorCapabilities(t)
 	t.Setenv("PIG_HOME", t.TempDir())
 	piglogin.Refresh()
+	want := nextSetupSprite(t)
 	var got *FirstTimeSetupResult
 	c := NewFirstTimeSetupComponent(FirstTimeSetupOptions{OnSubmit: func(r FirstTimeSetupResult) { got = &r }})
 	mode := tui.ActiveTheme().GetColorMode()
-	sprites := piglogin.All()
-	want := slices.IndexFunc(sprites, func(v piglogin.Variant) bool { return v.ID == "kratos" })
-	for range want {
-		c.HandleInput(setupDown)
-	}
-	kratosHead := piglogin.HeadLines(sprites[want], mode)
+	c.HandleInput(setupDown)
+	head := piglogin.HeadLines(want, mode)
 	text := firstTimeSetupText(c)
-	if !strings.Contains(text, "→ Kratos") {
-		t.Fatalf("sprite step does not show Kratos highlighted:\n%s", text)
+	if !strings.Contains(text, "→ "+want.Name+": ") {
+		t.Fatalf("sprite step does not highlight %q:\n%s", want.Name, text)
 	}
-	if !containsHead(strings.Join(c.Render(100), "\n"), kratosHead) {
-		t.Fatal("sprite step does not draw Kratos's head")
-	}
-	c.HandleInput(setupEnter)
-	if !containsHead(strings.Join(c.Render(100), "\n"), kratosHead) {
-		t.Fatal("analytics step does not draw the chosen sprite (Kratos)")
+	if !containsHead(strings.Join(c.Render(100), "\n"), head) {
+		t.Fatalf("sprite step does not preview %q", want.ID)
 	}
 	c.HandleInput(setupEnter)
-	if got == nil || got.Sprite != "kratos" {
-		t.Fatalf("submitted %+v, want sprite kratos", got)
+	if !containsHead(strings.Join(c.Render(100), "\n"), head) {
+		t.Fatalf("analytics step does not draw %q", want.ID)
+	}
+	c.HandleInput(setupEnter)
+	if got == nil || got.Sprite != want.ID {
+		t.Fatalf("submitted %+v, want sprite %q", got, want.ID)
 	}
 }
 
