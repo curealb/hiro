@@ -25,7 +25,9 @@ hiro --tools +history_search,+history_read
 
 首次有效的 `history_search` 在会话存储目录下创建 `.hiro-history/v1-<工作目录散列>.sqlite`。仅注册工具、运行 `history_read` 或使用临时会话都不会创建索引。数据库含有经过脱敏的可搜索正文，仍可能包含敏感信息，需和原始日志一样保护。Unix 上目录和文件分别以 0700 和 0600 创建。
 
-- **同步时机**。每次搜索在一个 SQLite 事务内同步并查询。没有后台进程。重新枚举日志时按工作目录和会话 ID 过滤，删除、移出范围、重复 ID 或无法解析的会话不会沿用旧结果。记录、FTS5 索引和同步进度一起提交或回滚。
+- **首次搜索**。空库由发起搜索的会话在后台构建。首查和同一进程内建库期间的查询直接检索 JSONL，遵循相同的分支、脱敏和返回限制。同一进程按数据库路径合并建库任务，跨进程通过 SQLite 写锁和库版本复查避免重复导入。没有常驻进程。
+- **任务生命周期**。工具请求结束后建库继续，会话关闭或释放时取消并等待任务退出。批量导入后再同步建库期间的变化，提交前复核文件和当前分支。建库失败或取消时事务回滚，下次有效搜索可重试。
+- **同步时机**。建库完成后，每次搜索在一个 SQLite 事务内同步并查询。重新枚举日志时按工作目录和会话 ID 过滤，删除、移出范围、重复 ID 或无法解析的会话不会沿用旧结果。记录、FTS5 索引和同步进度一起提交或回滚。
 - **首次建库和升级**。先写入脱敏记录，再批量建立时间索引、会话索引和三字符全文索引。单个汉字和相邻双字在写入时单独索引，跳过不含汉字的记录。短词索引只存词项和对应的记录编号，标点、空格、非汉字和字段边界都会断开相邻关系。已有库沿用原路径，下次搜索时从库内脱敏记录补建短词索引，保留同步进度，将 SQLite 的 `user_version` 从 1 升到 2。
 - **普通追加**。当前会话按内存实例和版本判断变化。旧叶仍是新分支祖先且新增部分没有上下文编辑时，只投影和写入新增记录。其他会话以磁盘日志为准，文件变化后校验原有字节前缀并重新解析该文件，检查 ID 和父链。前缀相同且分支直线延长时，数据库只写新增行。Linux 用设备、inode、ctime 和大小跳过未变的旧文件，其他平台会核对摘要。
 - **分支和编辑**。当前会话以实际选中的叶节点为准，即使尚未落盘。切到其他分支、上下文替换或删除、覆盖日志和切换会话实例时，重新投影受影响的会话。其他进程未写入日志的叶节点变化只在对应实例内可见。
@@ -33,6 +35,20 @@ hiro --tools +history_search,+history_read
 - **回读与维护**。`history_read` 始终按当前分支重新校验 ID 并读原文。索引只在搜索时更新，删除日志不会立即清除缓存文件或历史磁盘痕迹。如果索引持久损坏，关闭使用该目录的进程后，可移走相应的缓存库和同名 SQLite 辅助文件。下一次搜索会重建。
 
 ## 运行时基准
+
+### 后台建库与首查延迟
+
+在 Linux amd64、i7-12700K、Go 1.27.5 上使用相同配置的合成日志查询 `task-0512`，每个旧会话有 1,024 条消息，取三轮中位数。`BenchmarkHistoryIndex` 在测试中强制等待建库再查询。`BenchmarkHistoryAsync` 通过实际的 `HistoryService.Search` 发起首查。就绪时间从发起请求算到首查和建库均完成，已包含首查时间。随后强制用 SQLite 查询，核对完整结果与首查一致。
+
+| 旧会话 | JSONL | 同步等待并查询 | 异步首查返回 | 首查和建库均完成 | 后续 SQLite 查询 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1.25 MB | 76.77 ms | 23.82 ms | 74.14 ms | 1.20 ms |
+| 16 | 20.00 MB | 1.08 s | 365 ms | 1.13 s | 2.02 ms |
+| 64 | 80.02 MB | 4.43 s | 1.50 s | 4.89 s | 4.33 ms |
+
+前台仍会扫描 JSONL。建库和搜索同时读取日志，会增加短期 CPU、内存和磁盘负担。连续查询可能重复扫描，首次响应时间会受日志规模和命中数量影响。`ms/first` 是首查延迟，`ms/ready` 是两项都完成的耗时，`ms/warm` 是后续查询耗时。默认 `ns/op` 计入了整个过程。
+
+### 同步建库和中文索引的历史对照
 
 在 Linux amd64、i7-12700K、Go 1.27.5 上，对 `6a5e72898f` 和 `9a6aec1a5f` 使用同一版基准代码。每个旧会话有 1,024 条合成消息。两版各跑三轮，首次查询每轮使用空库，包含同步建库。其余每项每轮取 5 次平均，包含开库、发现会话、同步和返回前检查。表中取三轮中位数。追加列还包含向小型活动会话写入一条消息并立即查找它。测试直接调用索引路径，任何回退均判失败。
 
@@ -54,7 +70,7 @@ hiro --tools +history_search,+history_read
 | 优化前 | 32.22 MB | 1.66 s | 34.47 ms | 34.90 ms | 33.61 ms | 0.96 ms |
 | 优化后 | 31.49 MB | 1.28 s | 1.29 ms | 1.55 ms | 1.27 ms | 1.15 ms |
 
-两批日志的填充文本高度重复。低频汉字和无命中查询省去了全表扫描。高频词原先就能按时间顺序很快找到足够的记录。首次建库、旧库升级和重建大型会话的索引仍需同步等待。索引大小为额外占用，不含运行中的临时文件，实际大小还会随汉字种类和相邻组合的数量变化。
+两批日志的填充文本高度重复。低频汉字和无命中查询省去了全表扫描。高频词原先就能按时间顺序很快找到足够的记录。当前版本仅首次建库在后台执行，旧库升级和重建大型会话的索引仍需同步等待。索引大小为额外占用，不含运行中的临时文件，实际大小还会随汉字种类和相邻组合的数量变化。
 
 ## 离线验证
 
@@ -63,6 +79,9 @@ hiro --tools +history_search,+history_read
 ```sh
 GOTOOLCHAIN=local go test ./test/historybench -count=1 -v
 GOTOOLCHAIN=local go test -tags historyfts5 ./internal/codingagent -run '^TestHistory' -count=3
+for round in 1 2 3; do
+  GOTOOLCHAIN=local go test -tags historyfts5 ./internal/codingagent -run '^$' -bench '^BenchmarkHistory(Index|Async)$' -benchtime=1x -count=1 -v
+done
 GOTOOLCHAIN=local go test -tags historyfts5 ./internal/codingagent -run '^$' -bench '^BenchmarkHistory(Index|Chinese)$' -benchtime=5x -benchmem -count=1 -v
 GOTOOLCHAIN=local go test ./test/historybench -run '^$' -bench '^BenchmarkHistoryScan$' -benchtime=3x -benchmem
 GOTOOLCHAIN=local go test -race ./test/historybench ./internal/codingagent ./coding -run '^TestHistory' -count=1

@@ -195,3 +195,48 @@ func BenchmarkHistoryIndex(b *testing.B) {
 		})
 	}
 }
+
+// Measure the production cold path separately from BenchmarkHistoryIndex.
+// Report time to the first JSONL result and time until both tasks complete,
+// then require a real SQLite query to return the same complete response.
+func BenchmarkHistoryAsync(b *testing.B) {
+	for _, sessions := range []int{1, 16, 64} {
+		b.Run(fmt.Sprintf("sessions-%d", sessions), func(b *testing.B) {
+			h, _ := sqliteHistoryCorpus(b, sessions)
+			b.Cleanup(h.builder.Close)
+			if _, err := h.current.AppendMessage(mkUserMsg("active session")); err != nil {
+				b.Fatal(err)
+			}
+			req := HistorySearchRequest{Query: "task-0512"}
+			var first, ready, warm time.Duration
+			for b.Loop() {
+				b.StopTimer()
+				if err := os.Remove(h.indexPath()); err != nil && !os.IsNotExist(err) {
+					b.Fatal(err)
+				}
+				b.StartTimer()
+				start := time.Now()
+				got, err := h.Search(b.Context(), req)
+				first += time.Since(start)
+				if err != nil || got.Partial || len(got.Matches) != 1 {
+					b.Fatal(got, err)
+				}
+				h.builder.wg.Wait()
+				ready += time.Since(start)
+				c, err := newHistorySearch(req)
+				if err != nil {
+					b.Fatal(err)
+				}
+				start = time.Now()
+				indexed, err := h.indexedSearch(b.Context(), c)
+				warm += time.Since(start)
+				if err != nil || !reflect.DeepEqual(indexed, got) {
+					b.Fatalf("index=%+v JSONL=%+v err=%v", indexed, got, err)
+				}
+			}
+			b.ReportMetric(float64(first)/float64(b.N)/1e6, "ms/first")
+			b.ReportMetric(float64(ready)/float64(b.N)/1e6, "ms/ready")
+			b.ReportMetric(float64(warm)/float64(b.N)/1e6, "ms/warm")
+		})
+	}
+}
