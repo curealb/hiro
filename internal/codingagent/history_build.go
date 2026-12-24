@@ -5,13 +5,13 @@ import (
 	"sync"
 )
 
-// Tools create a new service for each invocation. Deduplicate cold imports
+// Tools create a new service for each invocation. Deduplicate builds and upgrades
 // by database across sessions, including cloned sessions and parallel calls.
 // SQLite's immediate transaction and version check arbitrate across processes.
 var historyBuilds sync.Map // index path -> struct{}
 
 // HistoryIndexBuilder owns the background work of one agent session. Its
-// zero value is ready for use. A tool request can end before the import does.
+// zero value is ready for use. A tool request can end before the work does.
 type HistoryIndexBuilder struct {
 	mu     sync.Mutex
 	ctx    context.Context
@@ -22,6 +22,16 @@ type HistoryIndexBuilder struct {
 
 func (b *HistoryIndexBuilder) NewService(current *Session, cwd string) *HistoryService {
 	return &HistoryService{current: current, cwd: cwd, builder: b}
+}
+
+// Only schedule from a live request. Once started, the session owns the job.
+// A failed transaction leaves the old version available for the next retry.
+func (h *HistoryService) startIndexBuild(ctx context.Context) {
+	if ctx.Err() == nil {
+		h.builder.start(h.indexPath(), func(ctx context.Context) {
+			_, _ = h.indexedSearch(ctx, nil)
+		})
+	}
 }
 
 func (b *HistoryIndexBuilder) start(path string, build func(context.Context)) {

@@ -99,7 +99,7 @@ func (h *HistoryService) importHistory(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	if _, err := h.syncHistory(ctx, tx, sources, owner, revision); err != nil {
+	if _, err := h.syncHistory(ctx, tx, sources, owner, revision, true); err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, historyIndexesSQL)
@@ -164,6 +164,22 @@ func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (H
 		return empty, err
 	}
 	defer db.Close()
+	if c != nil {
+		// A v1 database can still answer this query. Detect it without
+		// acquiring the writer lock, so a competing writer can send us
+		// straight to JSONL. The transaction rechecks the actual schema.
+		var hint int
+		if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&hint); err != nil {
+			return empty, err
+		}
+		if hint == 1 {
+			// Release the foreground transaction before starting the upgrade.
+			defer h.startIndexBuild(ctx)
+			if _, err := db.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
+				return empty, err
+			}
+		}
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return empty, err
@@ -173,6 +189,7 @@ func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (H
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return empty, err
 	}
+	hasHan := true
 	switch version {
 	case 0:
 		if c != nil {
@@ -182,7 +199,11 @@ func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (H
 			return empty, err
 		}
 	case 1:
-		if err := upgradeHistoryIndex(ctx, tx); err != nil {
+		if c != nil {
+			// Keep normal sync and branch checks, but use v1's literal
+			// substring scan for short queries until the upgrade commits.
+			hasHan = false
+		} else if err := upgradeHistoryIndex(ctx, tx); err != nil {
 			return empty, err
 		}
 	case 2:
@@ -198,14 +219,14 @@ func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (H
 	if err != nil {
 		return empty, err
 	}
-	skipped, err := h.syncHistory(ctx, tx, sources, owner, revision)
+	skipped, err := h.syncHistory(ctx, tx, sources, owner, revision, hasHan)
 	if err != nil {
 		return empty, err
 	}
 	var got HistorySearchResult
 	if c != nil {
 		c.result.Partial = partial || skipped
-		got, err = searchHistoryIndex(ctx, tx, c)
+		got, err = searchHistoryIndex(ctx, tx, c, hasHan)
 		if err != nil {
 			return empty, err
 		}

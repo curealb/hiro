@@ -81,7 +81,7 @@ func historySuffix(refs []BranchRef, leaf string) ([]BranchRef, bool) {
 	return nil, false
 }
 
-func (h *HistoryService) syncHistory(ctx context.Context, tx *sql.Tx, sources []historySource, owner string, revision uint64) (bool, error) {
+func (h *HistoryService) syncHistory(ctx context.Context, tx *sql.Tx, sources []historySource, owner string, revision uint64, hasHan bool) (bool, error) {
 	prev, err := historyCheckpoints(ctx, tx)
 	if err != nil {
 		return false, err
@@ -91,11 +91,14 @@ func (h *HistoryService) syncHistory(ctx context.Context, tx *sql.Tx, sources []
 		return false, err
 	}
 	defer insert.Close()
-	han, err := tx.PrepareContext(ctx, historyHanInsertSQL)
-	if err != nil {
-		return false, err
+	var han *sql.Stmt
+	if hasHan {
+		han, err = tx.PrepareContext(ctx, historyHanInsertSQL)
+		if err != nil {
+			return false, err
+		}
+		defer han.Close()
 	}
-	defer han.Close()
 	partial := false
 	for _, src := range sources {
 		old, ok := prev[src.id]

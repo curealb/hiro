@@ -50,11 +50,7 @@ func (h *HistoryService) Search(ctx context.Context, req HistorySearchRequest) (
 		return HistorySearchResult{}, err
 	}
 	if errors.Is(err, errHistoryCold) {
-		// The foreground transaction is already closed. A failed or canceled
-		// import leaves version zero for the next valid search to retry.
-		h.builder.start(h.indexPath(), func(ctx context.Context) {
-			_, _ = h.indexedSearch(ctx, nil)
-		})
+		h.startIndexBuild(ctx)
 	}
 	return h.SearchJSONL(ctx, req)
 }

@@ -105,11 +105,11 @@ func historyCanUseFTS(query string) bool {
 
 // A full recent window proves that older hits cannot change the top results.
 // Otherwise query the entire index. Never merge the probe into that result.
-func searchHistoryIndex(ctx context.Context, db historyQueryer, c *historySearch) (HistorySearchResult, error) {
+func searchHistoryIndex(ctx context.Context, db historyQueryer, c *historySearch, hasHan bool) (HistorySearchResult, error) {
 	mode := historyScan
 	if historyCanUseFTS(c.query) {
 		mode = historyFTS
-	} else if historyShortHan(c.query) {
+	} else if hasHan && historyShortHan(c.query) {
 		mode = historyHan
 	}
 	if mode != historyScan {
