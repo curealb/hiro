@@ -29,6 +29,7 @@ import (
 	icodingagent "github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/compaction"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/memory"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/sandbox"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/subagent"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
 	"github.com/Pi-in-Go/PiG/internal/compactprogress"
@@ -204,6 +205,7 @@ type Session struct {
 	memoryBgRunning       atomic.Bool                   // single-flight guard for post-turn memory goroutine
 	memoryBgWG            sync.WaitGroup                // tracks in-flight background memory goroutines
 	subagentTasks         *subagent.TaskManager         // background subagent task manager (lazy init)
+	sandboxManager        *sandbox.Manager              // local lightweight bwrap/proxy sandbox manager
 	branchSumCancel       context.CancelFunc            // non-nil while tree navigation owns its abortable operation
 	branchSumDone         chan struct{}                 // closed when the current tree navigation releases ownership
 
@@ -1662,6 +1664,7 @@ func (s *Session) Close() error {
 	s.AbortBranchSummary()
 	s.cancelSubagentTasks()
 	s.cancelMemoryJobs()
+	s.closeSandbox()
 	s.closeCacheWarming()
 	s.closeOnce.Do(func() {
 		if s.detachModelObserver != nil {
