@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Same scale and padding as test/historybench.BenchmarkHistoryScale. Add a
@@ -104,6 +105,55 @@ func BenchmarkHistorySQLite(b *testing.B) {
 					run("FTS5", func(ctx context.Context, r HistorySearchRequest) (HistorySearchResult, error) {
 						return snap.search(ctx, r, true)
 					})
+				})
+			}
+		})
+	}
+}
+
+// BenchmarkHistoryIndex includes opening the persistent database, rediscovering
+// logs, synchronization and the final visibility check. Fail on any fallback.
+func BenchmarkHistoryIndex(b *testing.B) {
+	for _, sessions := range []int{1, 16, 64} {
+		b.Run(fmt.Sprintf("sessions-%d", sessions), func(b *testing.B) {
+			h, size := sqliteHistoryCorpus(b, sessions)
+			if _, err := h.current.AppendMessage(mkUserMsg("active session")); err != nil {
+				b.Fatal(err)
+			}
+			start := time.Now()
+			first := searchIndex(b, h, "task-0512")
+			elapsed := time.Since(start)
+			if len(first.Matches) != 1 || first.Partial {
+				b.Fatal(first)
+			}
+			info, err := os.Stat(h.indexPath())
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.Logf("sessions=%d JSONL=%d index=%d firstSearch=%s", sessions, size, info.Size(), elapsed)
+			for _, tc := range []struct {
+				name, query string
+				count       int
+			}{
+				{"specific", "task-0512", 1}, {"common", "worker", 10}, {"short", "泄漏", 1}, {"append", "", 1},
+			} {
+				b.Run(tc.name, func(b *testing.B) {
+					b.ReportAllocs()
+					i := 0
+					for b.Loop() {
+						q := tc.query
+						if tc.name == "append" {
+							q = fmt.Sprintf("added-%08d", i)
+							i++
+							if _, err := h.current.AppendMessage(mkUserMsg(q)); err != nil {
+								b.Fatal(err)
+							}
+						}
+						got := searchIndex(b, h, q)
+						if got.Partial || len(got.Matches) != tc.count || got.Truncated != (tc.name == "common") {
+							b.Fatal(got)
+						}
+					}
 				})
 			}
 		})

@@ -464,6 +464,8 @@ func (s *Session) appendEntryRecordOf(se SessionEntry, raw []byte, ownMessage bo
 	s.leafID = leafOf(base.ID)
 	s.revision++
 	if duplicate {
+		// A reused ID can now resolve to different content or ancestry.
+		s.historyEpoch = ""
 		s.setBranchLocked()
 	} else {
 		s.advanceBranchLocked(len(s.slots) - 1)

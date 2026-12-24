@@ -284,3 +284,71 @@ func TestHistorySearchRollsBackFailedSync(t *testing.T) {
 		t.Fatal(recovered)
 	}
 }
+
+// Two independently loaded views share a database but can select different
+// leaves without touching the underlying file. Neither may inherit the other.
+func TestHistoryIndexConcurrentLeaves(t *testing.T) {
+	sm := tempSessionMgr(t)
+	a := historyFixture(t, sm, "two-views")
+	root := *a.GetLeafID()
+	left := mustAppendContextMessage(t, a, mkUserMsg("marker left"))
+	if err := a.Branch(root); err != nil {
+		t.Fatal(err)
+	}
+	right := mustAppendContextMessage(t, a, mkUserMsg("marker right"))
+	b, err := sm.Load(a.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Branch(left); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Branch(right); err != nil {
+		t.Fatal(err)
+	}
+	first, second := NewHistoryService(a, sm.CWD()), NewHistoryService(b, sm.CWD())
+	if first.indexPath() != second.indexPath() {
+		t.Fatal("expected shared index")
+	}
+	for _, tc := range []struct {
+		h  *HistoryService
+		id string
+	}{{first, left}, {second, right}, {first, left}} {
+		got := searchIndex(t, tc.h, "marker")
+		if len(got.Matches) != 1 || got.Matches[0].EntryID != tc.id {
+			t.Fatal(got)
+		}
+	}
+	done := make(chan struct{}, 2)
+	run := func(h *HistoryService, want string) {
+		defer func() { done <- struct{}{} }()
+		for range 8 {
+			got, err := h.Search(t.Context(), HistorySearchRequest{Query: "marker"})
+			if err != nil || got.Partial || len(got.Matches) != 1 || got.Matches[0].EntryID != want {
+				t.Errorf("crossed branch: %+v want %q, %v", got, want, err)
+				return
+			}
+		}
+	}
+	go run(first, left)
+	go run(second, right)
+	<-done
+	<-done
+}
+
+func TestHistoryIndexReusedEntryID(t *testing.T) {
+	sm := tempSessionMgr(t)
+	live := historyFixture(t, sm, "live")
+	h := NewHistoryService(live, sm.CWD())
+	leaf := *live.GetLeafID()
+	searchIndex(t, h, "first message")
+	if err := live.AppendEntry(MessageEntry{Type: "message", ID: leaf, Timestamp: "2026-01-01T00:00:00Z", Message: mkUserMsg("new content")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := searchIndex(t, h, "first message"); len(got.Matches) != 0 {
+		t.Fatal(got)
+	}
+	if got := searchIndex(t, h, "new content"); len(got.Matches) != 1 {
+		t.Fatal(got)
+	}
+}
