@@ -189,24 +189,25 @@ type Session struct {
 
 	// Compaction state.
 	// compacting is true while any compaction (manual or auto) is in flight.
-	manualCompacting      bool
-	compacting            atomic.Bool                              // true while Compact() or runAutoCompaction() is in flight
-	compactMu             sync.Mutex                               // protects compaction and tree-navigation ownership
-	compactCancel         context.CancelFunc                       // non-nil while Compact() or runAutoCompaction() is in flight
-	compactionProgress    atomic.Pointer[compactprogress.Progress] // the streamed-summary counter of the compaction in flight
-	compactDone           chan struct{}                            // closed when the current compaction releases ownership
-	compactAbortRequested bool                                     // cancellation arrived before compactCancel was installed
-	compactionStrategy    icodingagent.CompactionStrategy          // active compaction algorithm ("summary" or "layered")
-	beforeAutoCompaction  func(*Session, string, bool) error
-	onContextMaintenance  func(ContextMaintenanceEvent) // immutable observer for automatic context maintenance
-	memoryExtractor       *memory.Extractor             // incremental cross-session memory extractor (lazy init)
-	sessionMemoryUpdater  *memory.SessionMemoryUpdater  // rolling per-session memory updater (lazy init)
-	memoryCompleter       memory.ExtractCompleter       // optional completer override for background memory jobs
-	autoMemoryHooks       atomic.Bool                   // explicitly enable post-turn background memory jobs
-	memoryBgCtx           context.Context               // session-scoped background context for memory jobs
-	memoryBgCancel        context.CancelFunc            // cancels background memory jobs on Session.Close
-	memoryBgRunning       atomic.Bool                   // single-flight guard for post-turn memory goroutine
-	memoryBgWG            sync.WaitGroup                // tracks in-flight background memory goroutines
+	manualCompacting        bool
+	compacting              atomic.Bool                              // true while Compact() or runAutoCompaction() is in flight
+	compactMu               sync.Mutex                               // protects compaction and tree-navigation ownership
+	compactCancel           context.CancelFunc                       // non-nil while Compact() or runAutoCompaction() is in flight
+	compactionProgress      atomic.Pointer[compactprogress.Progress] // the streamed-summary counter of the compaction in flight
+	compactDone             chan struct{}                            // closed when the current compaction releases ownership
+	compactAbortRequested   bool                                     // cancellation arrived before compactCancel was installed
+	compactionStrategy      icodingagent.CompactionStrategy          // active compaction algorithm ("summary" or "layered")
+	beforeAutoCompaction    func(*Session, string, bool) error
+	onToolDecision          func(ToolDecision)
+	onContextMaintenance    func(ContextMaintenanceEvent) // immutable observer for automatic context maintenance
+	memoryExtractor         *memory.Extractor             // incremental cross-session memory extractor (lazy init)
+	sessionMemoryUpdater    *memory.SessionMemoryUpdater  // rolling per-session memory updater (lazy init)
+	memoryCompleter         memory.ExtractCompleter       // optional completer override for background memory jobs
+	autoMemoryHooks         atomic.Bool                   // explicitly enable post-turn background memory jobs
+	memoryBgCtx             context.Context               // session-scoped background context for memory jobs
+	memoryBgCancel          context.CancelFunc            // cancels background memory jobs on Session.Close
+	memoryBgRunning         atomic.Bool                   // single-flight guard for post-turn memory goroutine
+	memoryBgWG              sync.WaitGroup                // tracks in-flight background memory goroutines
 	subagentTasks           *subagent.TaskManager         // background subagent task manager (lazy init)
 	sandboxManager          *sandbox.Manager              // local lightweight bwrap/proxy sandbox manager
 	permissionApprover      *permissions.Approver         // tool-call permission & approval gate
@@ -216,7 +217,7 @@ type Session struct {
 	fileHistory             *editguard.FileHistory        // pre-edit file backup & rewind history
 	editGuardHooksInstalled bool                          // true once edit-guard hooks are registered on agent
 	branchSumCancel         context.CancelFunc            // non-nil while tree navigation owns its abortable operation
-	branchSumDone         chan struct{}                 // closed when the current tree navigation releases ownership
+	branchSumDone           chan struct{}                 // closed when the current tree navigation releases ownership
 
 	// overflowRecoveryAttempted prevents recursive overflow compaction.
 	// Set to true on the first overflow recovery attempt; any subsequent
@@ -299,6 +300,10 @@ type SessionOptions struct {
 	// memory outcomes. It may run concurrently with the agent or a memory job.
 	// The callback must return promptly and must not call back into the Session.
 	OnContextMaintenance func(ContextMaintenanceEvent)
+
+	// OnToolDecision observes built-in permission and edit checks. The callback
+	// can run concurrently on subagents and must be safe for concurrent use.
+	OnToolDecision func(ToolDecision)
 
 	// BeforeAutoCompaction runs synchronously before any threshold edits or
 	// overflow summary. Only read state here. A snapshot may contain secrets.
@@ -800,6 +805,7 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 	agent.SetSessionID(inner.ID())
 
 	sess = &Session{
+		onToolDecision:          opts.OnToolDecision,
 		onContextMaintenance:    opts.OnContextMaintenance,
 		beforeAutoCompaction:    opts.BeforeAutoCompaction,
 		processImage:            imageprocessing.ProcessImage,

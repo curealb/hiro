@@ -96,14 +96,18 @@ func (s *Session) buildSubagentRunRequest(req tools.SubagentToolRequest, streamF
 	}
 
 	return subagent.RunRequest{
-		Definition:         def,
-		Prompt:             req.Prompt,
-		Description:        req.Description,
-		Model:              s.agent.Model(),
-		ParentTools:        s.agent.Tools(),
-		StreamFn:           streamFn,
-		MaxTurns:           req.MaxTurns,
-		SystemPromptSuffix: cwdSuffix,
+		Definition:  def,
+		Prompt:      req.Prompt,
+		Description: req.Description,
+		Model:       s.agent.Model(),
+		ParentTools: s.agent.Tools(),
+		// Resolve policy at execution time, including plan transitions while
+		// the child is running. Only forward the session's built-in guards.
+		BeforeToolCallHooks: []agent.BeforeToolCallHook{s.permissionBeforeToolCallHook, s.editGuardBeforeToolCallHook},
+		AfterToolCallHooks:  []agent.AfterToolCallHook{s.editGuardAfterToolCallHook},
+		StreamFn:            streamFn,
+		MaxTurns:            req.MaxTurns,
+		SystemPromptSuffix:  cwdSuffix,
 		OnProgress: func(p subagent.Progress) {
 			if onUpdate == nil {
 				return

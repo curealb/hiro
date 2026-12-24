@@ -43,6 +43,7 @@ type usageBreakdown struct {
 	Summary       usage `json:"summary"`
 	SessionMemory usage `json:"session_memory"`
 	ProjectMemory usage `json:"project_memory"`
+	Subagent      usage `json:"subagent"`
 	Other         usage `json:"other"`
 }
 
@@ -69,6 +70,8 @@ func attributeUsage(total codingagent.SessionTokenStats, entries []coding.Sessio
 			b.Other.add(e.Usage)
 		case codingagent.UsageEntry:
 			switch {
+			case e.Kind == "subagent":
+				b.Subagent.add(&e.Usage)
 			case e.Kind == "memory" && e.Note == "session-memory":
 				b.SessionMemory.add(&e.Usage)
 			case e.Kind == "memory" && e.Note == "project-memory":
@@ -83,6 +86,7 @@ func attributeUsage(total codingagent.SessionTokenStats, entries []coding.Sessio
 
 type taskReport struct {
 	sessionInfo
+	Mechanisms     *mechanismMetrics  `json:"mechanisms,omitempty"`
 	Status         string             `json:"status"`
 	Turns          []turnMetric       `json:"turns"`
 	ToolCalls      int                `json:"tool_calls"`
@@ -251,6 +255,9 @@ func (m *collector) report(s *trial, err error) taskReport {
 	r := m.data
 	m.mu.Unlock()
 	r.sessionInfo, r.Status = s.info(), outcome(err)
+	if s.full != nil {
+		r.Mechanisms = s.full.report(s)
+	}
 	stats := s.SessionManager().Accounting()
 	r.ToolCalls, r.ToolResults = stats.ToolCalls, stats.ToolResults
 	r.Usage = attributeUsage(stats.Tokens, s.Entries())

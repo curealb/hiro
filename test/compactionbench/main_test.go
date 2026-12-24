@@ -72,6 +72,16 @@ func TestMultiTurn(t *testing.T) {
 }
 
 func TestCompactionUsesActiveWindowAndStrategy(t *testing.T) {
+	checkCompaction(t, "summary", "layered")
+}
+
+func TestFullCompaction(t *testing.T) {
+	fullOptions(t)
+	checkCompaction(t, "full")
+}
+
+func checkCompaction(t *testing.T, strategies ...string) {
+	t.Helper()
 	for _, tc := range []struct {
 		strategy string
 		window   int
@@ -79,9 +89,14 @@ func TestCompactionUsesActiveWindowAndStrategy(t *testing.T) {
 	}{
 		{"summary", 0, nil},
 		{"layered", 0, nil},
+		{"full", 0, nil},
 		{"summary", 65536, []string{"compaction"}},
 		{"layered", 65536, []string{"context_edit", "context_edit"}},
+		{"full", 65536, []string{"context_edit", "context_edit"}},
 	} {
+		if !slices.Contains(strategies, tc.strategy) {
+			continue
+		}
 		opts := fauxOptions(t)
 		opts.strategy, opts.window = tc.strategy, tc.window
 		opts.cwd = t.TempDir()
@@ -132,7 +147,7 @@ func TestCompactionUsesActiveWindowAndStrategy(t *testing.T) {
 		if tc.strategy == "summary" && (c.Method != "llm_summary" || c.Before <= c.After || c.After == 0) {
 			t.Fatalf("summary: %+v", c)
 		}
-		if tc.strategy == "layered" && (c.Method != "micro" || c.Cleared != 2 || c.TokensSaved <= 0) {
+		if tc.strategy != "summary" && (c.Method != "micro" || c.Cleared != 2 || c.TokensSaved <= 0) {
 			t.Fatalf("micro: %+v", c)
 		}
 	}

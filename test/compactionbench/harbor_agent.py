@@ -50,6 +50,10 @@ class PiG(BaseAgent):
     async def setup(self, environment: DockerEnvironment) -> None:
         if not isinstance(environment, DockerEnvironment):
             raise ValueError("PiG requires Harbor's Linux Docker environment")
+        if self.strategy == "full":
+            probe = await environment.exec("bwrap --ro-bind / / --unshare-net -- /bin/true")
+            if probe.return_code:
+                raise RuntimeError("full requires working bwrap inside the task container")
         task = Task(environment.environment_dir.parent)
         self.steps = [s.name for s in task.config.steps or []]
         if not self.steps:

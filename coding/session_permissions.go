@@ -10,6 +10,19 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/codingagent/sandbox"
 )
 
+// ToolDecision contains no tool arguments, model output or file contents.
+type ToolDecision struct {
+	Tool    string `json:"tool"`
+	Source  string `json:"source"`
+	Blocked bool   `json:"blocked"`
+}
+
+func (s *Session) recordToolDecision(tool, source string, blocked bool) {
+	if s.onToolDecision != nil {
+		s.onToolDecision(ToolDecision{Tool: tool, Source: source, Blocked: blocked})
+	}
+}
+
 // EnablePermissions installs (or replaces) the Session's tool-call permission
 // engine and approval prompter on the underlying agent's BeforeToolCallHook.
 func (s *Session) EnablePermissions(policy permissions.Policy, prompter permissions.Prompter) *permissions.Approver {
@@ -50,6 +63,7 @@ func (s *Session) permissionBeforeToolCallHook(ctx context.Context, _ string, to
 		Subject:   subject,
 		Sandboxed: sandboxed,
 	})
+	s.recordToolDecision(toolName, dec.Source, dec.Behavior == permissions.BehaviorDeny)
 	if dec.Behavior == permissions.BehaviorDeny {
 		return agent.ToolCallHookResult{
 			Block:  true,

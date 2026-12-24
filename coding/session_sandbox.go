@@ -43,7 +43,13 @@ func (s *Session) SandboxSpawnHook() tools.BashSpawnHook {
 			return spawn
 		}
 		wrapped, sandboxed, err := mgr.WrapCommand(spawn.Command)
-		if err != nil || !sandboxed {
+		if err != nil {
+			// Spawn hooks cannot return an error. Never run the original command
+			// when permissions were granted on the assumption of isolation.
+			spawn.Command = "echo 'sandbox setup failed' >&2; exit 126"
+			return spawn
+		}
+		if !sandboxed {
 			return spawn
 		}
 		spawn.Command = wrapped

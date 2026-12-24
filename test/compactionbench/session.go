@@ -19,14 +19,19 @@ import (
 
 type trial struct {
 	*coding.Session
+	full        *fullProfile
 	metrics     *collector
 	reportUsage bool
 }
 
 func newSession(ctx context.Context, opts options, root string) (*trial, error) {
-	strategy, ok := codingagent.ParseCompactionStrategy(opts.strategy)
+	name := opts.strategy
+	if name == "full" {
+		name = "layered"
+	}
+	strategy, ok := codingagent.ParseCompactionStrategy(name)
 	if !ok {
-		return nil, fmt.Errorf("unknown strategy %q (want summary or layered)", opts.strategy)
+		return nil, fmt.Errorf("unknown strategy %q (want summary, layered or full)", opts.strategy)
 	}
 	cwd := opts.cwd
 	if cwd == "" {
@@ -40,12 +45,16 @@ func newSession(ctx context.Context, opts options, root string) (*trial, error) 
 		return nil, fmt.Errorf("cwd %q is not a directory", cwd)
 	}
 
-	// Project memory lives next to agent/, session memory inside it. Both must
-	// belong to this trial, even when two trials use the same workspace path.
+	// The parent of AgentDir holds project memory. Only explicit sharing
+	// places the ephemeral agent directory directly under a persistent root.
+	agentDir := filepath.Join(root, "agent")
+	if opts.projectRoot != "" {
+		agentDir = root
+	}
 	coding.EnableTestFauxProvider()
 	services, err := coding.CreateAgentSessionServices(coding.CreateAgentSessionServicesOptions{
 		CWD:                cwd,
-		AgentDir:           filepath.Join(root, "agent"),
+		AgentDir:           agentDir,
 		SettingsManager:    coding.NewInMemorySettingsManager(coding.Settings{}),
 		ModelRuntimeSignal: ctx,
 	})
@@ -93,12 +102,27 @@ func newSession(ctx context.Context, opts options, root string) (*trial, error) 
 	if opts.snapshotDir != "" {
 		settings.BeforeAutoCompaction = capture(opts.snapshotDir)
 	}
+	var full *fullProfile
+	if opts.strategy == "full" {
+		full, err = prepareFull(ctx, services, &settings, opts)
+		if err != nil {
+			services.Close()
+			return nil, err
+		}
+	}
 	s, err := coding.NewSession(services, settings)
 	if err != nil {
 		services.Close()
 		return nil, err
 	}
 	s.SetCompactionStrategy(strategy)
+	if full != nil {
+		if err := full.bind(s, opts.childStream); err != nil {
+			_ = s.Close()
+			services.Close()
+			return nil, err
+		}
+	}
 	if got, want := s.Model().Capabilities.ContextWindow, model.Capabilities.ContextWindow; got != want {
 		_ = s.Close()
 		services.Close()
@@ -107,7 +131,7 @@ func newSession(ctx context.Context, opts options, root string) (*trial, error) 
 	if metrics != nil {
 		s.SubscribeFunc(metrics.onEvent)
 	}
-	return &trial{Session: s, metrics: metrics, reportUsage: opts.reportUsage}, nil
+	return &trial{Session: s, full: full, metrics: metrics, reportUsage: opts.reportUsage}, nil
 }
 
 func benchmarkModel(services *coding.AgentSessionServices, spec string, window int) (*ai.Model, error) {
@@ -170,6 +194,10 @@ func send(ctx context.Context, s *trial, prompt string) (string, error) {
 // Memory runs asynchronously between turns. Close cancels it, so drain once
 // after the final prompt with a budget independent of the last turn's deadline.
 func finishSession(s *trial, timeout time.Duration) error {
+	var childErr error
+	if s.full != nil {
+		childErr = drainSubagents(s, timeout)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	start := time.Now()
@@ -183,7 +211,7 @@ func finishSession(s *trial, timeout time.Duration) error {
 		closeErr := s.Close()
 		grace, cancelGrace := context.WithTimeout(context.Background(), time.Second)
 		defer cancelGrace()
-		return errors.Join(fmt.Errorf("wait for memory jobs: %w", err), closeErr, s.WaitPostTurnMemoryJobs(grace))
+		return errors.Join(childErr, fmt.Errorf("wait for memory jobs: %w", err), closeErr, s.WaitPostTurnMemoryJobs(grace))
 	}
-	return s.Close()
+	return errors.Join(childErr, s.Close())
 }

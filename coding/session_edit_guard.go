@@ -99,6 +99,7 @@ func (s *Session) editGuardBeforeToolCallHook(_ context.Context, toolCallID, too
 	if cache != nil {
 		allowCreate := tool == "write"
 		if err := cache.ValidateBeforeEdit(path, allowCreate); err != nil {
+			s.recordToolDecision(tool, "edit_guard", true)
 			return agent.ToolCallHookResult{
 				Block:  true,
 				Reason: err.Error(),
@@ -107,7 +108,11 @@ func (s *Session) editGuardBeforeToolCallHook(_ context.Context, toolCallID, too
 	}
 
 	if hist != nil {
-		_, _ = hist.TrackBeforeEdit(toolCallID, path)
+		if _, err := hist.TrackBeforeEdit(toolCallID, path); err != nil {
+			s.recordToolDecision(tool, "backup", true)
+			return agent.ToolCallHookResult{Block: true, Reason: err.Error()}
+		}
+		s.recordToolDecision(tool, "edit_guard", false)
 	}
 	return agent.ToolCallHookResult{}
 }

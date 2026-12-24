@@ -10,10 +10,10 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import fmean
 
-STRATEGIES = ("summary", "layered")
+STRATEGIES = ("summary", "layered", "full")
 DIMENSIONS = ("suite", "model", "window", "context_window", "thinking_level")
 SCORES = ("reward", "perfect", "final", "total_tokens", "total_usd", "summary_usd",
-          "session_memory_usd", "project_memory_usd", "turn_ms", "compression_ms", "tool_errors")
+          "session_memory_usd", "project_memory_usd", "subagent_usd", "turn_ms", "compression_ms", "tool_errors")
 
 
 def read(path):
@@ -71,6 +71,20 @@ def trial_row(path, plan):
     for key in ("main", "summary", "session_memory", "project_memory", "other", "total"):
         row[key + "_tokens"] = m["usage"][key]["total_tokens"]
         row[key + "_usd"] = m["usage"][key]["cost_usd"]
+    child = m["usage"].get("subagent", {})
+    mechanisms = m.get("mechanisms", {})
+    if row["strategy"] == "full" and (not child or not mechanisms):
+        raise ValueError("missing full runner metrics")
+    decisions = mechanisms.get("decisions") or []
+    plans = mechanisms.get("plans_approved") or []
+    row.update(subagent_tokens=child.get("total_tokens", 0), subagent_usd=child.get("cost_usd", 0),
+               prompts=sum(d["source"].startswith("prompt_") for d in decisions),
+               blocked=sum(d["blocked"] for d in decisions),
+               guard_blocks=sum(d["source"] == "edit_guard" and d["blocked"] for d in decisions),
+               plans_approved=sum(plans), plans_rejected=len(plans) - sum(plans),
+               background_tasks=len(mechanisms.get("background_tasks") or []))
+    for key in ("sandbox_spawns", "proxy_blocks", "edit_checkpoints"):
+        row[key] = mechanisms.get(key, 0)
     for kind in ("session_memory", "project_memory"):
         counts = Counter(e["status"] for e in m["memory_jobs"] if e["kind"] == kind)
         for status in ("updated", "skipped", "failed", "cancelled"):
@@ -106,45 +120,52 @@ def compare(rows):
         groups[tuple(row[k] for k in DIMENSIONS)].append(row)
     results = []
     for dims, members in sorted(groups.items()):
-        group = dict(zip(DIMENSIONS, dims))
-        by_task = defaultdict(lambda: defaultdict(list))
-        group["arms"] = {}
-        for row in members:
-            by_task[row["task"], row["checksum"]][row["strategy"]].append(row)
-        for strategy in STRATEGIES:
-            arm = [r for r in members if r["strategy"] == strategy]
-            if not arm:
-                continue
-            def total(k):
-                return sum(r[k] for r in arm)
-            def ratio(num, den):
-                return total(num) / total(den) if total(den) else None
-            group["arms"][strategy] = dict(
-                trials=len(arm), means={k: fmean(r[k] for r in arm) for k in SCORES},
-                note_hit_rate=ratio("session_memory", "full"),
-                post_compaction_reward=ratio("after_passed", "after_turns"),
-                micro=total("micro"), full=total("full"), repeated_full=total("repeated_full"),
-                llm_compactions=total("llm_summary"), overflow=total("overflow"),
-                micro_tokens_saved=total("micro_saved"), failures=total("compression_failures"),
-                **{kind + "_" + status: total(kind + "_" + status)
-                   for kind in ("project_memory", "session_memory")
-                   for status in ("updated", "skipped", "failed", "cancelled")})
-        diffs = defaultdict(list)
-        matches = 0
-        for pair in by_task.values():
-            a, b = (pair[k] for k in STRATEGIES)
-            # Ordinary Harbor jobs have no stable sample IDs. Compare equal
-            # repeat counts by task mean. Campaigns also require matching IDs.
-            if not a or Counter(r["sample"] for r in a) != Counter(r["sample"] for r in b):
-                continue
-            matches += len(a)
-            for key in SCORES:
-                diffs[key].append(fmean(r[key] for r in b) - fmean(r[key] for r in a))
-        group.update(paired_tasks=len(diffs["reward"]), paired_trials_per_arm=matches,
-                     unmatched_trials=len(members) - matches * 2,
-                     paired={k: intervals(v) for k, v in diffs.items() if v})
-        results.append(group)
+        candidates = {r["strategy"] for r in members} - {"summary"}
+        for candidate in sorted(candidates or {"layered"}):
+            pair = [r for r in members if r["strategy"] in ("summary", candidate)]
+            results.append(compare_pair(dims, pair, candidate))
     return results
+
+
+def compare_pair(dims, members, candidate):
+    group = dict(zip(DIMENSIONS, dims), candidate=candidate)
+    by_task = defaultdict(lambda: defaultdict(list))
+    group["arms"] = {}
+    for row in members:
+        by_task[row["task"], row["checksum"]][row["strategy"]].append(row)
+    for strategy in STRATEGIES:
+        arm = [r for r in members if r["strategy"] == strategy]
+        if not arm:
+            continue
+        def total(k):
+            return sum(r[k] for r in arm)
+        def ratio(num, den):
+            return total(num) / total(den) if total(den) else None
+        group["arms"][strategy] = dict(
+            trials=len(arm), means={k: fmean(r[k] for r in arm) for k in SCORES},
+            note_hit_rate=ratio("session_memory", "full"),
+            post_compaction_reward=ratio("after_passed", "after_turns"),
+            micro=total("micro"), full=total("full"), repeated_full=total("repeated_full"),
+            llm_compactions=total("llm_summary"), overflow=total("overflow"),
+            micro_tokens_saved=total("micro_saved"), failures=total("compression_failures"),
+            **{kind + "_" + status: total(kind + "_" + status)
+               for kind in ("project_memory", "session_memory")
+               for status in ("updated", "skipped", "failed", "cancelled")})
+    diffs = defaultdict(list)
+    matches = 0
+    for pair in by_task.values():
+        a, b = pair["summary"], pair[candidate]
+        # Ordinary Harbor jobs have no stable sample IDs. Compare equal
+        # repeat counts by task mean. Campaigns also require matching IDs.
+        if not a or Counter(r["sample"] for r in a) != Counter(r["sample"] for r in b):
+            continue
+        matches += len(a)
+        for key in SCORES:
+            diffs[key].append(fmean(r[key] for r in b) - fmean(r[key] for r in a))
+    group.update(paired_tasks=len(diffs["reward"]), paired_trials_per_arm=matches,
+                 unmatched_trials=len(members) - matches * 2,
+                 paired={k: intervals(v) for k, v in diffs.items() if v})
+    return group
 
 
 def summarize_replays(root):
@@ -220,18 +241,18 @@ def markdown(report):
     for g in report["groups"]:
         window = g["window"] or f"原生 {g['context_window']}"
         lines.extend(["", f"## {g['suite']} · {g['model']} · {window} · {g['thinking_level']}", "",
-                      "| 策略 | 完成 | 平均奖励 | 全通过 | 末轮通过 | 平均 token | 平均 USD | 会话笔记 USD | 项目记忆 USD |",
-                      "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"])
+                      "| 策略 | 完成 | 平均奖励 | 全通过 | 末轮通过 | 平均 token | 平均 USD | 会话笔记 USD | 项目记忆 USD | 子代理 USD |",
+                      "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"])
         for name, arm in g["arms"].items():
             m = arm["means"]
             lines.append(f"| {name} | {arm['trials']} | {m['reward']:.3f} | {m['perfect']:.3f} | "
                          f"{m['final']:.3f} | {m['total_tokens']:.0f} | {m['total_usd']:.5f} | "
-                         f"{m['session_memory_usd']:.5f} | {m['project_memory_usd']:.5f} |")
+                         f"{m['session_memory_usd']:.5f} | {m['project_memory_usd']:.5f} | {m['subagent_usd']:.5f} |")
         lines.extend(["", f"配对 {g['paired_tasks']} 个任务，每组 {g['paired_trials_per_arm']} 次，未配对 {g['unmatched_trials']} 次。"])
         if scores := g["paired"].get("reward"):
             ci = scores["ci95"]
             uncertainty = f"95% 区间 [{ci[0]:+.3f}, {ci[1]:+.3f}]" if ci else "仅一项任务，无法估计区间"
-            lines.append(f"任务等权奖励差（layered 减 summary）为 {scores['delta']:+.3f}，{uncertainty}。")
+            lines.append(f"任务等权奖励差（{g['candidate']} 减 summary）为 {scores['delta']:+.3f}，{uncertainty}。")
     for group in report.get("replays", {}).get("groups", []):
         lines.extend(["", f"## 固定快照 · {group['suite']} · {group['model']} · {group['window']}",
                       "", f"配对快照 {group['snapshots']} 份。", "",

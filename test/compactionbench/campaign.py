@@ -13,7 +13,7 @@ from evodev import execute, job_config, load_swe, load_tasks
 from report import read, write_report
 
 
-def plan(evo, swe_names):
+def plan(evo, swe_names, candidate="layered"):
     # Run both strategies together. Prioritize the shortest multi-step tasks
     # and the reduced window when the budget can cover only a prefix.
     ordered = sorted(evo, key=lambda t: (len(t.config.steps), t.name))
@@ -23,7 +23,7 @@ def plan(evo, swe_names):
         for sample in range(1, samples + 1):
             for i, (name, steps) in enumerate(dataset):
                 for window in (65536, 0):
-                    for strategy in ("summary", "layered"):
+                    for strategy in ("summary", candidate):
                         yield dict(suite=suite, task=name, steps=steps, sample=sample, window=window,
                                    strategy=strategy,
                                    job=f"{suite}-{i:03d}-r{sample}-{window or 'native'}-{strategy}")
@@ -128,10 +128,11 @@ def main():
     for name in ("tasks-dir", "swe-dir", "jobs-dir", "runner"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--carry-from", type=Path, help="charge an earlier failed run against the same cap")
+    parser.add_argument("--candidate", choices=["layered", "full"], default="layered")
     parser.add_argument("--model", choices=sorted(RATES), default=DEFAULT_MODEL)
     parser.add_argument("--budget-cny", type=int, required=True)
     parser.add_argument("--snapshots", action="store_true", help="save raw session data locally")
-    parser.add_argument("--replay", action="store_true", help="capture and replay layered snapshots after each pair")
+    parser.add_argument("--replay", action="store_true", help="capture and replay candidate snapshots after each pair")
     parser.add_argument("--run", action="store_true", help="spend model budget (default: dry run)")
     args = parser.parse_args()
     args.snapshots = args.snapshots or args.replay
@@ -145,7 +146,7 @@ def main():
     args.spent = previous_spend(args.carry_from, args.budget_cny * CNY, args.model)
     evo = load_tasks(args.tasks_dir, [])
     control = {t.name: t for t in load_swe(args.swe_dir)}
-    jobs = list(plan(evo, control))
+    jobs = list(plan(evo, control, args.candidate))
     print(f"model={args.model} prior CNY {args.spent / CNY:.6f} {len(jobs)} trials, {sum(j['steps'] for j in jobs)} turns, limit CNY {args.budget_cny}",
           flush=True)
     if args.run:

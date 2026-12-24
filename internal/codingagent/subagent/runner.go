@@ -39,15 +39,17 @@ type Progress struct {
 
 // RunRequest configures one isolated in-process subagent execution.
 type RunRequest struct {
-	Definition         Definition
-	Prompt             string
-	Description        string
-	Model              *ai.Model
-	ParentTools        []agent.AgentTool
-	StreamFn           agent.StreamFn
-	MaxTurns           int
-	SystemPromptSuffix string
-	OnProgress         func(Progress)
+	Definition          Definition
+	Prompt              string
+	Description         string
+	Model               *ai.Model
+	ParentTools         []agent.AgentTool
+	BeforeToolCallHooks []agent.BeforeToolCallHook
+	AfterToolCallHooks  []agent.AfterToolCallHook
+	StreamFn            agent.StreamFn
+	MaxTurns            int
+	SystemPromptSuffix  string
+	OnProgress          func(Progress)
 }
 
 // Result is the finalized summary returned to the parent agent after a subagent
@@ -140,12 +142,14 @@ func Run(ctx context.Context, req RunRequest) (Result, error) {
 	startedAt := time.Now()
 
 	child, err := agent.NewAgent(agent.AgentOptions{
-		Model:         req.Model,
-		Tools:         childTools,
-		SystemPrompt:  systemPrompt,
-		MaxTurns:      maxTurns,
-		ThinkingLevel: ai.ThinkingOff,
-		StreamFn:      req.StreamFn,
+		Model:               req.Model,
+		Tools:               childTools,
+		BeforeToolCallHooks: req.BeforeToolCallHooks,
+		AfterToolCallHooks:  req.AfterToolCallHooks,
+		SystemPrompt:        systemPrompt,
+		MaxTurns:            maxTurns,
+		ThinkingLevel:       ai.ThinkingOff,
+		StreamFn:            req.StreamFn,
 		OnEvent: func(ev agent.AgentEvent) {
 			switch e := ev.(type) {
 			case agent.ToolExecutionStartEvent:

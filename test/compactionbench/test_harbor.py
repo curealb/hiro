@@ -76,7 +76,7 @@ class HarborTests(unittest.TestCase):
             args = options(Path(tmp))
             args.samples = 3
             args.build_timeout_multiplier = 3
-            for strategy in ("summary", "layered"):
+            for strategy in ("summary", "layered", "full"):
                 for window in (0, 65536):
                     config = job_config(tasks, args, strategy, window)
                     job = asyncio.run(Job.create(config))

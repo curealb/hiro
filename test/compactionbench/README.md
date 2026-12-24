@@ -7,6 +7,52 @@
 需要限制费用时使用[带预算的全量评测](#带预算的全量评测)。单独运行 Go 命令或
 `evodev.py --run` 会直接使用模型凭据，**没有人民币总限额**。
 
+## 第一阶段离线验收
+
+在 Linux 上准备 Go 工具链和本地模块缓存、Python 3.11+、可运行用户命名空间的
+`bwrap`、Bash 和 curl。以下命令使用临时工作区、模拟模型、Unix 套接字和回环服务。
+不需要 Harbor、Docker、远端模型或密钥。
+
+```sh
+mkdir -p test/compactionbench/runs
+python3 -B test/compactionbench/offline.py --runs 10 > test/compactionbench/runs/phase1.json
+```
+
+`offline.py` 要求所选测试全部执行，任何失败或跳过都会使进程非零退出。JSON 列出通过的
+顶层测试和每次冷启动样本。单独运行 `go test` 时，无法使用 bwrap 的机器会跳过需要它的测试。
+压缩包只选取 Go 微压缩和上下文编辑测试，另由 Session 和 Runner 覆盖笔记命中与摘要回退。
+上游 Pi 源码、TypeScript 对照和性能基线测试独立运行。
+
+| 配置 | 会话行为 |
+| --- | --- |
+| `summary` | 基础工具和摘要压缩 |
+| `layered` | 基础工具、多层压缩、滚动会话笔记和项目记忆 |
+| `full` | 在 layered 上注册 subagent、enter_plan_mode、exit_plan_mode，启用 Bash 沙箱、审批和编辑护栏 |
+
+`full` 是专门接线的评测配置。它允许模型自行选择计划和委派。
+`full_test.go` 用固定模型响应驱动 Session，检查模型收到的工具、真实文件变化、审批前后状态、
+拒绝与取消、旧授权、外部改动、回滚、代理请求、父子权限、后台收尾、用量和跨会话记忆隔离。
+`TestFullCompaction` 复用原生和 65,536 窗口的五轮用例。预编排响应只验证机制是否按预期执行。
+
+耗时测试交替运行 summary 和 full。两组使用相同 Flash 请求协议、原生窗口及
+`test/evals/pigeval/mockllm.py` 固定应答。进程总耗时包含启动、沙箱预检、一次对话和后台收尾。
+`turn_ms` 只覆盖前台轮次。项目记忆提取返回空列表时仍计一次请求。模拟延迟和请求体字节数
+无法预测真实模型的解题率或账单。
+
+### 运行边界
+
+- `full` 在首个请求前实际试运行 bwrap，失败直接退出。Harbor 还会在任务容器内预检。
+  宿主机支持 bwrap 不保证镜像内已安装或容器允许嵌套命名空间。不会自动修改容器权限。
+- 默认 Bash 使用独立网络命名空间。指定 `-proxy-domains` 会启用网络及代理环境变量，
+  域名限制仅适用于遵循代理的客户端。文件工具直接运行在 Runner 进程内。
+  所有策略都应在无真实凭据的独立任务环境中运行，不能把这些检查视为整机隔离。
+- 默认模拟审批人逐次同意需要询问的操作，并批准非空计划。可用
+  `-tool-approvals allow_session,deny,cancel,allow_once -plan-approvals reject,approve`
+  复现实验。两条脚本分别按询问顺序消费，耗尽后拒绝，父子共享工具审批序列。
+  硬拒绝和自动允许不消耗脚本。并发任务的询问顺序可能变化。
+- 普通试验不复用记忆。跨会话实验才同时指定 `-project-memory-root` 和固定 `-cwd`。
+  每个实验组使用不同的私有目录。项目索引按工作路径隔离，每次新建会话都从空笔记开始。
+
 ## 离线试跑
 
 在仓库根目录执行以下命令。内置的 `test-faux` 模型使用固定测试用例，无需 API 密钥。
@@ -35,11 +81,11 @@ GOTOOLCHAIN=local go test ./test/compactionbench -run TestCompactionUsesActiveWi
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
 | `-model` | `deepseek/deepseek-flash` | 使用 PiG 模型目录中的固定模型，真实调用会产生费用 |
-| `-strategy` | `summary` | `summary` 或 `layered`，保留对应策略的默认记忆行为 |
+| `-strategy` | `summary` | `summary` 、`layered` 或 `full`，后者需要 bwrap |
 | `-window` | `0` | 0 使用原生窗口，指定值须大于预留量且不超过原生窗口 |
 | `-cwd` | 临时空目录 | 指定已有工作目录时，工具直接修改其中的文件 |
 | `-timeout` | `30m` | 每轮执行时限 |
-| `-memory-timeout` | `1m` | 任务结束时等待后台记忆任务的时限 |
+| `-memory-timeout` | `1m` | 任务结束时分别等待后台子代理和记忆任务的时限 |
 | `-metrics` | 关闭 | 把本次任务的指标写入一个新 JSON 文件，文件已存在时在首轮前退出 |
 | `-snapshot-dir` | 关闭 | 在新目录中保存自动压缩前的原始会话，包含敏感内容 |
 | `-replay` | 关闭 | 只回放一个快照，每个变体输出一条 JSON |
@@ -48,8 +94,8 @@ GOTOOLCHAIN=local go test ./test/compactionbench -run TestCompactionUsesActiveWi
 
 真实模型通过环境变量读取凭据，默认模型使用 `DEEPSEEK_API_KEY`。
 Runner 使用独立的临时配置根目录、内存设置和内置工具，跳过本地扩展和资源发现。
-会话历史仅在进程内保留。会话笔记与项目记忆在退出时清理。
-Runner 本身不提供沙箱，评测时为每次运行准备独立的容器和工作区。
+会话历史仅在进程内保留。会话笔记与项目记忆默认在退出时清理。
+评测时为每次运行准备独立的容器和工作区。
 
 输入至少一行，每行包含非空的 `prompt` 字符串，行长上限为 8 MiB。
 输出字段为 `turn`、`session_id`、`strategy`、`model`、`context_window`、
@@ -83,14 +129,18 @@ cat "$results/metrics.json"
 | `memory_busy_skips` | 上一个后台任务仍在运行，当前轮未启动新任务的次数 |
 | `memory_wait_ms`、`memory_wait_status` | 退出时等待后台任务的耗时与结果。等待超时的报告可能缺少尚未入账的用量 |
 
-在 `layered` 下，`method=session_memory` 表示命中会话笔记，`llm_summary` 表示回退到模型摘要。
+`full` 增加 `mechanisms`，记录权限与护栏检查序列（工具名、判定来源、是否阻止）、
+计划是否批准、Bash 启动钩子次数、代理拦截数、留存的回滚检查点数和后台任务终态。
+单次写入可能同时经过权限和编辑检查。实际副作用由离线测试单独断言。
+
+在 `layered` 和 `full` 下，`method=session_memory` 表示命中会话笔记，`llm_summary` 表示回退到模型摘要。
 在 `summary` 下，`llm_summary` 是常规摘要。统计成功次数时只选 `status=ok`。
 `since_memory_trigger` 估算从上次成功更新的调度点到复用笔记之间新增的消息数和工具调用数。
 后台实际读取对话可能晚于调度时间。没有已知调度点或读取期间恰好完成更新时省略此字段。
 
 `usage.total` 取自 PiG 的 `SessionManager.Accounting()`，分项从完整会话记录归类一次。
 `main` 为主对话，`summary` 为压缩摘要，`session_memory` 和 `project_memory` 为两类后台调用，
-`other` 包含工具结果携带的用量、缓存预热等。各项的 `total_tokens` 均为
+`subagent` 记录子代理用量，`other` 包含工具结果携带的用量、缓存预热等。各项的 `total_tokens` 均为
 `input + output + cache_read + cache_write`。费用 `cost_usd` 使用 PiG 记录的供应商费用或模型目录估价。
 未记录的用量无法补算。模型返回“无需保存”时，调用仍可能计费。
 
@@ -168,6 +218,7 @@ PIG_BENCH_RUNNER="$work/runner" PIG_EVODEV_TASKS="$tasks" \
   --jobs-dir "$work/jobs" --samples 3 --run
 ```
 
+单独选择完整配置时传 `--strategy full`。默认仍运行 summary 和 layered。
 每组的输出位于 `<jobs-dir>/<strategy>-<native 或窗口值>/`。
 
 - `<trial>/result.json` 中的 `step_results` 包含逐轮奖励、用量增量和会话标识。
@@ -195,7 +246,8 @@ swe="$work/control/swe-bench-verified"
 ```
 
 上面只校验数据和打印规模。运行时设置宿主机 `DEEPSEEK_API_KEY`，在命令末尾加 `--run`。
-`--replay` 会保存原始会话和笔记，并在每对任务结束后回放 layered 的快照。
+`--replay` 会保存原始会话和笔记，并在每对任务结束后回放候选组的压缩快照。
+传 `--candidate full` 可将默认的 summary 和 layered 配对改为 summary 和 full。
 仅保存时用 `--snapshots`。默认两项都关闭。每个输出目录只能启动一次。
 
 | 数据集 | 任务 | 每个任务轮数 | 每个配置重复 | 两策略 × 两窗口试验数 | 总轮数 |
@@ -270,7 +322,7 @@ GOTOOLCHAIN=local go vet ./test/compactionbench/... ./coding
   失败、缺轮、缺指标、会话不一致和核账失败的记录单列，不补零。
 - 按数据集、模型、配置窗口、实际窗口和思考等级分组。策略表列出完整试验的均值。
   配对时任务名与内容哈希必须一致。全量作业匹配重复编号，普通 Harbor 作业只比较重复数相等的任务。
-  先对每个任务的重复求均值，再按任务等权计算 layered 减 summary。以任务为单位重采样
+  先对每个任务的重复求均值，再按任务等权计算候选组减 summary。两个候选组分别配对。以任务为单位重采样
   2,000 次计算 95% 区间，随机种子为 42。单一任务不报告区间。
 - `note_hit_rate` 是成功完整压缩中的会话笔记命中比例。`post_compaction_reward`
   只计首次成功压缩所在轮结束后的轮次。微压缩清理量、重复完整压缩次数、工具错误和两类记忆用量

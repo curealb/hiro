@@ -152,7 +152,7 @@ def main():
     parser.add_argument("--jobs-dir", type=Path, required=True)
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--key-env", default="DEEPSEEK_API_KEY", help="credential variable name only")
-    parser.add_argument("--strategy", choices=["summary", "layered"])
+    parser.add_argument("--strategy", choices=["summary", "layered", "full"])
     parser.add_argument("--window", type=int, help="0 = native; omit to run native and 65536")
     parser.add_argument("--samples", type=int)
     parser.add_argument("--concurrency", type=int, default=1)

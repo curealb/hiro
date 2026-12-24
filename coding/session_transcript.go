@@ -112,6 +112,22 @@ func (s *Session) effectiveSystemSectionsFor(run *codingagent.BeforeAgentStartRu
 	built := runCopy.BaseSections(s.ActiveToolNames(), s.hiddenDeclarations())
 	// The caller's sections are not compared with a rendering of the base options: the skills section follows the loadout too (system-prompt.ts:177), so they stop being that rendering when the read tool leaves it.
 	if s.buildsRunPromptWhole() {
+		// Extension prompt options do not carry the session's project memory.
+		// Preserve the initialized section when rebuilding the request, before
+		// applying explicit per-run edits to the sections.
+		for _, section := range desired {
+			if section.Name != "memory" {
+				continue
+			}
+			i := slices.IndexFunc(built, func(p ai.PromptSection) bool {
+				return p.Name == "skills" || p.Name == "model" || p.Name == "cwd"
+			})
+			if i < 0 {
+				i = len(built)
+			}
+			built = slices.Insert(built, i, section)
+			break
+		}
 		return prompts.ApplyCustomSystemPromptSections(built, run.Sections)
 	}
 	desired = cloneSystemSections(desired)

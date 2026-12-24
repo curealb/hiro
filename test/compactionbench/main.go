@@ -17,27 +17,34 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
 )
 
 type options struct {
-	model, strategy, cwd                   string
-	restore                                []json.RawMessage
-	metricsPath                            string
-	gateway, endpoint, snapshotDir, replay string
-	reportUsage                            bool
-	window                                 int
-	timeout, memoryWait                    time.Duration
+	projectRoot, proxyDomains, toolApprovals, planApprovals string
+	childStream                                             agent.StreamFn
+	model, strategy, cwd                                    string
+	restore                                                 []json.RawMessage
+	metricsPath                                             string
+	gateway, endpoint, snapshotDir, replay                  string
+	reportUsage                                             bool
+	window                                                  int
+	timeout, memoryWait                                     time.Duration
 }
 
 func main() {
 	var opts options
 	flag.StringVar(&opts.model, "model", "deepseek/deepseek-flash", "provider/model")
-	flag.StringVar(&opts.strategy, "strategy", "summary", "summary or layered")
+	flag.StringVar(&opts.strategy, "strategy", "summary", "summary, layered or full")
+	flag.StringVar(&opts.projectRoot, "project-memory-root", "", "full: private existing directory for project memory shared across sessions (requires -cwd)")
+	flag.StringVar(&opts.proxyDomains, "proxy-domains", "", "full: enable network with HTTP proxy for comma-separated domains (default: offline)")
+	flag.StringVar(&opts.toolApprovals, "tool-approvals", "", "full: comma-separated allow_once, allow_session, deny or cancel (default: always allow_once)")
+	flag.StringVar(&opts.planApprovals, "plan-approvals", "", "full: comma-separated approve or reject (default: approve nonempty plans)")
 	flag.IntVar(&opts.window, "window", 0, "context window in tokens (0 uses the native window)")
 	flag.StringVar(&opts.cwd, "cwd", "", "existing task directory to edit in place (default: temporary workspace)")
 	flag.DurationVar(&opts.timeout, "timeout", 30*time.Minute, "time limit per turn")
-	flag.DurationVar(&opts.memoryWait, "memory-timeout", time.Minute, "time to drain background memory jobs at exit")
+	flag.DurationVar(&opts.memoryWait, "memory-timeout", time.Minute, "time limit per drain at exit (subagents, then memory)")
 	flag.StringVar(&opts.metricsPath, "metrics", "", "write task metrics to a new JSON file")
 	flag.BoolVar(&opts.reportUsage, "report-usage", false, "include cumulative recorded usage in each reply")
 	flag.StringVar(&opts.gateway, "gateway-socket", "", "route DeepSeek through a local Unix socket")
@@ -77,7 +84,16 @@ func run(ctx context.Context, opts options, in io.Reader, out io.Writer) (err er
 	if opts.timeout <= 0 || opts.memoryWait <= 0 {
 		return errors.New("timeout and memory-timeout must be positive")
 	}
-	root, err := os.MkdirTemp("", "compactionbench-*")
+	if opts.strategy != "full" && (opts.projectRoot != "" || opts.proxyDomains != "" || opts.toolApprovals != "" || opts.planApprovals != "") {
+		return errors.New("project memory, proxy and approval options require -strategy full")
+	}
+	if opts.projectRoot != "" && opts.cwd == "" {
+		return errors.New("-project-memory-root requires -cwd")
+	}
+	if opts.replay != "" && opts.strategy == "full" {
+		return errors.New("replay compares compaction strategies only")
+	}
+	root, err := os.MkdirTemp(opts.projectRoot, "compactionbench-*")
 	if err != nil {
 		return err
 	}
@@ -129,8 +145,12 @@ type sessionInfo struct {
 
 func (s *trial) info() sessionInfo {
 	model := s.Model()
+	strategy := string(s.CompactionStrategy())
+	if s.full != nil {
+		strategy = "full"
+	}
 	return sessionInfo{
-		SessionID: s.ID(), Strategy: string(s.CompactionStrategy()),
+		SessionID: s.ID(), Strategy: strategy,
 		Model: model.ProviderID() + "/" + model.ID, ContextWindow: model.Capabilities.ContextWindow,
 		ThinkingLevel: string(s.ThinkingLevel()),
 	}

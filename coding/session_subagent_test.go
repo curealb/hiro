@@ -9,7 +9,9 @@ import (
 
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/permissions"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/subagent"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
 )
 
 type testSubagentStubTool struct {
@@ -197,4 +199,28 @@ func TestSessionSubagentBackgroundLaunchAndNotification(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("expected background subagent to record usage and enqueue <task-notification> follow-up (hasQueued=%v)", sess.agent.HasQueuedMessages())
+}
+
+func TestSessionSubagentInheritsToolGuards(t *testing.T) {
+	s, err := NewSession(newTestServicesSmallKeep(t), SessionOptions{Model: fakeModelWithProvider(&scriptedProvider{}), NoSession: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.EnablePermissions(permissions.Policy{Mode: permissions.ModeAcceptEdits}, nil)
+	s.EnableEditGuard()
+	req, err := s.buildSubagentRunRequest(tools.SubagentToolRequest{Prompt: "review"}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(req.BeforeToolCallHooks) != 2 || len(req.AfterToolCallHooks) != 1 {
+		t.Fatal("child missing parent guards")
+	}
+	ctrl, _ := s.EnablePlanMode(nil)
+	if _, err := ctrl.Enter(); err != nil {
+		t.Fatal(err)
+	}
+	if !req.BeforeToolCallHooks[0](t.Context(), "child", "write", json.RawMessage(`{"path":"file.go"}`)).Block {
+		t.Fatal("child missed plan transition")
+	}
 }

@@ -140,11 +140,12 @@ func (e *Engine) AddAskRule(r Rule) {
 
 // Evaluate applies the strict priority chain:
 //  1. Explicit Deny rules (always win, even in bypassPermissions)
-//  2. Explicit Ask rules (downgraded to Deny in dontAsk mode)
-//  3. Explicit Allow rules
-//  4. Permission mode policy (bypassPermissions / plan / read-only / acceptEdits)
-//  5. Sandbox auto-allow for sandboxed bash commands (AutoAllowBashIfSandboxed)
-//  6. Fallback: Ask (or Deny in dontAsk mode)
+//  2. Plan mode constrains even previously granted session rules.
+//  3. Explicit Ask rules (downgraded to Deny in dontAsk mode)
+//  4. Explicit Allow rules
+//  5. Permission mode policy (bypassPermissions / plan / read-only / acceptEdits)
+//  6. Sandbox auto-allow for sandboxed bash commands (AutoAllowBashIfSandboxed)
+//  7. Fallback: Ask (or Deny in dontAsk mode)
 func (e *Engine) Evaluate(req Request) Decision {
 	e.mu.RLock()
 	policy := e.policy
@@ -164,7 +165,13 @@ func (e *Engine) Evaluate(req Request) Decision {
 		}
 	}
 
-	// 2. Ask rules require confirmation (or deny in dontAsk mode).
+	// Asking for approval must not turn a prohibited plan-time action into an allow.
+	if policy.Mode == ModePlan && !isReadOnlyTool(tool) &&
+		!(isEditTool(tool) && isPlanFileMatch(req.Subject, policy.PlanFilePath)) {
+		return Decision{Behavior: BehaviorDeny, Reason: fmt.Sprintf("tool %q is blocked in plan mode (read-only except plan file)", tool), Source: "mode"}
+	}
+
+	// 3. Ask rules require confirmation (or deny in dontAsk mode).
 	for _, r := range policy.AskRules {
 		if r.Matches(tool, req.Subject) {
 			if policy.Mode == ModeDontAsk {
@@ -184,7 +191,7 @@ func (e *Engine) Evaluate(req Request) Decision {
 		}
 	}
 
-	// 3. Explicit Allow rules.
+	// 4. Explicit Allow rules.
 	for _, r := range policy.AllowRules {
 		if r.Matches(tool, req.Subject) {
 			return Decision{
@@ -196,7 +203,7 @@ func (e *Engine) Evaluate(req Request) Decision {
 		}
 	}
 
-	// 4. Mode-level policies.
+	// 5. Mode-level policies.
 	switch policy.Mode {
 	case ModeBypassPermissions:
 		return Decision{
@@ -212,18 +219,8 @@ func (e *Engine) Evaluate(req Request) Decision {
 				Source:   "mode",
 			}
 		}
-		if isEditTool(tool) && isPlanFileMatch(req.Subject, policy.PlanFilePath) {
-			return Decision{
-				Behavior: BehaviorAllow,
-				Reason:   "plan file write allowed in plan mode",
-				Source:   "mode",
-			}
-		}
-		return Decision{
-			Behavior: BehaviorDeny,
-			Reason:   fmt.Sprintf("tool %q is blocked in plan mode (read-only except plan file)", tool),
-			Source:   "mode",
-		}
+		// All other plan-time actions were blocked before evaluating rules.
+		return Decision{Behavior: BehaviorAllow, Reason: "plan file write allowed in plan mode", Source: "mode"}
 	}
 
 	if isReadOnlyTool(tool) {
@@ -242,7 +239,7 @@ func (e *Engine) Evaluate(req Request) Decision {
 		}
 	}
 
-	// 5. Sandbox linkage: auto-allow sandboxed bash commands when enabled.
+	// 6. Sandbox linkage: auto-allow sandboxed bash commands when enabled.
 	if tool == "bash" && req.Sandboxed && policy.AutoAllowBashIfSandboxed {
 		return Decision{
 			Behavior: BehaviorAllow,
@@ -251,7 +248,7 @@ func (e *Engine) Evaluate(req Request) Decision {
 		}
 	}
 
-	// 6. Default fallback.
+	// 7. Default fallback.
 	if policy.Mode == ModeDontAsk {
 		return Decision{
 			Behavior: BehaviorDeny,

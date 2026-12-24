@@ -41,6 +41,15 @@ class ReportTests(unittest.TestCase):
         paired, = [g for g in groups if g["paired_tasks"]]
         self.assertIsNone(paired["paired"]["reward"]["ci95"])
 
+    def test_full_comparison(self):
+        rows = [trial("A", "summary", 0), trial("A", "layered", 0), trial("A", "full", 1)]
+        groups = compare(rows)
+        self.assertEqual({g["candidate"]: g["paired"]["reward"]["delta"] for g in groups},
+                         {"layered": 0, "full": 1})
+        self.assertIn("full 减 summary", markdown(dict(completed=3, incomplete=[], groups=groups)))
+        self.assertEqual([r["strategy"] for r in plan([], ["test"], "full")],
+                         ["summary", "full"] * 2)
+
     def test_schedule(self):
         tasks = [SimpleNamespace(name="A", config=SimpleNamespace(steps=[1, 2])),
                  SimpleNamespace(name="B", config=SimpleNamespace(steps=[1]))]

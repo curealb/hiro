@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -25,6 +26,9 @@ func TestBudgetGateway(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if _, err := io.Copy(io.Discard, req.Body); err != nil {
+			t.Error(err)
+		}
 		if req.URL.Path != "/chat/completions" || req.Header.Get("Authorization") != "" {
 			t.Errorf("bad request %s", req.URL.Path)
 		}

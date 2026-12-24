@@ -98,3 +98,20 @@ func TestEnginePriorityAndSandboxAutoAllow(t *testing.T) {
 		t.Fatalf("deny rule must still win under bypassPermissions, got %+v", dec)
 	}
 }
+
+func TestPlanModeConstrainsExistingRules(t *testing.T) {
+	e := NewEngine(Policy{Mode: ModePlan, PlanFilePath: "/tmp/plan.md",
+		AllowRules: []Rule{{ToolName: "write"}}, AskRules: []Rule{{ToolName: "bash"}}})
+	for _, r := range []Request{{ToolName: "write", Subject: "file.go"}, {ToolName: "bash", Subject: "echo ok", Sandboxed: true}} {
+		if d := e.Evaluate(r); d.Behavior != BehaviorDeny {
+			t.Errorf("plan mode: %+v", d)
+		}
+	}
+	if e.Evaluate(Request{ToolName: "write", Subject: "/tmp/plan.md"}).Behavior != BehaviorAllow {
+		t.Fatal("plan file blocked")
+	}
+	e.SetMode(ModeDefault)
+	if e.Evaluate(Request{ToolName: "write", Subject: "file.go"}).Behavior != BehaviorAllow {
+		t.Fatal("lost session approval")
+	}
+}

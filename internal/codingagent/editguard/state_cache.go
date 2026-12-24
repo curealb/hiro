@@ -138,11 +138,7 @@ func (c *FileStateCache) ValidateBeforeEdit(path string, allowCreate bool) error
 		return fmt.Errorf("%w: read %q first before modifying it", ErrNotReadBeforeEdit, resolved)
 	}
 
-	// Fast path: identical mtime + size; if either changed, confirm via SHA256
-	// so touches without content changes do not cause false positives.
-	if current.ModTime.Equal(prev.ModTime) && current.Size == prev.Size {
-		return nil
-	}
+	// The snapshot already includes a digest. Equal size and mtime can hide edits.
 	if current.SHA256 != prev.SHA256 {
 		return fmt.Errorf("%w: %q changed on disk since last read; re-read before editing", ErrFileModifiedExternally, resolved)
 	}

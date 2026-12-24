@@ -14,6 +14,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/sandbox"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
 )
 
 func bwrapAvailable(t *testing.T) bool {
@@ -144,5 +145,20 @@ func TestSessionSandboxProxyDomainFiltering(t *testing.T) {
 	}
 	if !strings.Contains(wrapped, mgr.Proxy().URL()) {
 		t.Fatalf("expected wrapped command to inject proxy URL %q, got:\n%s", mgr.Proxy().URL(), wrapped)
+	}
+}
+
+func TestSessionSandboxWrapErrorBlocksLaunch(t *testing.T) {
+	s, err := NewSession(newTestServicesSmallKeep(t), SessionOptions{Model: fakeModelWithProvider(&scriptedProvider{}), NoSession: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err = s.EnableSandbox(sandbox.DefaultConfig(" ")); err != nil {
+		t.Fatal(err)
+	}
+	spawn := s.SandboxSpawnHook()(tools.BashSpawnContext{Command: "echo test"})
+	if spawn.Command == "echo test" {
+		t.Fatal("failed sandbox setup left original command executable")
 	}
 }
