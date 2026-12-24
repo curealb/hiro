@@ -181,3 +181,56 @@ func TestHistoryAsyncUpgradeRetry(t *testing.T) {
 		t.Fatal(entry, err)
 	}
 }
+
+func TestHistoryAsyncSessionRefresh(t *testing.T) {
+	sm := tempSessionMgr(t)
+	s := historyFixture(t, sm, "live")
+	h := NewHistoryService(s, sm.CWD())
+	t.Cleanup(h.builder.Close)
+	root := *s.GetLeafID()
+	mustAppendContextMessage(t, s, mkUserMsg("marker abandoned"))
+	searchIndex(t, h, "marker")
+	db := inspectHistoryIndex(t, h)
+	lock, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Rollback()
+
+	// An immediate writer blocks any foreground write. Do not allow the
+	// full JSONL fallback to hide lock contention or a failed SQL query.
+	check := func() {
+		t.Helper()
+		req := HistorySearchRequest{Query: "marker"}
+		c, _ := newHistorySearch(req)
+		got, err := h.indexedSearch(t.Context(), c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := h.SearchJSONL(t.Context(), req)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("merged=%+v JSONL=%+v err=%v", got, want, err)
+		}
+	}
+	mustAppendContextMessage(t, s, mkUserMsg("marker suffix"))
+	check()
+	if _, ok := historyBuilds.Load(h.indexPath()); !ok {
+		t.Fatal("missing pending refresh")
+	}
+	if err := s.Branch(root); err != nil {
+		t.Fatal(err)
+	}
+	kept := mustAppendContextMessage(t, s, mkUserMsg("marker visible"))
+	check()
+	mustEdit(t, s, kept, replacementText(t, "marker edited"))
+	check()
+	if err := lock.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	h.builder.Wait()
+	var count int
+	var body string
+	if err := db.QueryRow("SELECT count(*), min(body) FROM records WHERE body LIKE 'marker%'").Scan(&count, &body); err != nil || count != 1 || body != "marker edited" {
+		t.Fatalf("committed %d rows, body=%q err=%v", count, body, err)
+	}
+}

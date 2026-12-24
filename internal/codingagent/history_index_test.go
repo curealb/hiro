@@ -27,7 +27,7 @@ func searchIndexRequest(t testing.TB, h *HistoryService, req HistorySearchReques
 	}
 	got, err := h.indexedSearch(t.Context(), c)
 	if errors.Is(err, errHistoryCold) {
-		if _, err := h.indexedSearch(t.Context(), nil); err != nil {
+		if err := h.refreshHistoryIndex(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 		got, err = h.indexedSearch(t.Context(), c)
@@ -35,6 +35,7 @@ func searchIndexRequest(t testing.TB, h *HistoryService, req HistorySearchReques
 	if err != nil {
 		t.Fatal(err)
 	}
+	h.builder.Wait()
 	return got
 }
 
@@ -281,6 +282,7 @@ func TestHistorySearchRollsBackFailedSync(t *testing.T) {
 	if err != nil || len(got.Matches) != 1 || got.Matches[0].EntryID != kept {
 		t.Fatal(got, err)
 	}
+	h.builder.Wait()
 	// The pre-failure checkpoint and row survive together, but neither
 	// is allowed to answer this search or a read on the new branch.
 	var leaf, entry string
@@ -320,6 +322,8 @@ func TestHistoryIndexConcurrentLeaves(t *testing.T) {
 		t.Fatal(err)
 	}
 	first, second := NewHistoryService(a, sm.CWD()), NewHistoryService(b, sm.CWD())
+	t.Cleanup(first.builder.Close)
+	t.Cleanup(second.builder.Close)
 	if first.indexPath() != second.indexPath() {
 		t.Fatal("expected shared index")
 	}
@@ -366,22 +370,21 @@ func TestHistoryIndexReusedEntryID(t *testing.T) {
 	}
 }
 
-func TestHistoryIndexBuildOnly(t *testing.T) {
+func TestHistoryIndexRefresh(t *testing.T) {
 	sm := tempSessionMgr(t)
 	s := historyFixture(t, sm, "live")
 	h := NewHistoryService(s, sm.CWD())
-	if _, err := h.indexedSearch(t.Context(), nil); err != nil {
+	if err := h.refreshHistoryIndex(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	next := mustAppendContextMessage(t, s, mkUserMsg("new marker"))
-	// A late builder must leave an existing database alone, even if
-	// the session has advanced since another builder committed.
-	if _, err := h.indexedSearch(t.Context(), nil); err != nil {
+	// Maintenance must also catch up an existing database.
+	if err := h.refreshHistoryIndex(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	db := inspectHistoryIndex(t, h)
 	var n int
-	if err := db.QueryRow("SELECT count(*) FROM records").Scan(&n); err != nil || n != 1 {
+	if err := db.QueryRow("SELECT count(*) FROM records").Scan(&n); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
 	if got := searchIndex(t, h, "marker"); len(got.Matches) != 1 || got.Matches[0].EntryID != next {

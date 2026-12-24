@@ -31,14 +31,21 @@ type historySource struct {
 	info     os.FileInfo
 }
 
+func (h *HistoryService) checkHistoryScope(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if h.current == nil || !h.current.IsPersisted() || !sessionCwdMatches(h.current.GetHeader().CWD, h.cwd) {
+		return errHistoryUnavailable
+	}
+	return nil
+}
+
 // sources only reads headers. SessionManager.Load may migrate files or repair
 // unterminated records, both of which would make a search a write.
 func (h *HistoryService) sources(ctx context.Context) ([]historySource, bool, error) {
-	if err := ctx.Err(); err != nil {
+	if err := h.checkHistoryScope(ctx); err != nil {
 		return nil, false, err
-	}
-	if h.current == nil || !h.current.IsPersisted() || !sessionCwdMatches(h.current.GetHeader().CWD, h.cwd) {
-		return nil, false, errHistoryUnavailable
 	}
 	dir := h.current.GetSessionDir()
 	files, err := os.ReadDir(dir)

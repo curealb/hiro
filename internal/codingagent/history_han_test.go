@@ -73,7 +73,7 @@ func TestHistoryHanUpgrade(t *testing.T) {
 		CREATE TRIGGER guard BEFORE INSERT ON records BEGIN SELECT RAISE(ABORT,'unexpected rewrite'); END;`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.indexedSearch(t.Context(), nil); err != nil {
+	if err := h.refreshHistoryIndex(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	var version int

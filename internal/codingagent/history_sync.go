@@ -81,25 +81,21 @@ func historySuffix(refs []BranchRef, leaf string) ([]BranchRef, bool) {
 	return nil, false
 }
 
-func (h *HistoryService) syncHistory(ctx context.Context, tx *sql.Tx, sources []historySource, owner string, revision uint64, hasHan bool) (bool, error) {
+func (h *HistoryService) syncHistory(ctx context.Context, tx *sql.Tx, sources []historySource, owner string, revision uint64) error {
 	prev, err := historyCheckpoints(ctx, tx)
 	if err != nil {
-		return false, err
+		return err
 	}
 	insert, err := tx.PrepareContext(ctx, historyInsertSQL)
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer insert.Close()
-	var han *sql.Stmt
-	if hasHan {
-		han, err = tx.PrepareContext(ctx, historyHanInsertSQL)
-		if err != nil {
-			return false, err
-		}
-		defer han.Close()
+	han, err := tx.PrepareContext(ctx, historyHanInsertSQL)
+	if err != nil {
+		return err
 	}
-	partial := false
+	defer han.Close()
 	for _, src := range sources {
 		old, ok := prev[src.id]
 		delete(prev, src.id)
@@ -107,7 +103,7 @@ func (h *HistoryService) syncHistory(ctx context.Context, tx *sql.Tx, sources []
 		appendOnly := false
 		if src.id == h.current.ID() {
 			if filepath.Clean(src.path) != filepath.Clean(h.current.Path()) {
-				return false, errHistoryUnavailable
+				return errHistoryUnavailable
 			}
 			next.owner, next.revision = owner, revision
 			appendOnly = ok && old.owner == owner
@@ -120,7 +116,7 @@ func (h *HistoryService) syncHistory(ctx context.Context, tx *sql.Tx, sources []
 			}
 			next.digest, appendOnly, err = historyDigest(ctx, src, old)
 			if err != nil {
-				return false, err
+				return err
 			}
 			if appendOnly && next.size == old.size && next.stamp == old.stamp {
 				continue
@@ -129,9 +125,8 @@ func (h *HistoryService) syncHistory(ctx context.Context, tx *sql.Tx, sources []
 		s, err := h.open(ctx, src)
 		if err != nil {
 			if err := removeHistorySource(ctx, tx, src.id); err != nil {
-				return false, err
+				return err
 			}
-			partial = true
 			continue
 		}
 		refs := s.BranchRefs()
@@ -147,7 +142,7 @@ func (h *HistoryService) syncHistory(ctx context.Context, tx *sql.Tx, sources []
 		}
 		if ok && !appendOnly {
 			if err := removeHistorySource(ctx, tx, src.id); err != nil {
-				return false, err
+				return err
 			}
 		}
 		var writeErr error
@@ -157,27 +152,26 @@ func (h *HistoryService) syncHistory(ctx context.Context, tx *sql.Tx, sources []
 			}
 		})
 		if writeErr != nil {
-			return false, writeErr
+			return writeErr
 		}
 		if err != nil {
 			if err := removeHistorySource(ctx, tx, src.id); err != nil {
-				return false, err
+				return err
 			}
-			partial = true
 			continue
 		}
 		_, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO sources
 		 (session,owner,revision,leaf,stamp,size,digest) VALUES(?,?,?,?,?,?,?)`,
 			src.id, next.owner, next.revision, next.leaf, next.stamp, next.size, next.digest)
 		if err != nil {
-			return false, err
+			return err
 		}
 	}
 	// Removed, unreadable, duplicate-ID and out-of-scope logs cannot retain hits.
 	for id := range prev {
 		if err := removeHistorySource(ctx, tx, id); err != nil {
-			return false, err
+			return err
 		}
 	}
-	return partial, ctx.Err()
+	return ctx.Err()
 }

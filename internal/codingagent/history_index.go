@@ -22,30 +22,38 @@ func (h *HistoryService) indexPath() string {
 	return filepath.Join(h.current.GetSessionDir(), ".hiro-history", fmt.Sprintf("v1-%x.sqlite", key))
 }
 
-func openHistoryIndex(path string, allowEmpty bool) (*sql.DB, error) {
+func openHistoryIndex(path string, writer bool) (*sql.DB, error) {
 	dir := filepath.Dir(path)
-	if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
-		return nil, err
+	if writer {
+		if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
+			return nil, err
+		}
 	}
 	info, err := os.Lstat(dir)
+	if !writer && os.IsNotExist(err) {
+		return nil, errHistoryCold
+	}
 	if err != nil || !info.IsDir() || runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
 		return nil, errHistoryUnavailable
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
-	if err == nil {
-		if err := f.Close(); err != nil {
+	if writer {
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+		if err == nil {
+			if err := f.Close(); err != nil {
+				return nil, err
+			}
+		} else if !os.IsExist(err) {
 			return nil, err
 		}
-	} else if !os.IsExist(err) {
-		return nil, err
 	}
 	info, err = os.Lstat(path)
+	if !writer && os.IsNotExist(err) {
+		return nil, errHistoryCold
+	}
 	if err != nil || !info.Mode().IsRegular() || runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
 		return nil, errHistoryUnavailable
 	}
-	// Concurrent first searches can all arrive before the builder registers.
-	// An empty file needs no SQLite writer lock to identify a cold cache.
-	if !allowEmpty && info.Size() == 0 {
+	if !writer && info.Size() == 0 {
 		return nil, errHistoryCold
 	}
 	abs, err := filepath.Abs(path)
@@ -56,9 +64,11 @@ func openHistoryIndex(path string, allowEmpty bool) (*sql.DB, error) {
 	if !strings.HasPrefix(name, "/") {
 		name = "/" + name
 	}
-	// Acquire the writer lock before reading checkpoints, including across
-	// processes. A busy or unavailable cache must never block a JSONL search.
-	dsn := url.URL{Scheme: "file", Path: name, RawQuery: "_txlock=immediate&_pragma=busy_timeout(500)"}
+	options := "mode=ro&_pragma=query_only(1)&_pragma=busy_timeout(0)"
+	if writer {
+		options = "_txlock=immediate&_pragma=busy_timeout(500)"
+	}
+	dsn := url.URL{Scheme: "file", Path: name, RawQuery: options}
 	db, err := sql.Open("sqlite", dsn.String())
 	if err != nil {
 		return nil, err
@@ -99,7 +109,7 @@ func (h *HistoryService) importHistory(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	if _, err := h.syncHistory(ctx, tx, sources, owner, revision, true); err != nil {
+	if err := h.syncHistory(ctx, tx, sources, owner, revision); err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, historyIndexesSQL)
@@ -142,109 +152,131 @@ func removeHistorySource(ctx context.Context, tx *sql.Tx, id string) error {
 
 var errHistoryCold = errors.New("history: index not built")
 
-// A nil collector builds or upgrades an index under the same writer lock.
-// Synchronization and search share a transaction so no reader
-// can observe a half-switched branch or a checkpoint ahead of its rows.
+// A search uses one committed snapshot for checkpoints and matching rows.
+// Release its read lock before accessing changed logs or scheduling a writer.
 func (h *HistoryService) indexedSearch(ctx context.Context, c *historySearch) (HistorySearchResult, error) {
 	var empty HistorySearchResult
-	if err := ctx.Err(); err != nil {
+	if err := h.checkHistoryScope(ctx); err != nil {
 		return empty, err
-	}
-	if h.current == nil || !h.current.IsPersisted() || !sessionCwdMatches(h.current.GetHeader().CWD, h.cwd) {
-		return empty, errHistoryUnavailable
-	}
-	path := h.indexPath()
-	if c != nil {
-		if _, building := historyBuilds.Load(path); building {
-			return empty, errHistoryUnavailable
-		}
-	}
-	db, err := openHistoryIndex(path, c == nil)
-	if err != nil {
-		return empty, err
-	}
-	defer db.Close()
-	if c != nil {
-		// A v1 database can still answer this query. Detect it without
-		// acquiring the writer lock, so a competing writer can send us
-		// straight to JSONL. The transaction rechecks the actual schema.
-		var hint int
-		if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&hint); err != nil {
-			return empty, err
-		}
-		if hint == 1 {
-			// Release the foreground transaction before starting the upgrade.
-			defer h.startIndexBuild(ctx)
-			if _, err := db.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
-				return empty, err
-			}
-		}
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return empty, err
-	}
-	defer tx.Rollback()
-	var version int
-	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-		return empty, err
-	}
-	hasHan := true
-	switch version {
-	case 0:
-		if c != nil {
-			return empty, errHistoryCold
-		}
-		if err := h.importHistory(ctx, tx); err != nil {
-			return empty, err
-		}
-	case 1:
-		if c != nil {
-			// Keep normal sync and branch checks, but use v1's literal
-			// substring scan for short queries until the upgrade commits.
-			hasHan = false
-		} else if err := upgradeHistoryIndex(ctx, tx); err != nil {
-			return empty, err
-		}
-	case 2:
-		// Another process may have completed the work before we got the lock.
-		if c == nil {
-			return empty, nil
-		}
-	default:
-		return empty, errHistoryUnavailable
 	}
 	owner, revision := h.current.historyVersion()
 	sources, partial, err := h.sources(ctx)
 	if err != nil {
 		return empty, err
 	}
-	skipped, err := h.syncHistory(ctx, tx, sources, owner, revision, hasHan)
+	c.result.Partial = partial
+	delta, upgrade, err := h.readHistoryIndex(ctx, c, sources, owner, revision)
 	if err != nil {
 		return empty, err
 	}
-	var got HistorySearchResult
-	if c != nil {
-		c.result.Partial = partial || skipped
-		if err := searchHistoryIndex(ctx, tx, c, hasHan, nil); err != nil {
-			return empty, err
-		}
-		got = c.finish()
+	if upgrade || delta.changed() {
+		h.startIndexBuild(ctx)
 	}
+	if err := h.mergeHistory(ctx, c, delta); err != nil {
+		return empty, err
+	}
+	if err := h.checkHistoryView(ctx, sources, partial, revision); err != nil {
+		return empty, err
+	}
+	return c.finish(), nil
+}
 
-	// SQLite's lock cannot stop another process changing a JSONL file, or a
-	// tree navigation that moves the live leaf without appending anything.
+func (h *HistoryService) readHistoryIndex(ctx context.Context, c *historySearch, sources []historySource, owner string, revision uint64) (historyDelta, bool, error) {
+	var empty historyDelta
+	db, err := openHistoryIndex(h.indexPath(), false)
+	if err != nil {
+		return empty, false, err
+	}
+	defer db.Close()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return empty, false, err
+	}
+	defer tx.Rollback()
+	var version int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return empty, false, err
+	}
+	switch version {
+	case 0:
+		return empty, false, errHistoryCold
+	case 1, 2:
+	default:
+		return empty, false, errHistoryUnavailable
+	}
+	delta, err := h.historyDelta(ctx, tx, sources, owner, revision)
+	if err != nil {
+		return empty, false, err
+	}
+	if err := searchHistoryIndex(ctx, tx, c, version == 2, delta.exclude); err != nil {
+		return empty, false, err
+	}
+	return delta, version == 1, nil
+}
+
+// Only background jobs take a writer lock. Re-read checkpoints under that
+// lock, since another process may already have completed some of the work.
+func (h *HistoryService) refreshHistoryIndex(ctx context.Context) error {
+	if err := h.checkHistoryScope(ctx); err != nil {
+		return err
+	}
+	db, err := openHistoryIndex(h.indexPath(), true)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var version int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	switch version {
+	case 0:
+		if err := h.importHistory(ctx, tx); err != nil {
+			return err
+		}
+	case 1:
+		if err := upgradeHistoryIndex(ctx, tx); err != nil {
+			return err
+		}
+	case 2:
+	default:
+		return errHistoryUnavailable
+	}
+	// A log can advance during a large projection. Reconcile from the
+	// uncommitted checkpoints, but bound retries on continuously active logs.
+	for range 3 {
+		owner, revision := h.current.historyVersion()
+		sources, partial, err := h.sources(ctx)
+		if err != nil {
+			return err
+		}
+		if err := h.syncHistory(ctx, tx, sources, owner, revision); err != nil {
+			return err
+		}
+		if err := h.checkHistoryView(ctx, sources, partial, revision); err == nil {
+			return tx.Commit()
+		} else if !errors.Is(err, errHistoryUnavailable) {
+			return err
+		}
+	}
+	return errHistoryUnavailable
+}
+
+// SQLite locks cannot prevent a log rewrite or an in-memory leaf change.
+func (h *HistoryService) checkHistoryView(ctx context.Context, sources []historySource, partial bool, revision uint64) error {
 	after, incomplete, err := h.sources(ctx)
 	if err != nil {
-		return empty, err
+		return err
 	}
 	if incomplete != partial || !slices.EqualFunc(sources, after, sameHistorySource) || h.current.Revision() != revision {
-		return empty, errHistoryUnavailable
+		return errHistoryUnavailable
 	}
-	if err := tx.Commit(); err != nil {
-		return empty, err
-	}
-	return got, nil
+	return ctx.Err()
 }
 
 func sameHistorySource(a, b historySource) bool {

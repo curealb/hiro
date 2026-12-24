@@ -29,7 +29,7 @@ func (b *HistoryIndexBuilder) NewService(current *Session, cwd string) *HistoryS
 func (h *HistoryService) startIndexBuild(ctx context.Context) {
 	if ctx.Err() == nil {
 		h.builder.start(h.indexPath(), func(ctx context.Context) {
-			_, _ = h.indexedSearch(ctx, nil)
+			_ = h.refreshHistoryIndex(ctx)
 		})
 	}
 }
@@ -51,6 +51,9 @@ func (b *HistoryIndexBuilder) start(path string, build func(context.Context)) {
 		build(b.ctx)
 	})
 }
+
+// Wait drains outstanding work once the caller has stopped issuing searches.
+func (b *HistoryIndexBuilder) Wait() { b.wg.Wait() }
 
 // Close prevents new work and waits for any in-flight transaction to roll back.
 func (b *HistoryIndexBuilder) Close() {

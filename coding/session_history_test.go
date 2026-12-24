@@ -91,6 +91,7 @@ func TestHistoryToolsAgentLoop(t *testing.T) {
 	if json.Unmarshal([]byte(results[0].Text()), &search) != nil || len(search.Matches) != 1 || search.Matches[0].EntryID != id {
 		t.Fatal(results[0].Text())
 	}
+	s.historyBuilder.Wait()
 	if files, err := filepath.Glob(filepath.Join(dir, ".hiro-history", "*.sqlite")); err != nil || len(files) != 1 {
 		t.Fatalf("missing project history index: %v %v", files, err)
 	}
