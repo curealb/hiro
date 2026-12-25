@@ -45,9 +45,9 @@ func TestCompactionArgCompletionsIncludeDescriptions(t *testing.T) {
 		}
 	}
 
-	filtered := m.compactionArgCompletions("lay")
+	filtered := m.compactionArgCompletions("multi")
 	if len(filtered) != 1 || filtered[0].Value != string(CompactionStrategyLayered) {
-		t.Fatalf("expected 'lay' to match layered strategy, got %+v", filtered)
+		t.Fatalf("expected 'multi' to match multi-tier strategy, got %+v", filtered)
 	}
 }
 
@@ -65,19 +65,27 @@ func TestCompactionCommandHeadlessInspectAndSwitch(t *testing.T) {
 	if err := reg.DispatchHeadless(sc, "/compaction", nil); err != nil {
 		t.Fatalf("inspect failed: %v", err)
 	}
-	if len(outputs) != 1 || !strings.Contains(outputs[0], "Current compaction strategy: summary") || !strings.Contains(outputs[0], "layered") {
+	if len(outputs) != 1 || !strings.Contains(outputs[0], "Current compaction strategy: full-summary") || !strings.Contains(outputs[0], "multi-tier") {
 		t.Fatalf("unexpected inspect output: %v", outputs)
 	}
 
 	outputs = nil
-	if err := reg.DispatchHeadless(sc, "/compaction layered", nil); err != nil {
-		t.Fatalf("switch to layered failed: %v", err)
+	if err := reg.DispatchHeadless(sc, "/compaction multi-tier", nil); err != nil {
+		t.Fatalf("switch to multi-tier failed: %v", err)
 	}
 	if active != CompactionStrategyLayered {
-		t.Fatalf("expected strategy=layered, got %q", active)
+		t.Fatalf("expected strategy=multi-tier, got %q", active)
 	}
-	if len(outputs) != 1 || !strings.Contains(outputs[0], "Compaction strategy: layered") {
+	if len(outputs) != 1 || !strings.Contains(outputs[0], "Compaction strategy: multi-tier") {
 		t.Fatalf("unexpected switch output: %v", outputs)
+	}
+
+	// Legacy aliases remain accepted for backwards compatibility.
+	if err := reg.DispatchHeadless(sc, "/compaction summary", nil); err != nil || active != CompactionStrategySummary {
+		t.Fatalf("expected legacy alias 'summary' to map to full-summary, got active=%q err=%v", active, err)
+	}
+	if err := reg.DispatchHeadless(sc, "/compaction layered", nil); err != nil || active != CompactionStrategyLayered {
+		t.Fatalf("expected legacy alias 'layered' to map to multi-tier, got active=%q err=%v", active, err)
 	}
 
 	if err := reg.DispatchHeadless(sc, "/compaction unknown", nil); err == nil {
@@ -119,7 +127,7 @@ func TestCompactionCommandInteractiveSelector(t *testing.T) {
 	if active != CompactionStrategyLayered {
 		t.Fatalf("expected strategy=layered after selector choice, got %q", active)
 	}
-	if !strings.Contains(status, "layered") {
-		t.Fatalf("expected status message mentioning layered, got %q", status)
+	if !strings.Contains(status, "multi-tier") {
+		t.Fatalf("expected status message mentioning multi-tier, got %q", status)
 	}
 }

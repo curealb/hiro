@@ -11,11 +11,15 @@ import (
 type CompactionStrategy string
 
 const (
-	// CompactionStrategySummary is the original PiG single-tier LLM summary compaction.
-	CompactionStrategySummary CompactionStrategy = "summary"
-	// CompactionStrategyLayered is the Claude Code-style layered compaction
-	// (micro-compaction of old tool results + LLM summary fallback + circuit breaker).
-	CompactionStrategyLayered CompactionStrategy = "layered"
+	// CompactionStrategySummary is the single-tier full LLM summary compaction.
+	CompactionStrategySummary CompactionStrategy = "full-summary"
+	// CompactionStrategyLayered is the multi-tier compaction
+	// (micro-compaction -> rolling session memory -> LLM summary fallback + circuit breaker).
+	CompactionStrategyLayered CompactionStrategy = "multi-tier"
+
+	// Semantic aliases matching the canonical strategy names.
+	CompactionStrategyFullSummary = CompactionStrategySummary
+	CompactionStrategyMultiTier   = CompactionStrategyLayered
 )
 
 // CompactionStrategyOption describes one selectable compaction strategy for
@@ -30,12 +34,12 @@ var compactionStrategyOptions = []CompactionStrategyOption{
 	{
 		Strategy:    CompactionStrategySummary,
 		Label:       string(CompactionStrategySummary),
-		Description: "Original single-tier LLM summary compaction",
+		Description: "Single-tier full LLM summary compaction",
 	},
 	{
 		Strategy:    CompactionStrategyLayered,
 		Label:       string(CompactionStrategyLayered),
-		Description: "Claude Code-style layered compaction (microCompact + summary + circuit breaker)",
+		Description: "Multi-tier compaction (micro-compact -> rolling session memory -> LLM summary + circuit breaker)",
 	},
 }
 
@@ -46,12 +50,13 @@ func CompactionStrategyOptions() []CompactionStrategyOption {
 	return out
 }
 
-// ParseCompactionStrategy parses a strategy name (case-insensitive).
+// ParseCompactionStrategy parses a strategy name (case-insensitive),
+// accepting legacy aliases ("summary" -> "full-summary", "layered" -> "multi-tier").
 func ParseCompactionStrategy(raw string) (CompactionStrategy, bool) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case string(CompactionStrategySummary):
+	case string(CompactionStrategySummary), "summary":
 		return CompactionStrategySummary, true
-	case string(CompactionStrategyLayered):
+	case string(CompactionStrategyLayered), "layered":
 		return CompactionStrategyLayered, true
 	default:
 		return "", false

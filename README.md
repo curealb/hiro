@@ -24,8 +24,9 @@ coding.Session.Prompt()                     coding/session_prompt.go, coding/ses
 | 模块 | 核心能力 | 主要目录 / 文件 |
 | --- | --- | --- |
 | 会话与树状投影 | 追加式 JSONL 会话日志、分支切换、非破坏性上下文编辑与投影重放 | `internal/codingagent/session_manager*.go`、`coding/session.go` |
-| 多层上下文压缩 | 支持 `/compaction <summary\|layered>` 动态切换：原生全量摘要，或三层分层压缩（Tier-1 零成本微压缩 → Tier-2 滚动会话记忆复用 → Tier-3 LLM 摘要兜底）+ 连续失败熔断器 | `internal/codingagent/compaction/`、`coding/session_compaction_*.go` |
+| 多层上下文压缩 | 支持 `/compaction <full-summary\|multi-tier>` 动态切换（兼容旧别名 `summary` / `layered`）：全量摘要，或三层压缩（Tier-1 零成本微压缩 → Tier-2 滚动会话记忆复用 → Tier-3 LLM 摘要兜底）+ 连续失败熔断器 | `internal/codingagent/compaction/`、`coding/session_compaction_*.go` |
 | 记忆系统 | 跨会话项目长期记忆（`MEMORY.md` 200 行 / 25 KB 双限截断 + 主题文件 + 系统提示注入）、单会话滚动笔记（`session-memory/<sessionID>.md`），以及回合结束后台自动更新与提取 | `internal/codingagent/memory/`、`coding/session_memory_*.go` |
+| [跨会话历史检索](#跨会话历史检索) | 按需搜索对话、命令和工具输出，按条目 ID 回读 JSONL 原文。SQLite FTS5 索引在后台增量更新，支持单字和双字中文检索 | [工具注册](coding/session_history.go)、[搜索](internal/codingagent/history_search.go)、[回读](internal/codingagent/history_read.go)、[后台索引](internal/codingagent/history_build.go) |
 | 进程内 Subagent | 内置 `general-purpose` / `explore` / `plan` 角色 + 分层 Markdown 定义（`~/.hiro/agent/agents/*.md`、`<cwd>/.hiro/agents/*.md`）、工具白/黑名单与防递归隔离、后台异步任务与 `<task-notification>` 回传、独立 usage 记账 | `internal/codingagent/subagent/`、`internal/codingagent/tools/subagent.go`、`coding/session_subagent.go` |
 | 本地轻量沙箱 | Linux `bubblewrap` 命名空间隔离（只读根文件系统、工作区可写绑定、敏感目录遮蔽、PID/UTS/IPC/网络隔离）、宿主机域名白名单 HTTP/HTTPS 正向代理、违规日志与 `stderr` 失败标注，通过 `BashTool.SpawnHook` 接入 | `internal/codingagent/sandbox/`、`coding/session_sandbox.go` |
 | 权限与审批 | `Tool` / `Tool(pattern)` 规则语法（`Deny → Ask → Allow`）、5 种权限模式（`default` / `acceptEdits` / `plan` / `bypassPermissions` / `dontAsk`）、交互审批与会话动态白名单、与沙箱联动的 `AutoAllowBashIfSandboxed` | `internal/codingagent/permissions/`、`coding/session_permissions.go` |
@@ -37,6 +38,8 @@ coding.Session.Prompt()                     coding/session_prompt.go, coding/ses
 
 ### 构建与运行
 
+需要 Go 1.27 或更高版本。从仓库根目录运行以下命令。
+
 ```bash
 # 构建 hiro 可执行文件
 GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
@@ -45,11 +48,41 @@ GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
 ./bin/hiro
 ```
 
-常用会话命令：
-- `/compaction`：查看并切换上下文压缩策略（`summary` / `layered`）
-- `/sprite`：切换终端内联角色形象
-- `/purge`：管理 DeepSeek 严格模式系统提示词（模板位于 `~/.hiro/agent/purge/deepseek/`）
-- `/exit`：退出当前会话
+首次进入交互式设置时，可以用方向键选择头像，按 Enter 确认，再选择是否分享匿名使用数据。按 Esc 可跳过设置。
+
+| 会话命令 | 用途 |
+| --- | --- |
+| `/compaction` | 查看或切换上下文压缩策略（`full-summary` / `multi-tier`） |
+| `/sprite` | 切换终端角色形象 |
+| `/purge` | 管理 DeepSeek 严格模式系统提示词。默认模板目录为 `~/.hiro/agent/purge/deepseek/`，参见[示例](examples/purge/) |
+| `/exit` | 退出当前会话 |
+
+### 跨会话历史检索
+
+项目记忆适合保存长期约定。要找回某次排障时实际运行的命令或当时的报错，可以让 Agent 直接查历史会话。
+
+历史检索**默认关闭**。在原工作目录启动持久化会话，用 `+` 将两个工具追加到默认工具集。
+
+```bash
+./bin/hiro --tools +history_search,+history_read
+```
+
+也可以在设置的 `defaultTools` 列表中追加 `"+history_search"` 和 `"+history_read"`。临时会话无法使用这两个工具。
+
+启用后，可以用自然语言提问。
+
+> 上次排查内存泄漏时，哪条命令能稳定复现问题？请核对当时的工具输出，只给出命令和证据，不要重新执行。
+
+1. `history_search` 按字面子串搜索，例如“内存泄漏”。结果按时间从新到旧排列，包含片段、`sessionId` 和 `entryId`。
+2. `history_read` 用 `sessionId` 和 `entryIds` 回读命中位置附近的原文，配对工具调用和返回结果，区分建议过的命令和实际执行过的命令。
+
+两个工具只访问与当前会话使用**同一存储目录和工作目录**的持久化会话。每个会话只读当前分支，包括常规压缩前仍可见的记录。已删除或替换的内容不会通过历史工具恢复。
+
+首次搜索会触发后台建库，索引保存在会话存储目录的 `.hiro-history/` 下。搜索无需等待建库、升级或增量更新完成，索引不可用或尚未同步时会按需查询 JSONL 原文。
+
+**检索结果可能随下一次请求发送给模型。** 工具会遮盖常见凭据并限制返回长度，但仍可能漏掉敏感信息。请妥善保护原始日志和本地索引。
+
+详见[工具参数、索引维护与性能基准](test/historybench/README.md)和 [SQLite FTS5 对照实验](test/historybench/fts5.md)。
 
 ### 运行测试与静态检查
 
@@ -62,6 +95,9 @@ GOTOOLCHAIN=local go test ./internal/codingagent/sandbox/...
 GOTOOLCHAIN=local go test ./internal/codingagent/permissions/...
 GOTOOLCHAIN=local go test ./internal/codingagent/planmode/...
 GOTOOLCHAIN=local go test ./internal/codingagent/editguard/...
+
+# 离线验证历史搜索、原文回读和 SQLite 索引（使用合成会话，无需 API 密钥）
+GOTOOLCHAIN=local go test -tags historyfts5 ./coding ./internal/codingagent ./test/historybench -run '^TestHistory' -count=1
 
 # 运行 Session 集成测试（含 WSL2/Linux bwrap 端到端测试）
 GOTOOLCHAIN=local go test ./coding/...
