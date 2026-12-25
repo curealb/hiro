@@ -6,7 +6,18 @@ SPDX-License-Identifier: MIT
 
 This file records third-party software that PiG distributes in its source tree or embeds in its output. The release SBOM records dependencies compiled or packaged for each release.
 
-The canonical license texts for the components below are in `LICENSES/`.
+The canonical license texts are in `LICENSES/` unless indicated below.
+
+## DeepSeek Harness
+
+The browser interface in `web/src/harness/` adapts components and styles from the
+[DeepSeek Harness client](https://github.com/deepseek-ai/deepseek-harness/tree/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/client),
+including the application layout, sidebar, conversation composer, message and
+tool rows, approval cards, UI primitives and theme.
+
+Copyright (c) 2026 DeepSeek. Distributed under the [MIT license](web/src/harness/LICENSE).
+The embedded browser bundle includes [this notice](internal/webui/dist/deepseek-harness-LICENSE.txt)
+and [licenses for its npm dependencies](internal/webui/dist/licenses.md).
 
 ## pi-purge 0.3.0
 

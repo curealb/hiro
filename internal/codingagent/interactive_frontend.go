@@ -187,9 +187,7 @@ func (m *InteractiveMode) frontendSurfaceHooks() tui.SurfaceHooks {
 	}
 }
 
-// frontendMarkCache keeps PiG's mark, the pig head of the active sprite, with
-// the sprite and the color mode it was built from, so a frame rebuilds it
-// only after one of them changed.
+// frontendMarkCache rebuilds the mark only when the active sprite or color mode changes.
 type frontendMarkCache struct {
 	variant piglogin.Variant
 	mode    tui.TerminalColorMode
@@ -207,8 +205,7 @@ func (c *frontendMarkCache) read() frontend.Mark {
 	return c.mark
 }
 
-// headMark is the variant's pig head as HeadLines draws it in mode: its
-// opaque pixels, each in the color its half block takes.
+// headMark returns the sprite's opaque pixels in the colors used by HeadLines.
 func headMark(variant piglogin.Variant, mode tui.TerminalColorMode) frontend.Mark {
 	head := piglogin.HeadPixels(variant)
 	pixels := make([]frontend.MarkPixel, len(head))

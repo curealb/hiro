@@ -21,12 +21,17 @@ var (
 	spriteB64Cache = map[string]string{}
 )
 
+// SpriteImagePNG reads the original image shared by the terminal and browser.
+func SpriteImagePNG(id string) ([]byte, error) {
+	return embeddedSpritesFS.ReadFile("sprites/" + id + ".png")
+}
+
 // SpriteImageBase64 returns the base64-encoded lossless 192x208 PNG for variant,
 // if a high-resolution embedded sprite exists for its ID.
 func SpriteImageBase64(variant Variant) (string, tui.ImageDimensions, bool) {
 	id := variant.ID
 	if id == "" {
-		id = Default().ID
+		id = DefaultID
 	}
 	spriteB64Mu.RLock()
 	cached, ok := spriteB64Cache[id]
@@ -35,7 +40,7 @@ func SpriteImageBase64(variant Variant) (string, tui.ImageDimensions, bool) {
 		return cached, tui.ImageDimensions{WidthPx: spritePNGWidth, HeightPx: spritePNGHeight}, true
 	}
 
-	raw, err := embeddedSpritesFS.ReadFile("sprites/" + id + ".png")
+	raw, err := SpriteImagePNG(id)
 	if err != nil {
 		return "", tui.ImageDimensions{}, false
 	}

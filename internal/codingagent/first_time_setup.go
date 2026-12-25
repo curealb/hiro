@@ -45,8 +45,8 @@ var firstTimeSetupAnalyticsOptions = []struct {
 }
 
 // FirstTimeSetupComponent is the first-time setup dialog: sprite (when pig-login is linked) and analytics opt-in.
-// pig divergence (D88): the dialog's logo is the pig head of the sprite in view, not Pi's piLogoLines, and a sprite step
-// precedes the analytics step; its options are the built-in sprites, then the extension-registered ones (piglogin.All).
+// pig divergence (D88): the dialog previews the highlighted sprite before the analytics step.
+// The built-in sprites precede the extension-registered ones (piglogin.All).
 type FirstTimeSetupComponent struct {
 	*tui.Container
 	step           firstTimeSetupStep

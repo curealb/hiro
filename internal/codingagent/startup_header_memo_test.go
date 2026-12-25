@@ -4,7 +4,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/coding/piglogin"
 	"github.com/Pi-in-Go/PiG/tui"
 )
@@ -41,22 +40,7 @@ func freshBuiltInHeader(state headerMemoState, width int) ([]string, builtInHead
 
 func registerHeaderMemoSprite(t *testing.T, body string) {
 	t.Helper()
-	definition, err := extension.ValidateSpriteDefinition(extension.SpriteDefinition{
-		ID: "memo-pig", Name: "Memo PiG", Tagline: "Registered by a header memo test.",
-		Mascot: []string{
-			"................", "...OOOO..OOOO...", "...OeeO..OeeO...", "..OeePPPPPPeeO..",
-			".OPPPpPPPPpPPPO.", ".OPPWWPPPPWWPPO.", ".OPPWKPPPPKWPPO.", ".OPbbPssssPbbPO.",
-			".OPPPsKssKsPPPO.", ".OPPPPssssPPPPO.", ".OPPPPPPPPPPPPO.", "..OPPPPPPPPPPO..",
-			"...OOOOOOOOOO...", "................",
-		},
-		Palette: map[string]string{
-			"O": "#18141E", "K": "#18141E", "W": "#FFFFFF", "P": body,
-			"p": "#8FB2F5", "s": "#3D6BC4", "b": "#F49AA6", "e": "#4A7BD8",
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	definition := stripeSprite(t, "memo-stripe", body)
 	if err := piglogin.Register("header-memo-test", definition); err != nil {
 		t.Fatal(err)
 	}
@@ -112,12 +96,12 @@ func TestBuiltInHeaderRedrawsWhenAnInputChanges(t *testing.T) {
 		}},
 		{"registered sprite", func() {
 			registerHeaderMemoSprite(t, "#5B8DEF")
-			if err := piglogin.Activate("memo-pig"); err != nil {
+			if err := piglogin.Activate("memo-stripe"); err != nil {
 				t.Fatal(err)
 			}
 		}},
 		{"registered sprite replaced", func() { registerHeaderMemoSprite(t, "#D94F70") }},
-		// No frame between the two calls, so the sprite ID drawn stays memo-pig: only the revision tells the new sprite.
+		// No frame between the two calls, so the sprite ID drawn stays memo-stripe: only the revision tells the new sprite.
 		{"registered sprite unregistered and registered again", func() {
 			piglogin.Unregister("header-memo-test")
 			registerHeaderMemoSprite(t, "#3FA34D")

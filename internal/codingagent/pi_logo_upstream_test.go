@@ -22,10 +22,9 @@ import (
 )
 
 // Upstream draws the pi logo (pi-logo.ts, 4 cells by 2 lines) at the start of the header's first two lines, the version
-// beside its first line and the first line of key hints beside its second (interactive-mode.ts:998-1006). D2 draws PiG's
-// pig head there instead, piglogin.HeadCells cells by piglogin.HeadRows lines, with the header's next lines beside its
-// other lines, or the one-line text mark in the logo's slot where the head cannot be drawn. The heads are asserted against
-// the goldens in coding/piglogin/testdata.
+// beside its first line and the first line of key hints beside its second (interactive-mode.ts:998-1006). D2 draws the selected
+// sprite there instead, piglogin.HeadCells cells by piglogin.HeadRows lines, with the header's next lines beside its
+// other lines, or the one-line text mark in the logo's slot where the head cannot be drawn. The expected rows come from piglogin.HeadLines.
 
 func newHeaderMode(t *testing.T) *InteractiveMode {
 	t.Helper()
@@ -81,14 +80,14 @@ func TestPinHeaderTerminalRestoresTheThemeInItsMode(t *testing.T) {
 	}
 }
 
-// isolatePigHome keeps the header from reading the sprite the developer chose in the real $PIG_HOME.
+// isolatePigHome keeps the header from reading the sprite the developer chose in the real $HIRO_HOME.
 func isolatePigHome(t *testing.T) {
 	t.Helper()
-	t.Setenv("PIG_HOME", t.TempDir())
+	t.Setenv("HIRO_HOME", t.TempDir())
 	piglogin.Refresh()
 }
 
-// headGolden is a sprite's pig head as the sprite's own art defines it: piglogin.HeadLines draws the HeadRows lines the built-in
+// headGolden is the selected sprite as the header draws it: piglogin.HeadLines draws the HeadRows lines the built-in
 // header must show, whatever renders the header.
 func headGolden(t *testing.T, id string) []string {
 	t.Helper()
@@ -106,7 +105,7 @@ func headGolden(t *testing.T, id string) []string {
 func textMark(t *testing.T, variant piglogin.Variant, mode tui.TerminalColorMode) string {
 	t.Helper()
 	mark := piglogin.TextMark(variant, mode)
-	if widthx.VisibleWidth(mark) != piglogin.TextMarkWidth || stripANSITest(mark) != "PiG." {
+	if widthx.VisibleWidth(mark) != piglogin.TextMarkWidth || stripANSITest(mark) != "Hiro" {
 		t.Fatalf("TextMark(%q, %s) = %q", variant.ID, mode, mark)
 	}
 	return mark
@@ -167,7 +166,7 @@ func assertNoPiLogo(t *testing.T, label string, raw []string) {
 }
 
 // pi-logo.ts:36-39 (Pi 1.0.0): the text fallback for the logo is "Pi" with the logo's coral and yellow, in the terminal's color mode. Upstream has no test for it; these cases assert the sequence the source defines.
-// pig divergence (D2): the text fallback is the bold "PiG." text mark of the active sprite, not Pi's coral and yellow "Pi".
+// pig divergence (D2): the text fallback is the bold "Hiro" text mark of the active sprite, not Pi's coral and yellow "Pi".
 func TestPiWordmarkUpstream(t *testing.T) {
 	isolatePigHome(t)
 	for _, mode := range []tui.TerminalColorMode{tui.TerminalColorModeTrueColor, tui.TerminalColorMode256} {
@@ -204,7 +203,7 @@ func TestBuiltInHeaderOnboardingWithHeaderOnlyQuietStartupUpstream(t *testing.T)
 		setUpstreamQuietStartup(t, m, tc.quietStartup)
 		m.restoreBuiltInHeader()
 		lines := strings.Split(stripANSITest(strings.Join(m.extHeader.Render(100), "\n")), "\n")
-		// The onboarding line is the header's third, beside the pig head (D2).
+		// The onboarding line is the header's third, beside the sprite (D2).
 		if len(lines) < 3 || !strings.Contains(lines[2], "Press") {
 			t.Fatalf("quietStartup %v: header = %q", tc.quietStartup, lines)
 		}
@@ -221,16 +220,16 @@ const pressLine = "Press ctrl+o to show full startup help and loaded resources."
 // onboardingLine is the self-help line of the built-in header; a build that strips docs has no docs to look up (startup_header.go).
 func onboardingLine() string {
 	if pigstrip.Has(pigstrip.ListFeatures, pigstrip.Docs) {
-		return "PiG can explain its own features. Ask it how to use or extend PiG."
+		return "Hiro can explain its own features. Ask it how to use or extend Hiro."
 	}
-	return "PiG can explain its own features and look up its docs. Ask it how to use or extend PiG."
+	return "Hiro can explain its own features and look up its docs. Ask it how to use or extend Hiro."
 }
 
-// D2: the pig head takes Pi's logo slot. Its first line carries the version and its other lines the header's next lines,
+// D2: the sprite takes Pi's logo slot. Its first line carries the version and its other lines the header's next lines,
 // each wrapped in the cells right of the head, as Pi's logo carries the version and the first hint line; the lines after the
 // head are Pi's, at the padded text's left margin. Where nothing wraps the expanded header has Pi's 22 lines; the compact
 // header is the head's 7 lines, 2 more than Pi's 5.
-func TestBuiltInHeaderDrawsThePigHeadInPisLogoSlot(t *testing.T) {
+func TestBuiltInHeaderDrawsTheSpriteInPisLogoSlot(t *testing.T) {
 	m := newHeaderMode(t)
 	head := headGolden(t, piglogin.DefaultID)
 	for _, tc := range []struct {
@@ -350,7 +349,7 @@ func TestBuiltInHeaderUsesTheHeadAsSoonAsTheVersionFits(t *testing.T) {
 	raw, _ := headerLines(m, fits)
 	assertHead(t, fmt.Sprintf("width %d", fits), raw, headGolden(t, piglogin.DefaultID))
 	raw, lines := headerLines(m, fits-1)
-	if hasHalfBlocks(raw) || !strings.HasPrefix(lines[0], " PiG. v") {
+	if hasHalfBlocks(raw) || !strings.HasPrefix(lines[0], " Hiro v") {
 		t.Errorf("width %d = %q, want the text mark", fits-1, lines[:2])
 	}
 }
@@ -359,7 +358,7 @@ func TestBuiltInHeaderFallsBackToTheTextMarkWhenNarrow(t *testing.T) {
 	m := newHeaderMode(t)
 	mark := textMark(t, piglogin.Default(), tui.TerminalColorModeTrueColor)
 	// The widths leave the first line 8, 6 and 2 cells of slack whatever the version string's length.
-	first := " PiG. v" + pigversion.Version
+	first := " Hiro v" + pigversion.Version
 	n := widthx.VisibleWidth(first)
 	for _, width := range []int{n + 8, n + 6, n + 2} {
 		raw, lines := headerLines(m, width)
@@ -400,30 +399,30 @@ func TestBuiltInHeaderWithoutTruecolorUsesTheTextMark(t *testing.T) {
 
 func TestBuiltInHeaderShowsTheSelectedSprite(t *testing.T) {
 	m := newHeaderMode(t)
-	if err := piglogin.Activate("sheriff"); err != nil {
+	if err := piglogin.Activate("hiro-tired"); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := headerLines(m, 100)
-	head := headGolden(t, "sheriff")
-	assertHead(t, "sheriff", raw, head)
-	if hat := "38;2;107;76;58m"; !strings.Contains(strings.Join(raw[:piglogin.HeadRows], ""), hat) {
-		t.Errorf("the sheriff's head has no hat color")
+	head := headGolden(t, "hiro-tired")
+	assertHead(t, "hiro-tired", raw, head)
+	if accent := ";140;200;255m"; !strings.Contains(strings.Join(raw[:piglogin.HeadRows], ""), accent) {
+		t.Errorf("the tired sprite is missing its blue accent")
 	}
 	if strings.Join(head, "") == strings.Join(headGolden(t, piglogin.DefaultID), "") {
-		t.Error("the sheriff draws the default head")
+		t.Error("the tired sprite draws the default pose")
 	}
 }
 
 // /reload restores the built-in header (interactive_commands.go), which reads the saved selection again.
-func TestReloadRendersThePiGHeaderAgain(t *testing.T) {
+func TestReloadRendersTheHiroHeaderAgain(t *testing.T) {
 	m := newHeaderMode(t)
 	root := configroot.Dir()
-	if err := piglogin.SaveVariant(root, "cloud"); err != nil {
+	if err := piglogin.SaveVariant(root, "hiro-sleepy"); err != nil {
 		t.Fatal(err)
 	}
 	m.restoreBuiltInHeader()
 	raw, _ := headerLines(m, 100)
-	assertHead(t, "reload", raw, headGolden(t, "cloud"))
+	assertHead(t, "reload", raw, headGolden(t, "hiro-sleepy"))
 	assertNoPiLogo(t, "reload", raw)
 }
 
@@ -443,7 +442,7 @@ func TestAnotherExtensionStillReplacesTheHeader(t *testing.T) {
 	raw, plain = headerLines(m, 100)
 	assertHead(t, "restore", raw, headGolden(t, piglogin.DefaultID))
 	if !strings.Contains(strings.Join(plain, "\n"), compactHints) {
-		t.Errorf("setHeader(nil) restored %q, want the PiG header", plain)
+		t.Errorf("setHeader(nil) restored %q, want the Hiro header", plain)
 	}
 	assertNoPiLogo(t, "restore", raw)
 }
@@ -495,7 +494,7 @@ func TestPigletSetLoginReplacesTheBuiltInArt(t *testing.T) {
 		t.Errorf("the Piglet's login still carries the built-in version line: %q", plain)
 	}
 	// The selected sprite does not leak through the Piglet's login on a later render.
-	if err := piglogin.Activate("sheriff"); err != nil {
+	if err := piglogin.Activate("hiro-tired"); err != nil {
 		t.Fatal(err)
 	}
 	if again, _ := headerLines(m, 100); strings.Join(again, "\n") != joined {
@@ -503,7 +502,7 @@ func TestPigletSetLoginReplacesTheBuiltInArt(t *testing.T) {
 	}
 	u.SetHeader(nil)
 	raw, _ = headerLines(m, 100)
-	assertHead(t, "restored after setLogin", raw, headGolden(t, "sheriff"))
+	assertHead(t, "restored after setLogin", raw, headGolden(t, "hiro-tired"))
 }
 
 func TestQuietStartupDrawsNoHeader(t *testing.T) {
@@ -540,7 +539,7 @@ func TestBuiltInHeaderUsesTheTextMarkInAppleTerminal(t *testing.T) {
 	t.Cleanup(func() { supportsHalfBlockMark = previous })
 	for _, width := range []int{120, 100, 80} {
 		raw, lines := headerLines(m, width)
-		if got, want := strings.TrimRight(lines[0], " "), " PiG. v"+pigversion.Version; got != want {
+		if got, want := strings.TrimRight(lines[0], " "), " Hiro v"+pigversion.Version; got != want {
 			t.Errorf("width %d first line = %q, want %q", width, got, want)
 		}
 		// interactive-mode.ts withLogo without the logo: `${piWordmark()} v${version}\n${hints}`.
@@ -557,7 +556,7 @@ func TestBuiltInHeaderUsesTheTextMarkInAppleTerminal(t *testing.T) {
 
 // Escape in the /sprite picker dismisses it through the interactive host's custom component, which the built-in
 // pig-login command must treat as no choice rather than report as an extension error. The picker is the host's focused
-// component and draws the pig of the highlighted sprite right after its rows.
+// component and draws the highlighted sprite right after its rows.
 func TestSpritePickerEscapeIsNoErrorThroughTheInteractiveHost(t *testing.T) {
 	isolatePigHome(t)
 	m, _ := newExtensionDialogProbe(t)
@@ -583,11 +582,11 @@ func TestSpritePickerEscapeIsNoErrorThroughTheInteractiveHost(t *testing.T) {
 		}
 	}
 	if row < 0 {
-		t.Fatalf("the focused picker draws no pig beside its rows: %q", widthx.StripAnsi(strings.Join(lines, "\n")))
+		t.Fatalf("the focused picker draws no sprite beside its rows: %q", widthx.StripAnsi(strings.Join(lines, "\n")))
 	}
 	before, _, ok := strings.Cut(lines[row], head[0])
 	if !ok || widthx.VisibleWidth(before) != longestSpriteRowCells()+spritePreviewGapCells {
-		t.Fatalf("the pig does not start a few cells past the longest row: %q", widthx.StripAnsi(lines[row]))
+		t.Fatalf("the sprite does not start a few cells past the longest row: %q", widthx.StripAnsi(lines[row]))
 	}
 
 	if err := m.dispatchKey(context.Background(), "\x1b"); err != nil {
@@ -616,7 +615,7 @@ func waitSpritePickerMounts(t *testing.T, m *InteractiveMode, result <-chan erro
 	for {
 		if focused := m.tuiInst.GetFocusedComponent(); focused != nil && focused != m.editor {
 			// The picker's title is the one /sprite has always shown (coding/piglogin).
-			if strings.Contains(widthx.StripAnsi(strings.Join(focused.Render(100), "\n")), "Choose a PiG sprite") {
+			if strings.Contains(widthx.StripAnsi(strings.Join(focused.Render(100), "\n")), "Choose a Hiro sprite") {
 				return focused
 			}
 		}
@@ -661,14 +660,14 @@ func TestSpriteSetRepaintsTheHeaderThroughTheInteractiveHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := extension.NewContext(t.TempDir(), &ExtUIContext{m: m}, func() error { return nil }, extension.ContextActions{})
-	if err := ext.Commands["sprite"].Handler(extension.WithContext(context.Background(), c), "set sheriff"); err != nil {
+	if err := ext.Commands["sprite"].Handler(extension.WithContext(context.Background(), c), "set hiro-tired"); err != nil {
 		t.Fatal(err)
 	}
 	if repaints == 0 {
 		t.Fatal("/sprite set requested no repaint of the header")
 	}
 	raw, _ := headerLines(m, 100)
-	assertHead(t, "/sprite set sheriff", raw, headGolden(t, "sheriff"))
+	assertHead(t, "/sprite set hiro-tired", raw, headGolden(t, "hiro-tired"))
 }
 
 // expandedHints are Pi's expanded startup hints (interactive-mode.ts expandedInstructions) with the default Linux
@@ -732,10 +731,10 @@ func TestSpritePreviewArtIsTheNativeLoginArt(t *testing.T) {
 	}
 }
 
-// D87: the click area is the drawn pig. For every sprite, every half block the header draws on the head's lines lies in
+// D87: the click area is the drawn sprite. For every sprite, every half block the header draws on the head's lines lies in
 // the recorded logo area (the 16 cells after the padding on the first 7 lines), the text beside it starts after the area
-// and its separating cell, and the area's corners hold the pig's outermost pixels.
-func TestHeaderLogoAreaIsTheDrawnPig(t *testing.T) {
+// and its separating cell, and the area's corners hold the sprite's outermost pixels.
+func TestHeaderLogoAreaIsTheDrawnSprite(t *testing.T) {
 	m := newHeaderMode(t)
 	for _, variant := range piglogin.Variants {
 		if err := piglogin.Activate(variant.ID); err != nil {
@@ -759,7 +758,7 @@ func TestHeaderLogoAreaIsTheDrawnPig(t *testing.T) {
 			}
 		}
 		if maxY != area.rows-1 || maxX-minX+1 > area.columns {
-			t.Fatalf("%s: the pig spans columns %d-%d to line %d, area %+v", variant.ID, minX, maxX, maxY, area)
+			t.Fatalf("%s: the sprite spans columns %d-%d to line %d, area %+v", variant.ID, minX, maxX, maxY, area)
 		}
 		if got := []rune(lines[0])[area.column+area.columns+1]; got != 'v' {
 			t.Fatalf("%s: the version starts with %q after the area, want 'v'", variant.ID, got)
@@ -785,9 +784,9 @@ func TestBuiltInHeaderColorsTheTextMarkInAppleTerminal256(t *testing.T) {
 		t.Errorf("Apple Terminal header has a truecolor sequence or half blocks: %q", raw[0])
 	}
 	if strings.Count(raw[0], "38;5;") < 4 {
-		t.Errorf("Apple Terminal text mark does not color P, i, G and the period: %q", raw[0])
+		t.Errorf("Apple Terminal text mark does not color H, i, r and o: %q", raw[0])
 	}
-	if got := strings.TrimRight(lines[0], " "); got != " PiG. v"+pigversion.Version {
+	if got := strings.TrimRight(lines[0], " "); got != " Hiro v"+pigversion.Version {
 		t.Errorf("first line = %q", got)
 	}
 }

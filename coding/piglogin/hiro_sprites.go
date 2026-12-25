@@ -185,15 +185,3 @@ var sprite_hiro_greet = []string{
 	"....OcCCCCcO....",
 	".....OOOOOO.....",
 }
-
-var (
-	palette_hiro        = hiroSharedPalette
-	palette_hiro_blink  = hiroSharedPalette
-	palette_hiro_walk   = hiroSharedPalette
-	palette_hiro_run    = hiroSharedPalette
-	palette_hiro_wave   = hiroSharedPalette
-	palette_hiro_cheer  = hiroSharedPalette
-	palette_hiro_tired  = hiroSharedPalette
-	palette_hiro_sleepy = hiroSharedPalette
-	palette_hiro_greet  = hiroSharedPalette
-)

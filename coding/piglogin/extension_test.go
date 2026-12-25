@@ -111,7 +111,7 @@ type spriteHarness struct {
 func newSpriteHarness(t *testing.T) *spriteHarness {
 	t.Helper()
 	root := t.TempDir()
-	t.Setenv("PIG_HOME", root)
+	t.Setenv("HIRO_HOME", root)
 	piglogin.Refresh()
 	ext, err := factoryload.LoadExtensionFromFactory(piglogin.Extension, ".", extension.CreateEventBus(), extension.CreateExtensionRuntime(), "builtin:pig-login")
 	if err != nil {
@@ -135,7 +135,7 @@ func TestExtensionRegistersOnlyTheSpriteCommand(t *testing.T) {
 	if len(h.ext.Commands) != 1 || len(h.ext.CommandOrder) != 1 || h.ext.CommandOrder[0] != "sprite" {
 		t.Fatalf("commands = %v, order %v", h.ext.Commands, h.ext.CommandOrder)
 	}
-	if got, want := h.ext.Commands["sprite"].Description, "Select the PiG login sprite."; got != want {
+	if got, want := h.ext.Commands["sprite"].Description, "Select the Hiro login sprite."; got != want {
 		t.Errorf("description = %q, want %q", got, want)
 	}
 	if len(h.ext.Tools) != 0 {
@@ -160,21 +160,21 @@ func TestSpriteListNotifiesEverySprite(t *testing.T) {
 			t.Errorf("line %d = %q, want %q", i, lines[i], want)
 		}
 	}
-	if !strings.HasPrefix(lines[0], "pig-default: PiG: ") {
+	if !strings.HasPrefix(lines[0], "hiro: Shinosawa Hiro: ") {
 		t.Errorf("first line = %q", lines[0])
 	}
 }
 
 func TestSpriteSetPersistsAndSelects(t *testing.T) {
 	h := newSpriteHarness(t)
-	if err := h.run("set green"); err != nil {
+	if err := h.run("set hiro-blink"); err != nil {
 		t.Fatal(err)
 	}
-	if got := piglogin.Active(); got.ID != "green" {
-		t.Fatalf("active = %q, want green", got.ID)
+	if got := piglogin.Active(); got.ID != "hiro-blink" {
+		t.Fatalf("active = %q, want hiro-blink", got.ID)
 	}
-	if got := piglogin.LoadVariant(h.root); got.ID != "green" {
-		t.Fatalf("saved = %q, want green (the games read $PIG_HOME/state/pig-standard/login.json)", got.ID)
+	if got := piglogin.LoadVariant(h.root); got.ID != "hiro-blink" {
+		t.Fatalf("saved = %q, want hiro-blink", got.ID)
 	}
 	if !h.ui.restoredHeader() {
 		t.Fatalf("setHeader calls = %v, want one setHeader(undefined) so the header shows the new sprite now", h.ui.headers)
@@ -188,7 +188,7 @@ func TestSpriteSetUnknownAndUsageErrors(t *testing.T) {
 	if err == nil || err.Error() != want {
 		t.Fatalf("set nope: %v, want %q", err, want)
 	}
-	for _, args := range []string{"set", "list extra", "set green extra", "preview green extra", "bogus", "bogus arg"} {
+	for _, args := range []string{"set", "list extra", "set hiro-blink extra", "preview hiro-blink extra", "bogus", "bogus arg"} {
 		err := h.run(args)
 		if err == nil || err.Error() != "usage: /sprite [list|set <id>|preview [id]|create]" {
 			t.Errorf("%q: %v, want the usage error", args, err)
@@ -211,11 +211,11 @@ func TestSpriteWithoutArgumentsPicksFromTheList(t *testing.T) {
 	if err := h.run(""); err != nil {
 		t.Fatal(err)
 	}
-	if len(h.ui.asked) != 1 || len(h.ui.asked[0]) != len(wantIDs)+1 || h.ui.asked[0][len(wantIDs)] != piglogin.CreateOption || h.ui.titles[0] != "Choose a PiG sprite" {
+	if len(h.ui.asked) != 1 || len(h.ui.asked[0]) != len(wantIDs)+1 || h.ui.asked[0][len(wantIDs)] != piglogin.CreateOption || h.ui.titles[0] != "Choose a Hiro sprite" {
 		t.Fatalf("asked %v with %v", h.ui.titles, h.ui.asked)
 	}
-	if got := piglogin.Active(); got.ID != "mint" {
-		t.Fatalf("active = %q, want mint", got.ID)
+	if got := piglogin.Active(); got.ID != "hiro-run" {
+		t.Fatalf("active = %q, want hiro-run", got.ID)
 	}
 	if !h.ui.restoredHeader() {
 		t.Fatalf("setHeader calls = %v, want one setHeader(undefined)", h.ui.headers)
@@ -256,28 +256,28 @@ func TestSpritePickerDismissedAndBroken(t *testing.T) {
 func TestSpriteSetReportsAFailureToSave(t *testing.T) {
 	h := newSpriteHarness(t)
 	// A file where the state directory belongs.
-	t.Setenv("PIG_HOME", h.root+"/file")
+	t.Setenv("HIRO_HOME", h.root+"/file")
 	if err := writeFile(h.root + "/file"); err != nil {
 		t.Fatal(err)
 	}
 	piglogin.Refresh()
-	err := h.run("set green")
+	err := h.run("set hiro-blink")
 	if err == nil {
 		t.Fatal("a failed save returned no error")
 	}
-	if got := piglogin.Active(); got.ID == "green" {
+	if got := piglogin.Active(); got.ID == "hiro-blink" {
 		t.Error("the sprite was selected although it could not be saved")
 	}
 }
 
-// `/sprite preview` shows a sprite's full art (wordmark and pig), name and tagline in an overlay, the active sprite without
+// `/sprite preview` shows a sprite's full art (wordmark and sprite), name and tagline in an overlay, the active sprite without
 // an argument; any key closes it, and it does not change the saved sprite.
 func TestSpritePreviewShowsTheFullArt(t *testing.T) {
 	h := newSpriteHarness(t)
-	if err := h.run("set mint"); err != nil {
+	if err := h.run("set hiro-run"); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ args, want string }{{"preview", "mint"}, {"preview kratos", "kratos"}} {
+	for _, tc := range []struct{ args, want string }{{"preview", "hiro-run"}, {"preview hiro-cheer", "hiro-cheer"}} {
 		h.ui.customs = nil
 		if err := h.run(tc.args); err != nil {
 			t.Fatalf("%s: %v", tc.args, err)
@@ -298,7 +298,7 @@ func TestSpritePreviewShowsTheFullArt(t *testing.T) {
 			t.Fatalf("%s: the preview lacks the name and tagline or a key did not close it", tc.args)
 		}
 	}
-	if got := piglogin.LoadVariant(h.root); got.ID != "mint" {
+	if got := piglogin.LoadVariant(h.root); got.ID != "hiro-run" {
 		t.Errorf("preview changed the saved sprite to %q", got.ID)
 	}
 	h.ui.customs = nil

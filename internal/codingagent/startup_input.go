@@ -67,7 +67,7 @@ func hiddenSubmitCommand(text string) string {
 		return "arminsayshi"
 	case "/dementedelves":
 		return "dementedelves"
-	// pig divergence (D87): /splash replays PiG's fullscreen pig sprite startup splash on demand.
+	// pig divergence (D87): /splash replays the fullscreen startup animation.
 	case "/splash":
 		return "splash"
 	}

@@ -736,7 +736,7 @@ type Settings struct {
 	// RadiusIntroShown records whether the Pi to Radius startup animation has played.
 	// Mirrors upstream settings.radiusIntroShown (settings-schema.ts).
 	RadiusIntroShown *bool `json:"radiusIntroShown,omitempty"`
-	// StartupSplash controls PiG's one-time fullscreen 3D pig sprite startup splash. Nil means true.
+	// StartupSplash controls the one-time fullscreen animation of the selected sprite. Nil means true.
 	// pig divergence (D87): replaces Pi's Radius startup promotional animation.
 	StartupSplash *bool `json:"startupSplash,omitempty"`
 	// ExtensionChangelogVersions records the last changelog version seen per extension package, keyed by GetSourcePackageKey.

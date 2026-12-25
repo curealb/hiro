@@ -43,7 +43,7 @@ var raceTestBinary = &sharedTestBinary{race: true}
 // Both variants use the Go build cache but retain distinct compile flags. Consumers own processes and homes, not the immutable executable. The build ends when it finishes or when ctx ends at the go test deadline: its length is what the host needs to link pig, so no fixed bound fits it, and a starved host fails with the deadline named instead of with a killed go command.
 func compilePigBinary(ctx context.Context, release, race bool) (string, error) {
 	name := "pig"
-	// -pgo=off: the allocation and startup gates measure the committed source. The default -pgo=auto picks up a cmd/pig/default.pgo that is not tracked (a developer's profile), and a PGO build inlines and escapes differently: one more turn measured 306 KB with a profile and 316-320 KB without.
+	// -pgo=off keeps local profiles in cmd/hiro out of allocation and startup tests.
 	args := []string{"build", "-pgo=off"}
 	if release {
 		name = "pig-release"
@@ -59,7 +59,7 @@ func compilePigBinary(ctx context.Context, release, race bool) (string, error) {
 	}
 	out := testExecutable(filepath.Join(binDir, name))
 	cmd := exec.CommandContext(ctx, "go", append(args, "-o", out, ".")...)
-	cmd.Dir = filepath.Join(fixtureSourceRoot, "cmd", "pig")
+	cmd.Dir = filepath.Join(fixtureSourceRoot, "cmd", "hiro")
 	if release {
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	}

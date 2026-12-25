@@ -695,8 +695,7 @@ func (m *InteractiveMode) setBuiltInHeader(expanded bool) {
 		m.builtInHeaderShowDetails, m.builtInHeaderBuilt = showDetails, true
 	}
 	m.toolMu.Unlock()
-	// pig divergence (D2): the built-in header draws the saved PiG sprite. Reading it here, off the render loop, picks up a
-	// selection a game or another PiG wrote since startup (/reload restores the built-in header).
+	// pig divergence (D2): refresh the saved sprite outside the render loop so /reload picks up changes made by another process.
 	piglogin.Refresh()
 	piglogin.Active()
 	m.extHeader.SetRendererWithMouse(m.renderBuiltInHeader, m.handleBuiltInHeaderMouse, m.builtInHeaderClickArea, m.builtInHeaderUnchanged)

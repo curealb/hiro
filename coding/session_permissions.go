@@ -49,7 +49,7 @@ func (s *Session) PermissionApprover() *permissions.Approver {
 	return s.permissionApprover
 }
 
-func (s *Session) permissionBeforeToolCallHook(ctx context.Context, _ string, toolName string, args json.RawMessage) agent.ToolCallHookResult {
+func (s *Session) permissionBeforeToolCallHook(ctx context.Context, toolCallID, toolName string, args json.RawMessage) agent.ToolCallHookResult {
 	approver := s.PermissionApprover()
 	if approver == nil {
 		return agent.ToolCallHookResult{}
@@ -59,9 +59,10 @@ func (s *Session) permissionBeforeToolCallHook(ctx context.Context, _ string, to
 	sandboxed := s.isCommandSandboxedForPermissions(toolName, subject)
 
 	dec, _ := approver.Authorize(ctx, permissions.Request{
-		ToolName:  toolName,
-		Subject:   subject,
-		Sandboxed: sandboxed,
+		ToolCallID: toolCallID,
+		ToolName:   toolName,
+		Subject:    subject,
+		Sandboxed:  sandboxed,
 	})
 	s.recordToolDecision(toolName, dec.Source, dec.Behavior == permissions.BehaviorDeny)
 	if dec.Behavior == permissions.BehaviorDeny {

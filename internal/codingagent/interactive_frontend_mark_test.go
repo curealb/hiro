@@ -16,7 +16,7 @@ import (
 	"github.com/Pi-in-Go/PiG/tui"
 )
 
-// headCell is one half-block cell of a pig head as HeadLines draws it: a space, or the foreground and optional
+// headCell is one half-block cell of a sprite as HeadLines draws it: a space, or the foreground and optional
 // background SGR colors and the half block, then a reset.
 var headCell = regexp.MustCompile(`^(?: |\x1b\[38;(2;\d+;\d+;\d+|5;\d+)m(?:\x1b\[48;(2;\d+;\d+;\d+|5;\d+)m)?([▀▄])\x1b\[0m)`)
 
@@ -47,7 +47,7 @@ func sgrHex(t *testing.T, arg string) string {
 	return ""
 }
 
-// drawnHeadMark reads a pig head back out of the half-block lines the startup header draws (piglogin.HeadLines): each
+// drawnHeadMark reads a sprite back out of the half-block lines the startup header draws (piglogin.HeadLines): each
 // opaque pixel, in row-major order, in the color its SGR sequence selects.
 func drawnHeadMark(t *testing.T, variant piglogin.Variant, mode tui.TerminalColorMode) frontend.Mark {
 	t.Helper()
@@ -84,21 +84,13 @@ func drawnHeadMark(t *testing.T, variant piglogin.Variant, mode tui.TerminalColo
 	return mark
 }
 
-// markTestSprite is an extension's sprite: a blue pig.
-func markTestSprite(t *testing.T) extension.ValidatedSpriteDefinition {
+// stripeSprite is a two-color extension sprite independent of the built-in artwork.
+func stripeSprite(t *testing.T, id, color string) extension.ValidatedSpriteDefinition {
 	t.Helper()
 	definition, err := extension.ValidateSpriteDefinition(extension.SpriteDefinition{
-		ID: "mark-test-pig", Name: "Mark Test PiG", Tagline: "Registered by an extension.",
-		Mascot: []string{
-			"................", "...OOOO..OOOO...", "...OeeO..OeeO...", "..OeePPPPPPeeO..",
-			".OPPPpPPPPpPPPO.", ".OPPWWPPPPWWPPO.", ".OPPWKPPPPKWPPO.", ".OPbbPssssPbbPO.",
-			".OPPPsKssKsPPPO.", ".OPPPPssssPPPPO.", ".OPPPPPPPPPPPPO.", "..OPPPPPPPPPPO..",
-			"...OOOOOOOOOO...", "................",
-		},
-		Palette: map[string]string{
-			"O": "#18141E", "K": "#18141E", "W": "#FFFFFF", "P": "#5B8DEF",
-			"p": "#8FB2F5", "s": "#3D6BC4", "b": "#F49AA6", "e": "#4A7BD8",
-		},
+		ID: id, Name: "Stripe", Tagline: "Registered by an extension.",
+		Mascot:  slices.Repeat([]string{"....OPPPPPPO...."}, piglogin.HeadHeight),
+		Palette: map[string]string{"O": "#18141E", "P": color},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +98,7 @@ func markTestSprite(t *testing.T) extension.ValidatedSpriteDefinition {
 	return definition
 }
 
-// The first frame carries the pig head of the sprite the startup header draws as the mark, in the colors the header
+// The first frame carries the sprite the startup header draws as the mark, in the colors the header
 // draws it in, and a later frame only when the mark changed: an extension registering the saved sprite and
 // unregistering it, /sprite picking another one, and a theme in 256-color mode, which draws the head in the xterm
 // palette. An edit or a theme switch that leaves the head's colors carries none.
@@ -115,14 +107,14 @@ func TestFrontendFramesCarryTheActiveSpritesMark(t *testing.T) {
 	pinHeaderTerminal(t, tui.TerminalColorModeTrueColor)
 	t.Cleanup(func() { piglogin.Unregister("mark-test-ext") })
 	// The saved sprite is the extension's, drawn as the default until the extension registers it.
-	if err := piglogin.SaveVariant(configroot.Dir(), "mark-test-pig"); err != nil {
+	if err := piglogin.SaveVariant(configroot.Dir(), "mark-test-stripe"); err != nil {
 		t.Fatal(err)
 	}
 	piglogin.Refresh()
 	session := &fakeFrontendSession{}
 	m, _ := newFrontendProbe(t, &fakeFrontend{session: session}, "regular")
 	ui := &ExtUIContext{m: m}
-	vader, _ := piglogin.ByID("darth-vader")
+	wave, _ := piglogin.ByID("hiro-wave")
 
 	defaultMark := drawnHeadMark(t, piglogin.Default(), tui.TerminalColorModeTrueColor)
 	if len(defaultMark.Pixels) == 0 {
@@ -148,7 +140,7 @@ func TestFrontendFramesCarryTheActiveSpritesMark(t *testing.T) {
 		}
 	}
 	step("an edit", func() { m.editor.SetText("x") }, nil)
-	blue := markTestSprite(t)
+	blue := stripeSprite(t, "mark-test-stripe", "#5B8DEF")
 	// The registered sprite's head: its grid in its palette, which sets every symbol the grid draws.
 	blueMark := drawnHeadMark(t, piglogin.Variant{Sprite: blue.Mascot(), PaletteOverrides: blue.Palette()}, tui.TerminalColorModeTrueColor)
 	step("registering the saved sprite", func() {
@@ -156,7 +148,7 @@ func TestFrontendFramesCarryTheActiveSpritesMark(t *testing.T) {
 			t.Fatal(err)
 		}
 	}, &blueMark)
-	if got := piglogin.Active().ID; got != "mark-test-pig" {
+	if got := piglogin.Active().ID; got != "mark-test-stripe" {
 		t.Fatalf("active sprite = %q, want the registered one", got)
 	}
 	step("registering it again", func() {
@@ -165,19 +157,19 @@ func TestFrontendFramesCarryTheActiveSpritesMark(t *testing.T) {
 		}
 	}, nil)
 	step("unregistering it", func() { ui.UnregisterSprites("mark-test-ext") }, &defaultMark)
-	step("/sprite darth-vader", func() {
-		if err := piglogin.Activate("darth-vader"); err != nil {
+	step("/sprite hiro-wave", func() {
+		if err := piglogin.Activate("hiro-wave"); err != nil {
 			t.Fatal(err)
 		}
-	}, new(drawnHeadMark(t, vader, tui.TerminalColorModeTrueColor)))
+	}, new(drawnHeadMark(t, wave, tui.TerminalColorModeTrueColor)))
 	step("a light theme", func() {
 		if err := m.theme().setThemeName("light", false); err != nil {
 			t.Fatal(err)
 		}
 	}, nil)
-	palette := drawnHeadMark(t, vader, tui.TerminalColorMode256)
-	if reflect.DeepEqual(palette, drawnHeadMark(t, vader, tui.TerminalColorModeTrueColor)) {
-		t.Fatal("darth-vader draws the same colors in 256-color mode")
+	palette := drawnHeadMark(t, wave, tui.TerminalColorMode256)
+	if reflect.DeepEqual(palette, drawnHeadMark(t, wave, tui.TerminalColorModeTrueColor)) {
+		t.Fatal("hiro-wave draws the same colors in 256-color mode")
 	}
 	step("a dark theme in 256-color mode", func() {
 		tui.SetCapabilities(tui.TerminalCapabilities{TrueColor: false})

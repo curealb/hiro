@@ -32,7 +32,7 @@ func TestBuiltInHeaderOnboardingKeepsStartupDetailsCapture(t *testing.T) {
 			if len(lines) < 3 {
 				t.Fatalf("quietStartup %v then %v: header = %q", tc.startup, tc.later, lines)
 			}
-			// The onboarding line is the header's third, beside the pig head (D2).
+			// The onboarding line is the header's third, beside the sprite (D2).
 			line := lines[2]
 			if i := strings.Index(line, "Press"); i >= 0 {
 				line = line[i:]

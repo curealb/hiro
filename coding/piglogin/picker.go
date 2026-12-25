@@ -20,9 +20,8 @@ func spriteOptions(variants []Variant) []string {
 	return append(options, CreateOption)
 }
 
-// chooseSprite shows the sprite picker and returns the chosen row, or "" when the user dismissed it. The rows carry the
-// pig of the sprite they highlight, drawn right after the longest of them.
-// pig divergence (D2): the picker draws a pig beside its rows; Pi has no /sprite and no sprite to draw.
+// chooseSprite previews the highlighted sprite beside the option list.
+// It returns the chosen row or an empty string on dismissal.
 //
 // A UI context that cannot mount a custom component answers the custom call with no result (the RPC and no-op
 // contexts) or fails it (a subprocess extension's bridge), and those answer select instead, so the plain extension
@@ -44,7 +43,7 @@ func chooseSprite(ctx context.Context, ui extension.UIContext, variants []Varian
 }
 
 // spritePickerFactory builds the picker for the interactive host: the extension selector's list, keys and hints, with
-// the pig of the highlighted sprite drawn beside the list. Selecting a row ends the ui.Custom call with the row's text;
+// the highlighted sprite drawn beside the list. Selecting a row ends the ui.Custom call with the row's text;
 // cancelling ends it with "".
 func spritePickerFactory(variants []Variant, options []string) extension.CustomFactory {
 	return func(_ extension.TUI, theme *tui.Theme, _ extension.KeybindingsManager, done func(any)) (extension.DisposableComponent, error) {

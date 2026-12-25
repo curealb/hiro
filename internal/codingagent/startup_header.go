@@ -75,7 +75,7 @@ type builtInHeaderRender struct {
 }
 
 // renderBuiltInHeader renders the current startup help expansion. Verbose seeds this state only at initialization; tool toggles and header restoration subsequently select it.
-// The lines are kept until an input in builtInHeaderKey changes, as Pi's BuiltInHeader keeps its text until it is invalidated (themed-text.ts) and its Text keeps its lines per width (text.ts render); the frame loop calls this on every frame, and drawing the pig head and wrapping the hints beside it is most of a frame's allocations.
+// The lines are kept until an input in builtInHeaderKey changes, as Pi's BuiltInHeader keeps its text until it is invalidated (themed-text.ts) and its Text keeps its lines per width (text.ts render); the frame loop calls this on every frame, and drawing the sprite and wrapping the hints beside it is most of a frame's allocations.
 func (m *InteractiveMode) renderBuiltInHeader(width int) []string {
 	key, variant := m.builtInHeaderInputs(width)
 	bindings := key.bindings
@@ -134,7 +134,7 @@ func drawBuiltInHeader(in builtInHeaderKey, bindings *tui.TUIKeybindingsManager,
 		return themeFg(theme.Dim, key) + themeFg(theme.Muted, " "+description)
 	}
 	hint := func(action, description string) string { return rawHint(key(action), description) }
-	// pig divergence (D2): PiG draws its pig head in Pi's logo slot (pi-logo.ts, interactive-mode.ts:998-1006), HeadRows lines
+	// pig divergence (D2): Hiro draws the selected sprite in Pi's logo slot (pi-logo.ts, interactive-mode.ts:998-1006), HeadRows lines
 	// tall where Pi's logo is 2. The head's first line carries the version and its other lines the next lines of the header,
 	// as Pi's logo carries the version and the first hint line. Where the head cannot be drawn but Pi draws its logo (no
 	// truecolor, or too narrow for the version beside the head) the one-line text mark takes the logo's 4-cell slot: its
@@ -205,7 +205,7 @@ func drawBuiltInHeader(in builtInHeaderKey, bindings *tui.TUIKeybindingsManager,
 		}
 		instructions = withLogo(instructions) + "\n" + themeFg(theme.Dim, "Press "+key("app.tools.expand")+" to show full startup help"+resources+".")
 	}
-	// pig divergence (D2): self-help names PiG rather than the separate Pi executable.
+	// pig divergence (D2): self-help names Hiro rather than the separate Pi executable.
 	// pig additive (D92): without the docs bundle there are no docs to look up.
 	onboarding := themeFg(theme.Dim, "Hiro can explain its own features and look up its docs. Ask it how to use or extend Hiro.")
 	if pigstrip.Has(pigstrip.ListFeatures, pigstrip.Docs) {
@@ -236,12 +236,12 @@ func drawBuiltInHeader(in builtInHeaderKey, bindings *tui.TUIKeybindingsManager,
 }
 
 // piWordmark is the text fallback for the logo in a terminal color mode (pi-logo.ts piWordmark).
-// pig divergence (D2): it is the bold "PiG." text mark of the active sprite, its letters in the sprite's wordmark ramp (as Pi colors "Pi" in coral and yellow) and its period in the accent, not Pi's "Pi".
+// pig divergence (D2): the bold "Hiro" text mark uses four colors from the active sprite's wordmark ramp.
 func piWordmark(mode tui.TerminalColorMode) string {
 	return piglogin.TextMark(piglogin.Active(), mode)
 }
 
-// headBesideText lays the header's text beside the pig head after the one-cell padding, as Pi lays its first two lines beside
+// headBesideText lays the header's text beside the sprite after the one-cell padding, as Pi lays its first two lines beside
 // its logo: Pi prefixes the logo's lines to the first two lines of the header text and renders it all as one Text (paddingX
 // 1). Here each logical line that starts beside the head is wrapped first in the cells right of the head, each wrapped line
 // gets the next head line (or, past the head, the head's width of spaces), a head line with no text left stands alone, and
@@ -269,7 +269,7 @@ func headBesideText(head []string, text string, width int) []string {
 	return tui.NewPaddedText(strings.Join(composed, "\n"), 1, 0, nil).Render(width)
 }
 
-// builtInHeaderLogoArea is the clickable logo of the built-in header as last drawn: the cells of the pig head, or of the text
+// builtInHeaderLogoArea is the clickable logo of the built-in header as last drawn: the cells of the sprite, or of the text
 // mark where it stands in for Pi's logo, relative to the header's first line.
 type builtInHeaderLogoArea struct {
 	visible       bool
@@ -280,7 +280,7 @@ type builtInHeaderLogoArea struct {
 // handleBuiltInHeaderMouse plays the logo easter egg when the header's logo is clicked. Mirrors interactive-mode.ts
 // BuiltInHeader.handleMouse, which takes a click on the logo's cells (x 1 to 4 of its two lines, after one column of
 // padding) and passes the logo's top-left screen cell; Pi sets onLogoClick only when it draws its logo (interactive-mode.ts:1058).
-// pig divergence (D87): the logo is PiG's pig head (D2), piglogin.HeadCells cells by piglogin.HeadRows lines, or the 4-cell
+// pig divergence (D87): the logo is the selected sprite (D2), piglogin.HeadCells cells by piglogin.HeadRows lines, or the 4-cell
 // text mark where it stands in for Pi's logo.
 func (m *InteractiveMode) handleBuiltInHeaderMouse(event tui.TuiMouseEvent) *tui.TuiMouseDispatchResult {
 	area := m.builtInHeaderLogo.Load()

@@ -1,0 +1,180 @@
+import { useEffect, useMemo, useState } from 'react'
+
+export type Model = { provider: string; id: string; name: string }
+export type Summary = { id: string; name: string; modified: number }
+export type Call = { id: string; name: string; args?: Record<string, unknown> }
+export type Result = { id: string; name: string; output: string; failed?: boolean; running?: boolean; duration?: number }
+export type Message = {
+  role: 'user' | 'assistant' | 'tool'
+  text?: string
+  thinking?: string
+  calls?: Call[]
+  result?: Result
+  error?: string
+  aborted?: boolean
+  tokens?: number
+}
+export type Dialog = {
+  id: string
+  callId?: string
+  kind: 'permission' | 'select' | 'input' | 'editor' | 'confirm'
+  title: string
+  message?: string
+  options?: string[]
+  prefill?: string
+}
+type Frame = {
+  sessionId: string
+  name: string
+  cwd: string
+  model: Model
+  busy: string
+  modified?: number
+  error?: string
+  notice?: string
+  messages: Message[]
+  from: number
+  tools?: Record<string, Result>
+  partial?: Message
+  dialog?: Dialog
+}
+
+const storageKey = 'hiro-access'
+const token = location.hash.slice(1) || sessionStorage.getItem(storageKey)
+if (location.hash && token) {
+  history.replaceState(null, '', location.pathname)
+  sessionStorage.setItem(storageKey, token)
+}
+// Port forwarding may open the bare URL first. Pasting the full URL into
+// that same tab changes only the fragment, without loading the app again.
+window.addEventListener('hashchange', () => {
+  if (location.hash) location.reload()
+})
+
+class AccessError extends Error {}
+
+async function request(path: string, signal?: AbortSignal, data?: unknown, session?: string) {
+  const response = await fetch('/api/' + path, {
+    signal,
+    method: data === undefined ? 'GET' : 'POST',
+    headers: {
+      Authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json',
+      'X-Hiro-Session': session ?? '',
+    },
+    body: JSON.stringify(data),
+  })
+  if (!response.ok) {
+    if (response.status === 401) throw new AccessError()
+    if (response.status === 409) throw new Error('会话状态已变化，请检查当前操作')
+    throw new Error(await response.text())
+  }
+  return response
+}
+
+// EventSource cannot send the private Authorization header. The Go server
+// sends one JSON data line per event. Decode across arbitrary UTF-8 chunks.
+async function stream(signal: AbortSignal, receive: (frame: Frame) => void) {
+  const response = await request('events', signal)
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
+  let pending = ''
+  let history: Message[] = []
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      pending += value
+      let end: number
+      while ((end = pending.indexOf('\n\n')) >= 0) {
+        const line = pending.slice(0, end)
+        pending = pending.slice(end + 2)
+        if (!line.startsWith('data: ')) continue
+        const frame: Frame = JSON.parse(line.slice(6))
+        if (frame.from > history.length) throw new Error('消息同步中断')
+        if (frame.from !== history.length || frame.messages?.length) {
+          history = history.slice(0, frame.from).concat(frame.messages ?? [])
+        }
+        receive({ ...frame, messages: history })
+      }
+    }
+  } finally {
+    await reader.cancel()
+  }
+}
+
+export function useHiro() {
+  const [state, setState] = useState<Frame>()
+  const [connected, setConnected] = useState(false)
+  const [history, setHistory] = useState<Summary[]>([])
+  const [models, setModels] = useState<Model[]>()
+  const [error, setError] = useState('')
+  const [invalid, setInvalid] = useState(!token)
+
+  useEffect(() => {
+    if (!token) return
+    const controller = new AbortController()
+    let retry: number
+    async function connect() {
+      try {
+        await stream(controller.signal, frame => {
+          setConnected(true)
+          setState(frame)
+        })
+      } catch (err) {
+        if (err instanceof AccessError) {
+          setInvalid(true)
+          return
+        }
+      }
+      if (controller.signal.aborted) return
+      setConnected(false)
+      retry = window.setTimeout(connect, 1500)
+    }
+    void connect()
+    return () => { controller.abort(); clearTimeout(retry) }
+  }, [])
+
+  // Listing JSONL files can be expensive. Only load the project history on
+  // connect or replacement. Completed turns update their one row locally.
+  const sessionId = state?.sessionId
+  useEffect(() => {
+    if (!connected || !sessionId) return
+    const controller = new AbortController()
+    const { signal } = controller
+    async function load<T>(path: string, apply: (data: T) => void) {
+      try {
+        const data = await (await request(path, signal)).json()
+        if (!signal.aborted) apply(data)
+      } catch (err) {
+        if (!signal.aborted) setError(err instanceof Error ? err.message : String(err))
+      }
+    }
+    void load<Summary[]>('sessions', setHistory)
+    void load<Model[]>('models', setModels)
+    return () => controller.abort()
+  }, [connected, sessionId])
+
+  const firstMessage = state?.messages.find(m => m.role === 'user')?.text
+  const modified = state?.modified
+  const sessions = useMemo(() => {
+    if (!sessionId || !modified || !firstMessage) return history
+    const current = history.find(s => s.id === sessionId)
+    const name = state?.name || current?.name || firstMessage.trim().slice(0, 100)
+    return [{ id: sessionId, name, modified }, ...history.filter(s => s.id !== sessionId)]
+  }, [history, sessionId, modified, state?.name, firstMessage])
+
+  async function post(path: string, data: unknown = {}) {
+    setError('')
+    try {
+      await request(path, undefined, data, state?.sessionId)
+      return true
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+      return false
+    }
+  }
+
+  return { state, sessions, models, error, post, connected, invalid }
+}
+
+export type Post = ReturnType<typeof useHiro>['post']

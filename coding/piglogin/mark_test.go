@@ -43,9 +43,8 @@ func lum(c color.RGBA) float64 {
 	return 0.2126*lin(c.R) + 0.7152*lin(c.G) + 0.0722*lin(c.B)
 }
 
-// The text mark stands in for the art where it cannot be drawn. It is as wide as Pi's logo (pi-logo.ts, 4 cells), "PiG" is
-// bold in the terminal's own foreground so a pale sprite stays legible on a light background, and only the period is colored.
-func TestTextMarkIsALegibleOneLinePiG(t *testing.T) {
+// The text mark must fit the four-cell slot in both terminal color modes.
+func TestTextMarkIsALegibleOneLineHiro(t *testing.T) {
 	if piglogin.TextMarkWidth != 4 {
 		t.Fatalf("TextMarkWidth = %d, want Pi's logo width 4", piglogin.TextMarkWidth)
 	}
@@ -68,22 +67,18 @@ func TestTextMarkIsALegibleOneLinePiG(t *testing.T) {
 	}
 }
 
-// The default text mark's period is the website wordmark's green accent, the pixel art's period color.
-func TestDefaultTextMarkPeriodIsTheWordmarkAccent(t *testing.T) {
+func TestDefaultTextMarkUsesTheHiroRamp(t *testing.T) {
 	mark := piglogin.TextMark(piglogin.Default(), tui.TerminalColorModeTrueColor)
-	if !strings.Contains(mark, "\x1b[38;2;22;134;111m.") {
-		t.Errorf("default text mark = %q, want the period in #16866F", mark)
-	}
-	if strings.Contains(mark, "38;2;72;163;129") {
-		t.Errorf("default text mark = %q colors the letters with the pale-on-light-unsafe body color", mark)
+	want := "\x1b[1m\x1b[38;2;217;119;6mH\x1b[38;2;199;103;7mi\x1b[38;2;180;83;9mr\x1b[38;2;158;71;12mo" + reset
+	if mark != want {
+		t.Fatalf("text mark = %q, want the four amber letters of Hiro", mark)
 	}
 }
 
-// Every letter and the period reads on both a white and a black background, whatever the sprite's ramp.
 func TestTextMarkLettersAreLegibleOnLightAndDark(t *testing.T) {
 	for _, variant := range piglogin.Variants {
 		logo := piglogin.LogoFor(variant)
-		for n := range 3 {
+		for n := range piglogin.TextMarkWidth {
 			l := lum(letter(logo, n))
 			if 1.05/(l+0.05) < 3 || (l+0.05)/0.05 < 3 {
 				t.Errorf("%s letter %d is not legible on both backgrounds", variant.ID, n)
@@ -108,19 +103,5 @@ func TestSpritesDiffer(t *testing.T) {
 			t.Errorf("%s and %s draw the same login", variant.ID, other)
 		}
 		seen[key.String()] = variant.ID
-	}
-}
-
-func TestSheriffWearsTheHat(t *testing.T) {
-	sheriff, ok := piglogin.ByID("sheriff")
-	if !ok {
-		t.Fatal("no sheriff sprite")
-	}
-	definition := piglogin.LoginDefinitionFor(sheriff)
-	if definition.Palette["H"] != "#6B4C3A" || !strings.Contains(definition.Mascot[3], "HHHHHHHHHHHHHHHH") {
-		t.Errorf("the sheriff's login has no hat brim: palette H = %q, row 3 = %q", definition.Palette["H"], definition.Mascot[3])
-	}
-	if _, hat := piglogin.LoginDefinitionFor(piglogin.Default()).Palette["H"]; hat {
-		t.Error("the default pig wears the sheriff's hat")
 	}
 }

@@ -99,7 +99,7 @@ func newScreenSession(screen frontend.Screen) *fakeScreenSession {
 	return &fakeScreenSession{fakeFrontendSession: &fakeFrontendSession{}, screen: screen, ok: true}
 }
 
-// The header reports the pig head as its Click area. A click there plays the
+// The header reports the sprite as its Click area. A click there plays the
 // logo animation as a fullscreen overlay of the session's screen, starting
 // from the logo's cell on the screen as the session shows it; a click on the
 // overlay plays the exit, and escape skips it and removes the overlay.

@@ -291,7 +291,37 @@ func runRPCMode(ctx context.Context, flags Args, activePiglet *piglet.Piglet, re
 	// Upstream shutdown() unsubscribes the stdout forwarder of Session events
 	// before it disposes the runtime (rpc-mode.ts shutdown).
 
-	// ── Runtime ────────────────────────────────────────────────────────────
+	rt, closeFactory, err := resources.newRuntime(ctx, processCtx)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "pig --rpc: %v\n", err)
+		return 1
+	}
+	defer closeFactory()
+	flags = resources.Build.Flags
+	var promptWG sync.WaitGroup
+	var bashWG sync.WaitGroup
+	var commandWG sync.WaitGroup
+	host := &rpcHost{
+		ctx: ctx, cancel: cancel, flags: flags,
+		ui: rpcUI, writeRPC: writeRPC, responses: responses,
+		promptWG: &promptWG, tasks: &rpcTaskGroup{},
+		conversionErr:   make(chan error, 1),
+		requestShutdown: shutdownGate.Request,
+		shutdown:        shutdownGate,
+		stdoutWait:      func(ctx context.Context) { rawStdout.Wait(ctx) },
+	}
+	host.rt = rt
+	runRpcMode(withRPCModeOptions(ctx, rpcModeOptions{
+		exitCode: &exitCode, host: host, cancel: cancel, shutdownGate: shutdownGate, stdoutClosed: &stdoutClosed,
+		rawStdout: rawStdout, transport: transport, responses: responses, writeRPC: writeRPC, writeImmediate: writeImmediate, writeLine: writeLine, rpcUI: rpcUI,
+		promptWG: &promptWG, bashWG: &bashWG, commandWG: &commandWG,
+	}), rt)
+	return exitCode
+}
+
+// newRuntime provides the same runtime and replacement factory to RPC and Web.
+// Close the runtime before releasing the factory that owns its extension hosts.
+func (resources rpcModeResources) newRuntime(ctx, processCtx context.Context) (*coding.Runtime, func(), error) {
 	// The builder is Pi's createRuntime closure: the first Session and every
 	// replacement Session are built from the same process-fixed inputs, and
 	// every replacement rebuilds the destination cwd's services, resources
@@ -307,24 +337,11 @@ func runRPCMode(ctx context.Context, flags Args, activePiglet *piglet.Piglet, re
 			registry.RefreshCatalogs(refreshCtx, codingagent.CatalogRefreshOptions{AllowNetwork: true})
 		})
 	}
-	flags = initial.Flags
+	flags := initial.Flags
 
 	sessionDir, err := resolveSessionDir(flags.SessionDir, initial.Services.SettingsManager())
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "pig --rpc: session: %v\n", err)
-		return 1
-	}
-	var promptWG sync.WaitGroup
-	var bashWG sync.WaitGroup
-	var commandWG sync.WaitGroup
-	host := &rpcHost{
-		ctx: ctx, cancel: cancel, flags: flags,
-		ui: rpcUI, writeRPC: writeRPC, responses: responses,
-		promptWG: &promptWG, tasks: &rpcTaskGroup{},
-		conversionErr:   make(chan error, 1),
-		requestShutdown: shutdownGate.Request,
-		shutdown:        shutdownGate,
-		stdoutWait:      func(ctx context.Context) { rawStdout.Wait(ctx) },
+		return nil, nil, fmt.Errorf("session: %w", err)
 	}
 	inputs := builder.rpcInputs(processCtx, initial, &rpcStartup{
 		Manager: resources.SessionManager, ResumePath: resources.ResumePath, SessionDir: sessionDir,
@@ -336,37 +353,30 @@ func runRPCMode(ctx context.Context, flags Args, activePiglet *piglet.Piglet, re
 		}
 		return builder.rpcInputs(processCtx, build, nil), struct{}{}, nil
 	})
-	defer factory.Close()
 	manager, err := coding.SessionManagerFor(initial.Services, inputs.Start)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "pig --rpc: session: %v\n", err)
-		return 1
+		factory.Close()
+		return nil, nil, fmt.Errorf("session: %w", err)
 	}
 	// upstream: main.ts:707-714 names a new Session on its manager before createAgentSessionRuntime records the start model and thinking level (sdk.ts:453-458). The name is initial metadata: no session_info_changed reaches the client.
 	if flags.Name != "" {
 		if _, err := manager.AppendSessionInfo(flags.Name); err != nil {
-			fmt.Fprintf(os.Stderr, "pig --rpc: set session name: %v\n", err)
-			return 1
+			factory.Close()
+			return nil, nil, fmt.Errorf("set session name: %w", err)
 		}
 	}
 	rt, err := coding.CreateAgentSessionRuntime(ctx, factory.Factory(), coding.CreateAgentSessionRuntimeOptions{
 		CWD: initial.CWD, AgentDir: initial.Services.AgentDir(), SessionManager: manager,
 	})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "pig --rpc: session: %v\n", err)
-		return 1
+		factory.Close()
+		return nil, nil, fmt.Errorf("session: %w", err)
 	}
 	// main.ts takes the startup diagnostics from the runtime and writes them to stderr before the mode runs (c47ad0432bb8); stdout carries the RPC protocol only.
 	if startup := rt.TakeUnreportedDiagnostics(); !resources.DiagnosticsReported {
 		codingagent.WriteDiagnosticsToStderr(startup)
 	}
-	host.rt = rt
-	runRpcMode(withRPCModeOptions(ctx, rpcModeOptions{
-		exitCode: &exitCode, host: host, cancel: cancel, shutdownGate: shutdownGate, stdoutClosed: &stdoutClosed,
-		rawStdout: rawStdout, transport: transport, responses: responses, writeRPC: writeRPC, writeImmediate: writeImmediate, writeLine: writeLine, rpcUI: rpcUI,
-		promptWG: &promptWG, bashWG: &bashWG, commandWG: &commandWG,
-	}), rt)
-	return exitCode
+	return rt, factory.Close, nil
 }
 
 // rpcModeOptions are what runRPCMode's startup hands runRpcMode besides the runtime: the host that serves commands and the stdout framing

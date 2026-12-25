@@ -28,10 +28,10 @@ func longestRowCells(options []string) int {
 // spriteTestVariants is the built-in catalogue a fresh test process offers.
 func spriteTestVariants(t *testing.T) []Variant {
 	t.Helper()
-	t.Setenv("PIG_HOME", t.TempDir())
+	t.Setenv("HIRO_HOME", t.TempDir())
 	Refresh()
 	variants := All()
-	if len(variants) < 12 {
+	if len(variants) != len(Variants) || len(variants) < 2 {
 		t.Fatalf("%d sprites, want the built-in catalogue", len(variants))
 	}
 	return variants
@@ -63,9 +63,9 @@ func lineCarrying(t *testing.T, lines []string, text string) int {
 	return -1
 }
 
-// The picker draws the pig of the highlighted sprite right after the option rows: the row keeps its label on the
-// left and the head starts a few cells past the longest row, top-aligned with the first option. The title carries no pig.
-func TestSpritePickerDrawsThePigOnTheRightOfTheRows(t *testing.T) {
+// The picker draws the highlighted sprite right after the option rows: the row keeps its label on the
+// left and the head starts a few cells past the longest row, top-aligned with the first option. The title carries no preview.
+func TestSpritePickerDrawsThePreviewOnTheRightOfTheRows(t *testing.T) {
 	variants := spriteTestVariants(t)
 	options := spriteOptions(variants)
 	picker := pickerComponent(t, variants, func(any) {})
@@ -93,11 +93,11 @@ func TestSpritePickerDrawsThePigOnTheRightOfTheRows(t *testing.T) {
 	}
 	title := lineCarrying(t, lines, spritePickerTitle)
 	if strings.Contains(lines[title], head[0]) {
-		t.Fatalf("line %d draws the pig beside the title", title)
+		t.Fatalf("line %d draws the preview beside the title", title)
 	}
 }
 
-// Moving down redraws the pig with the sprite under the cursor, Enter returns that sprite's row, and Escape returns no
+// Moving down redraws the preview with the sprite under the cursor, Enter returns that sprite's row, and Escape returns no
 // choice at all.
 func TestSpritePickerFollowsTheCursorAndReportsTheChoice(t *testing.T) {
 	variants := spriteTestVariants(t)
@@ -108,8 +108,12 @@ func TestSpritePickerFollowsTheCursorAndReportsTheChoice(t *testing.T) {
 	mode := tui.ActiveTheme().GetColorMode()
 
 	picker.HandleInput("j")
-	if !strings.Contains(strings.Join(picker.Render(width), "\n"), HeadLines(variants[1], mode)[0]) {
-		t.Fatal("the pig did not follow the cursor down to the next sprite")
+	// The first two Hiro poses share the same hair. Compare all rows.
+	lines := strings.Join(picker.Render(width), "\n")
+	for _, row := range HeadLines(variants[1], mode) {
+		if !strings.Contains(lines, row) {
+			t.Fatal("the preview did not follow the cursor down to the next sprite")
+		}
 	}
 	picker.HandleInput("\n")
 	if got != options[1] {
@@ -123,8 +127,8 @@ func TestSpritePickerFollowsTheCursorAndReportsTheChoice(t *testing.T) {
 	}
 }
 
-// The create row is not a sprite: it draws no pig, and its list is byte-identical to the plain extension selector, so
-// the picker keeps upstream's full-width rows whenever there is no pig to draw. Moving back to a sprite brings the pig
+// The create row is not a sprite: it draws no preview, and its list is byte-identical to the plain extension selector, so
+// the picker keeps upstream's full-width rows whenever there is no preview to draw. Moving back to a sprite brings the preview
 // back.
 func TestSpritePickerCreateRowDrawsNoPreview(t *testing.T) {
 	variants := spriteTestVariants(t)
@@ -150,7 +154,7 @@ func TestSpritePickerCreateRowDrawsNoPreview(t *testing.T) {
 
 	picker.HandleInput("k")
 	if got := strings.Join(picker.Render(width), "\n"); !strings.Contains(got, HeadLines(variants[len(variants)-1], mode)[0]) {
-		t.Fatal("the sprite above the create row does not draw its pig again")
+		t.Fatal("the sprite above the create row does not draw its preview again")
 	}
 }
 
@@ -240,7 +244,7 @@ func TestChooseSpriteFallsBackToThePlainSelector(t *testing.T) {
 	}
 }
 
-// A plain selector the user dismisses reports nothing, exactly as it did before the picker drew a pig.
+// A plain selector the user dismisses reports nothing, exactly as it did before the picker drew a preview.
 func TestChooseSpriteReportsADismissedPlainSelector(t *testing.T) {
 	variants := spriteTestVariants(t)
 	ui := &pickerUI{dismiss: true}

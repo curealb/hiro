@@ -124,7 +124,7 @@ set it in `~/.pig/agent/settings.json`:
 | `markdown` | object |  | Markdown rendering: `codeBlockIndent`, `mermaid`. |
 | `quietStartup` | boolean | `false` | Suppress the startup banner. |
 | `radiusIntroShown` | boolean | `false` | Preserved for settings compatibility with Pi (`settings.json` round-trip) and reused by PiG to record whether the one-time fullscreen startup splash has played (D2, D87). |
-| `startupSplash` | boolean | `true` | PiG-only (D87). Play a one-time fullscreen 3D pig sprite splash on first interactive startup when `quietStartup` is `false` and `radiusIntroShown` is `false`. Press any key to skip; replay on demand in fullscreen mode with the splash command. |
+| `startupSplash` | boolean | `true` | Play a one-time fullscreen 3D animation of the selected sprite (D87) on first interactive startup when `quietStartup` is `false` and `radiusIntroShown` is `false`. Press any key to skip; replay on demand in fullscreen mode with the splash command. |
 | `collapseChangelog` | boolean | `false` | Show a condensed changelog. Also condenses extension Package changelogs to one line per Package. |
 | `lastChangelogVersion` | string |  | Last changelog version shown. PiG writes this. |
 | `extensionChangelogVersions` | object |  | Last seen changelog version per extension package, keyed by package source and scope. PiG writes this. |

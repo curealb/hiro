@@ -1,0 +1,225 @@
+// Package webui serves one hiro runtime to local browser tabs.
+package webui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/Pi-in-Go/PiG/agent"
+	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/coding"
+	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/internal/codingagent"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/permissions"
+)
+
+// app owns the active session. Only one operation may change the runtime at
+// once. Never hold mu while invoking the agent or awaiting a browser decision.
+type app struct {
+	ctx      context.Context
+	cancel   context.CancelFunc
+	rt       *coding.Runtime
+	sessions *codingagent.SessionManager
+	wg       sync.WaitGroup
+
+	mu       sync.Mutex
+	session  *coding.Session
+	models   []model
+	abort    context.CancelFunc
+	stopping bool
+	pending  []*dialog
+	feed
+}
+
+type model struct {
+	Provider string `json:"provider"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+}
+
+func modelInfo(m *ai.Model) model {
+	if m == nil {
+		return model{}
+	}
+	return model{m.ProviderMeta.ProviderID, m.ID, m.DisplayName}
+}
+
+func newApp(ctx context.Context, rt *coding.Runtime) *app {
+	ctx, cancel := context.WithCancel(ctx)
+	session := rt.Session()
+	a := &app{
+		ctx: ctx, cancel: cancel, rt: rt, session: session,
+		sessions: codingagent.NewSessionManagerWithDir(session.CWD(), session.Inner().GetSessionDir()),
+	}
+	a.changed = make(chan struct{})
+	a.CWD = session.CWD()
+	rt.SetRebindSession(a.bind)
+	return a
+}
+
+func (a *app) bind(ctx context.Context, s *coding.Session) error {
+	ui := &browserUI{UIContext: extension.NoopUIContext, app: a, session: s}
+	s.EnablePermissions(permissions.Policy{Mode: permissions.ModeDefault}, ui)
+	actions := a.rt.ExtensionCommandActions(s)
+	if host := s.ExtensionHost(); host != nil {
+		if bridge := host.UIBridge(); bridge != nil {
+			bridge.SetUIContext(ui)
+			bridge.BindCommandActions(actions)
+			bridge.SetUIPromptScope(s.ExtensionRunner())
+		}
+	}
+	history := transcript(s.Messages())
+	a.mu.Lock()
+	a.cancelDialogs()
+	a.session = s
+	a.reset(history)
+	a.SessionID, a.CWD, a.Name = s.ID(), s.CWD(), s.SessionName()
+	a.refreshModels(s)
+	a.signal()
+	a.mu.Unlock()
+	s.Subscribe(func(ev agent.AgentEvent) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.session == s {
+			a.observe(ev)
+		}
+	})
+	return s.BindExtensions(ctx, coding.ExtensionBindings{
+		UIContext: ui, Mode: extension.ModeRPC, CommandContextActions: actions,
+		ShutdownHandler: a.cancel,
+		OnError:         func(e *extension.ExtensionError) { ui.Notify(e.Error, "error") },
+	})
+}
+
+func (a *app) refreshModels(s *coding.Session) {
+	a.Model = modelInfo(s.Model())
+	a.models = []model{}
+	for _, m := range s.AvailableModelSnapshot() {
+		a.models = append(a.models, modelInfo(m))
+	}
+}
+
+var errBusy = errors.New("session is busy or has changed")
+
+// A POST only admits an operation. Its lifetime belongs to the server, so
+// refreshing a tab cannot abort a turn or implicitly answer an approval.
+func (a *app) start(id, op string, f func(context.Context, *coding.Session) error) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s := a.session
+	if a.ctx.Err() != nil || a.Busy != "" || a.stopping || len(a.pending) != 0 || !s.IsIdle() || id != "" && id != a.SessionID {
+		return errBusy
+	}
+	ctx, cancel := context.WithCancel(a.ctx)
+	a.Busy, a.Error, a.Notice = op, "", ""
+	if op == "prompt" {
+		a.abort = cancel
+	}
+	a.signal()
+	a.wg.Go(func() {
+		defer cancel()
+		err := f(ctx, s)
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.Busy, a.abort = "", nil
+		if err != nil && !errors.Is(err, context.Canceled) {
+			a.Error = err.Error()
+		}
+		a.Name = a.session.SessionName()
+		a.refreshModels(a.session)
+		a.signal()
+	})
+	return nil
+}
+
+func (a *app) stop(id string) error {
+	a.mu.Lock()
+	if a.abort == nil || id != "" && a.SessionID != id {
+		a.mu.Unlock()
+		return errBusy
+	}
+	s := a.session
+	a.abort()
+	a.abort = nil
+	// Cancellation can finish the prompt before RequestAbort returns. Do
+	// not let that request reach a subsequent turn on the same Session.
+	a.stopping = true
+	a.cancelDialogs()
+	a.mu.Unlock()
+	s.RequestAbort()
+	a.mu.Lock()
+	a.stopping = false
+	a.mu.Unlock()
+	return nil
+}
+
+func (a *app) close() error {
+	a.cancel()
+	a.mu.Lock()
+	a.cancelDialogs()
+	s := a.session
+	a.mu.Unlock()
+	s.RequestAbort()
+	a.wg.Wait()
+	return a.rt.Close()
+}
+
+type summary struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Modified int64  `json:"modified"`
+}
+
+func (a *app) list(ctx context.Context) ([]summary, error) {
+	infos, err := a.sessions.ListCurrentSessions(codingagent.SessionListOptions{Context: ctx})
+	if err != nil {
+		return nil, err
+	}
+	list := make([]summary, 0, len(infos))
+	for _, info := range infos {
+		name := info.Name
+		if name == "" {
+			name = strings.TrimSpace(info.FirstMessage)
+		}
+		name = fmt.Sprintf("%.100s", name)
+		list = append(list, summary{info.ID, name, info.Modified.UnixMilli()})
+	}
+	return list, nil
+}
+
+func (a *app) switchTo(ctx context.Context, id string) error {
+	var result extension.CancelledResult
+	var err error
+	if id == "" {
+		result, err = a.rt.NewSession(ctx, nil)
+	} else {
+		// Never interpret browser input as a path. Resolve IDs only inside
+		// the current project's persisted session list.
+		infos, listErr := a.sessions.ListCurrentSessions(codingagent.SessionListOptions{Context: ctx})
+		if listErr != nil {
+			return listErr
+		}
+		index := slices.IndexFunc(infos, func(info coding.SessionInfo) bool { return info.ID == id })
+		if index < 0 {
+			return errors.New("session not found")
+		}
+		result, err = a.rt.SwitchSession(ctx, infos[index].Path, &coding.SwitchSessionOptions{CwdOverride: a.rt.CWD()})
+	}
+	if result.Cancelled {
+		return errors.New("session change cancelled")
+	}
+	return err
+}
+
+func setModel(s *coding.Session, selected model) error {
+	for _, candidate := range s.AvailableModelSnapshot() {
+		if candidate.ProviderMeta.ProviderID == selected.Provider && candidate.ID == selected.ID {
+			return s.SetModel(candidate)
+		}
+	}
+	return fmt.Errorf("model not available: %s/%s", selected.Provider, selected.ID)
+}

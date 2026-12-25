@@ -8,18 +8,18 @@ import (
 )
 
 // pigStartupSplashHoldSeconds is the showcase duration in seconds before the one-time startup splash begins its smooth reverse exit.
-// pig divergence (D87): PiG replaces Pi's Radius startup promotional animation with a one-time fullscreen 3D pig sprite splash that auto-closes and skips cleanly on any keypress.
+// pig divergence (D87): PiG replaces Pi's Radius startup promotional animation with a one-time fullscreen 3D sprite splash that auto-closes and skips cleanly on any keypress.
 const pigStartupSplashHoldSeconds = 2.8
 
-// pigStartupSplashModel is the fullscreen startup splash 3D object: the active pig sprite's head growing out of the center and spinning without puzzle shuffles.
-// pig divergence (D87): uses PiG's active pig sprite in place of Pi's Radius promo animation.
+// pigStartupSplashModel is the fullscreen startup splash 3D object: the active sprite's head growing out of the center and spinning without puzzle shuffles.
+// pig divergence (D87): uses PiG's active sprite in place of Pi's Radius promo animation.
 func pigStartupSplashModel(variant piglogin.Variant) egg3dModel {
 	model := pig3dModel(variant)
 	model.puzzleMoves = nil
 	return model
 }
 
-// newPigStartupSplashAnimation constructs the fullscreen 3D pig sprite startup splash overlay.
+// newPigStartupSplashAnimation constructs the fullscreen 3D sprite startup splash overlay.
 func newPigStartupSplashAnimation(rows func() int, screen []string, variant piglogin.Variant, foreground, background logoRgb, now func() time.Time, onDone func()) *pigLogoAnimation {
 	return newEgg3dAnimation(
 		rows,
@@ -28,7 +28,6 @@ func newPigStartupSplashAnimation(rows func() int, screen []string, variant pigl
 			autoCloseAfter: pigStartupSplashHoldSeconds,
 			skipOnAnyKey:   true,
 		},
-		variant,
 		pigStartupSplashModel(variant),
 		foreground,
 		background,
@@ -37,7 +36,7 @@ func newPigStartupSplashAnimation(rows func() int, screen []string, variant pigl
 	)
 }
 
-// playStartupSplash plays the fullscreen 3D pig sprite startup splash. It reports false outside fullscreen mode (or frontend sessions without fullscreen overlay support).
+// playStartupSplash plays the fullscreen 3D sprite startup splash. It reports false outside fullscreen mode (or frontend sessions without fullscreen overlay support).
 func (m *InteractiveMode) playStartupSplash() bool {
 	return m.playEgg3d(func(rows func() int, screen []string, variant piglogin.Variant, foreground, background logoRgb, onDone func()) *pigLogoAnimation {
 		return newPigStartupSplashAnimation(rows, screen, variant, foreground, background, time.Now, onDone)
@@ -89,7 +88,7 @@ func (m *InteractiveMode) maybePlayStartupSplash() bool {
 	return true
 }
 
-// handleStartupSplash handles the /splash command, replaying the pig sprite splash on demand in fullscreen mode.
+// handleStartupSplash handles the /splash command, replaying the sprite splash on demand in fullscreen mode.
 func (m *InteractiveMode) handleStartupSplash() {
 	if m.playStartupSplash() {
 		return

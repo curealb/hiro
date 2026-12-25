@@ -100,20 +100,29 @@ PiG Standard uses this public contract for PiG Runner. The Runner is an ordinary
 
 ## Login and header identity
 
-The startup header shows PiG's pig head where Pi shows its logo (D2): the active sprite's 16-by-14 pixel pig, 16 cells by 7 lines, with the version beside its first line and the key hints, the `Press` line, the blank line and the onboarding line beside the next ones, as Pi lays its first lines beside its 2-line logo. Lines beside the head wrap in the cells right of it; the rest of the header wraps at the full width. The compact header is 2 lines taller than Pi's. The head needs truecolor, a terminal that aligns half blocks and 31 columns; otherwise, in 256-color terminals and narrow panes, a one-line bold `PiG.` mark takes the 4 cells of Pi's logo and the hints keep Pi's layout. Apple Terminal gets Pi's own Apple Terminal layout with the `PiG.` mark in place of Pi's wordmark. `quietStartup` hides the header as in Pi, and non-interactive modes have none.
+The interactive startup header shows the selected Hiro sprite. On supported terminals it uses the built-in PNG. Otherwise, it draws the 16-by-14 pixel grid in seven lines of half blocks with the version and key hints alongside. Narrow panes, 256-color terminals and Apple Terminal use a four-cell `Hiro` text mark. Set `quietStartup` to `true` to hide the header.
 
-In fullscreen mode (`tuiMode: fullscreen`), clicking the pig head in the header (or the `PiG.` mark) plays PiG's version of Pi's logo animation (D87): the screen dissolves into braille dust, the pig flies to the center, grows and spins, then turns into a big side-view pig in the sprite's colors that runs in place, and Escape or Ctrl+C sends it back to the header (press again to skip). Pi plays the same animation with its own logo. `/arminsayshi`, and its PiG alias `/pigsayhi`, plays Pi's fullscreen 3D egg with the sprite's pig head in place of Armin: the pig grows out of the center, spins and slides its blocks around as a puzzle (D87). Outside fullscreen mode it draws a pig head labeled `pigsayhi` with Pi's Armin effects (D87).
+Open `/sprite` to choose a sprite. The nine built-in IDs are `hiro` (default), `hiro-blink`, `hiro-walk`, `hiro-run`, `hiro-wave`, `hiro-cheer`, `hiro-tired`, `hiro-sleepy` and `hiro-greet`.
 
-`/sprite` chooses the pig from fifteen built-in sprites: `pig-default` (the default), the color variants `pink`, `green`, `mint`, `sandy`, `grey`, `blush`, `lavender` and `cloud`, and the characters `pigrogu`, `darth-vader`, `kratos`, `piglet`, `spider-ham` and `sheriff`. The color sprites are the standard pig recolored; the characters are their original pixel art. `/sprite list` lists them, `/sprite set <id>` chooses one, `/sprite` alone opens a picker, and `/sprite preview [id]` shows a sprite's full art, the `PiG.` wordmark and the pig, with its name and tagline, in an overlay that any key closes. The choice is saved in `$PIG_HOME/state/pig-standard/login.json`, where the Pigpen games read it. The command comes from the built-in `pig-login` extension, so `--no-extensions` and `-builtin:pig-login` leave it out. The saved sprite still shows in the header.
+| Command | Action |
+| --- | --- |
+| `/sprite list` | List built-in and registered sprites. |
+| `/sprite set <id>` | Save the selection and redraw the header. |
+| `/sprite preview [id]` | Show the artwork, name and tagline. Press any key to close. |
+| `/sprite create` | Ask the current model to help design a sprite extension. |
 
-An extension or Piglet adds sprites with `ctx.ui.registerSprite({ id, name, tagline, mascot, palette })` (D2): `mascot` is the 16-by-14 pig the header draws and `/sprite preview` shows beside the wordmark, each row a string of palette symbols, `.` transparent, and `palette` maps each symbol to a `#RRGGBB` color. The id is a lowercase slug of at most 32 characters and must not be a built-in id. A registered sprite appears after the built-in ones in `/sprite list` and the picker and is saved like any other. When the extension is not loaded, the header draws `pig-default` and the saved choice stays. Pi has no sprites.
+The selection lives in `state/pig-standard/login.json` under the configuration root (`HIRO_HOME`, then `PIG_HOME`, then `$XDG_CONFIG_HOME/hiro`, otherwise `~/.hiro`). Disabling the built-in `pig-login` extension with `-builtin:pig-login` or `--no-extensions` removes the command while preserving the saved selection. The web sidebar and browser tab use the selected built-in PNG, falling back to `hiro` when no image is available.
 
-An extension replaces the header with `ctx.ui.setHeader` as in Pi, and `setHeader(undefined)` and `/reload` restore the PiG header. An extension or Piglet can also replace it with its own native login through `ctx.ui.setLogin`, a validated login definition drawn in the same header slot. PiG Standard's `piglogin` extension uses that contract with its own artwork and `/sprite` command, and replaces the built-in one.
+In fullscreen mode, click the header sprite or its clickable text mark to play the animation. The selected sprite spins and takes a few steps in place. Escape or Ctrl+C returns it to the header. Press again to skip the return. The `/arminsayshi` and `/pigsayhi` commands show the sprite as a 3D puzzle in fullscreen mode and use a compact rendering elsewhere.
 
-Preview one login extension without starting a model Session:
+Extensions can call `ctx.ui.registerSprite({ id, name, tagline, mascot, palette })`. Supply a unique lowercase slug of at most 32 characters, 14 rows of 16 symbols each and a `#RRGGBB` color for every used symbol except transparent `.`. Registered sprites appear after the built-in ones. When a saved sprite is unavailable, Hiro displays `hiro` and keeps the saved ID so the sprite can return when its extension loads.
+
+Use `ctx.ui.setHeader` to replace the header and `setHeader(undefined)` or `/reload` to restore it. An extension or Piglet can also supply a validated native login with `ctx.ui.setLogin`. PiG Standard's `piglogin` extension uses this API and provides its own `/sprite` command.
+
+Preview a login extension without starting a model session by running
 
 ```bash
-pig extension preview-login ./my-login-extension
+hiro extension preview-login ./my-login-extension
 ```
 
 ## Themes

@@ -57,6 +57,22 @@ GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
 | `/purge` | 管理 DeepSeek 严格模式系统提示词。默认模板目录为 `~/.hiro/agent/purge/deepseek/`，参见[示例](examples/purge/) |
 | `/exit` | 退出当前会话 |
 
+### 浏览器界面
+
+在目标项目的工作目录中启动。前端已嵌入 hiro，运行和常规 Go 构建都无需 Node.js。
+
+```bash
+./bin/hiro web                         # 本机默认打开浏览器
+./bin/hiro web --no-open --port 3080   # SSH 或 VS Code 端口转发
+./bin/hiro web --continue              # 继续最近一次会话
+```
+
+服务只监听 `127.0.0.1`，默认端口为 `3080`，用 `--port 0` 可自动选择空闲端口。远程使用时，在本机运行 `ssh -N -L 3080:127.0.0.1:3080 user@host`，或在 VS Code 的“端口”面板转发 3080。用本机浏览器打开终端打印的**完整链接**。如果本地端口不同，只替换端口，保留 `#` 后的访问令牌。链接可控制当前项目中的 Agent，请勿分享或公开转发。按 Ctrl+C 停止服务，重启后使用新链接。
+
+网页沿用 hiro 的模型配置、工具和项目会话。左侧可搜索、恢复历史会话，输入框下方可切换模型。Enter 发送，Shift+Enter 换行。展开工具行可查看参数和输出。默认允许只读工具，写入、编辑和执行命令需要逐次确认。刷新页面可恢复当前生成进度和待审批项。一个服务的所有标签页共享当前会话，生成或审批期间需先完成或停止操作才能切换会话。
+
+界面基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的布局和组件迁移。开发与测试见 [web/README.md](web/README.md)。
+
 ### 跨会话历史检索
 
 项目记忆适合保存长期约定。要找回某次排障时实际运行的命令或当时的报错，可以让 Agent 直接查历史会话。

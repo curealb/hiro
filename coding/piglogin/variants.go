@@ -18,8 +18,7 @@ type Variant struct {
 	Blush            color.RGBA
 	InnerEar         color.RGBA
 	PaletteOverrides map[byte]color.RGBA
-	// Logo colors the hero wordmark. Nil uses the classic gradient with the
-	// accent in the variant's body color.
+	// Logo colors the wordmark. A nil logo inherits Hiro’s colors.
 	Logo *Logo
 }
 
@@ -48,12 +47,12 @@ var hiroLogo = &Logo{
 // The first entry is the default fallback.
 var Variants = []Variant{
 	{
-		ID:               "hiro",
+		ID:               DefaultID,
 		Name:             "Shinosawa Hiro",
 		Tagline:          "The minimal coding agent, in Go.",
 		Sprite:           sprite_hiro,
 		Body:             rgb(0xE0, 0x9A, 0x3E),
-		PaletteOverrides: palette_hiro,
+		PaletteOverrides: hiroSharedPalette,
 		Logo:             hiroLogo,
 	},
 	{
@@ -62,7 +61,7 @@ var Variants = []Variant{
 		Tagline:          "Calm, focused, unbothered.",
 		Sprite:           sprite_hiro_blink,
 		Body:             rgb(0xE0, 0x9A, 0x3E),
-		PaletteOverrides: palette_hiro_blink,
+		PaletteOverrides: hiroSharedPalette,
 		Logo:             hiroLogo,
 	},
 	{
@@ -71,7 +70,7 @@ var Variants = []Variant{
 		Tagline:          "Strolling through the codebase.",
 		Sprite:           sprite_hiro_walk,
 		Body:             rgb(0xE0, 0x9A, 0x3E),
-		PaletteOverrides: palette_hiro_walk,
+		PaletteOverrides: hiroSharedPalette,
 		Logo:             hiroLogo,
 	},
 	{
@@ -80,7 +79,7 @@ var Variants = []Variant{
 		Tagline:          "Shipping before breakfast.",
 		Sprite:           sprite_hiro_run,
 		Body:             rgb(0xE0, 0x9A, 0x3E),
-		PaletteOverrides: palette_hiro_run,
+		PaletteOverrides: hiroSharedPalette,
 		Logo:             hiroLogo,
 	},
 	{
@@ -89,7 +88,7 @@ var Variants = []Variant{
 		Tagline:          "Ready to pair program.",
 		Sprite:           sprite_hiro_wave,
 		Body:             rgb(0xE0, 0x9A, 0x3E),
-		PaletteOverrides: palette_hiro_wave,
+		PaletteOverrides: hiroSharedPalette,
 		Logo:             hiroLogo,
 	},
 	{
@@ -98,7 +97,7 @@ var Variants = []Variant{
 		Tagline:          "All tests green.",
 		Sprite:           sprite_hiro_cheer,
 		Body:             rgb(0xE0, 0x9A, 0x3E),
-		PaletteOverrides: palette_hiro_cheer,
+		PaletteOverrides: hiroSharedPalette,
 		Logo:             hiroLogo,
 	},
 	{
@@ -107,7 +106,7 @@ var Variants = []Variant{
 		Tagline:          "Debugging a race condition at 2am.",
 		Sprite:           sprite_hiro_tired,
 		Body:             rgb(0xE0, 0x9A, 0x3E),
-		PaletteOverrides: palette_hiro_tired,
+		PaletteOverrides: hiroSharedPalette,
 		Logo:             hiroLogo,
 	},
 	{
@@ -116,7 +115,7 @@ var Variants = []Variant{
 		Tagline:          "Waiting on CI.",
 		Sprite:           sprite_hiro_sleepy,
 		Body:             rgb(0xE0, 0x9A, 0x3E),
-		PaletteOverrides: palette_hiro_sleepy,
+		PaletteOverrides: hiroSharedPalette,
 		Logo:             hiroLogo,
 	},
 	{
@@ -125,7 +124,7 @@ var Variants = []Variant{
 		Tagline:          "Hey, what are we building?",
 		Sprite:           sprite_hiro_greet,
 		Body:             rgb(0xE0, 0x9A, 0x3E),
-		PaletteOverrides: palette_hiro_greet,
+		PaletteOverrides: hiroSharedPalette,
 		Logo:             hiroLogo,
 	},
 }
@@ -134,20 +133,12 @@ func rgb(r, g, b uint8) color.RGBA {
 	return color.RGBA{R: r, G: g, B: b, A: 0xFF}
 }
 
-func flatRamp(value color.RGBA) [logoRows]color.RGBA {
-	var ramp [logoRows]color.RGBA
-	for i := range ramp {
-		ramp[i] = value
-	}
-	return ramp
-}
-
 // LogoFor returns the wordmark colors for a variant.
 func LogoFor(variant Variant) Logo {
 	if variant.Logo != nil {
 		return *variant.Logo
 	}
-	return Logo{Ramp: classicLogoRamp, Shadow: classicLogoShadow, Period: variant.Body}
+	return *hiroLogo
 }
 
 // MascotPalette returns the resolved colors for every mascot symbol of a
@@ -163,13 +154,16 @@ func MascotSpriteFor(variant Variant) []string {
 }
 
 func paletteFor(variant Variant) map[byte]color.RGBA {
-	palette := make(map[byte]color.RGBA, len(mascotPaletteBase)+len(variant.PaletteOverrides))
-	maps.Copy(palette, mascotPaletteBase)
-	palette['P'] = variant.Body
-	palette['p'] = variant.Highlight
-	palette['s'] = variant.Snout
-	palette['b'] = variant.Blush
-	palette['e'] = variant.InnerEar
+	palette := maps.Clone(hiroSharedPalette)
+	palette['.'] = color.RGBA{}
+	// Preserve the color fields supported by custom Variant values.
+	for symbol, value := range map[byte]color.RGBA{
+		'P': variant.Body, 'p': variant.Highlight, 's': variant.Snout, 'b': variant.Blush, 'e': variant.InnerEar,
+	} {
+		if value.A != 0 {
+			palette[symbol] = value
+		}
+	}
 	maps.Copy(palette, variant.PaletteOverrides)
 	return palette
 }

@@ -31,7 +31,7 @@ func pig3dOraclePixels(model egg3dModel) [][]any {
 	return pixels
 }
 
-// TestPig3dAnimationMatchesPinnedPi runs the pinned easter-egg-3d.ts with the 3D pig's model in place of Armin's (D87) and
+// TestPig3dAnimationMatchesPinnedPi runs the pinned easter-egg-3d.ts with the 3D sprite's model in place of Armin's (D87) and
 // compares every frame with the Go port: the growth out of the center, the dust spreading from it, spin, starfield, hint,
 // halo, the sliding puzzle over several cycles (its shuffle, the flight home and the hold), the exit that gathers moved
 // blocks and its skip. Pi has no tests for this component.
@@ -53,8 +53,8 @@ func TestPig3dAnimationMatchesPinnedPi(t *testing.T) {
 		closeKind      string
 	}{
 		{name: "dark, puzzle cycles, exit mid-shuffle", width: 100, height: 30, variant: piglogin.Default(), foreground: logoRgb{220, 220, 220}, bg: logoRgb{12, 14, 18}, appearance: "dark", renderMs: entry, closeMs: (puzzle + 2*cycle + 1.2) * 1000, closeKind: "key"},
-		{name: "light halo and sheriff", width: 80, height: 24, variant: piglogin.FindVariant("sheriff"), foreground: logoRgb{30, 30, 30}, bg: logoRgb{250, 250, 245}, appearance: "light", renderMs: entry[:20], closeMs: (puzzle + 3.9) * 1000, closeKind: "click"},
-		{name: "early exit while growing", width: 60, height: 18, variant: piglogin.FindVariant("kratos"), foreground: logoRgb{200, 200, 200}, bg: logoRgb{0, 0, 0}, appearance: "dark", renderMs: []float64{0, 100, 300, 600}, closeMs: 650, closeKind: "ctrl+c"},
+		{name: "light halo and wave", width: 80, height: 24, variant: piglogin.FindVariant("hiro-wave"), foreground: logoRgb{30, 30, 30}, bg: logoRgb{250, 250, 245}, appearance: "light", renderMs: entry[:20], closeMs: (puzzle + 3.9) * 1000, closeKind: "click"},
+		{name: "early exit while growing", width: 60, height: 18, variant: piglogin.FindVariant("hiro-greet"), foreground: logoRgb{200, 200, 200}, bg: logoRgb{0, 0, 0}, appearance: "dark", renderMs: []float64{0, 100, 300, 600}, closeMs: 650, closeKind: "ctrl+c"},
 		{name: "narrow screen hides the hint", width: 14, height: 8, variant: piglogin.Default(), foreground: logoRgb{220, 220, 220}, bg: logoRgb{20, 20, 20}, appearance: "dark", renderMs: []float64{0, 400, 1500, 2600, (puzzle + 0.5) * 1000}, closeMs: (puzzle + 0.6) * 1000, closeKind: "key"},
 	}
 	colors := tui.ActiveTheme().Colors()
@@ -157,8 +157,8 @@ func TestPig3dAnimationMatchesPinnedPi(t *testing.T) {
 }
 
 // Pi's handleArminSaysHi plays the 3D Armin when playArmin3d can (fullscreen mode only) and otherwise shows the inline
-// image (interactive-mode.ts, easter-egg-3d.lazy.ts playEasterEgg3d). PiG plays the 3D pig in fullscreen mode for
-// /arminsayshi and /pigsayhi, does nothing while another overlay is open, and keeps the inline pig head inline.
+// image (interactive-mode.ts, easter-egg-3d.lazy.ts playEasterEgg3d). PiG plays the 3D sprite in fullscreen mode for
+// /arminsayshi and /pigsayhi, does nothing while another overlay is open, and keeps the inline sprite inline.
 func TestPig3dPlaysOnlyInFullscreen(t *testing.T) {
 	pinHeaderTerminal(t, tui.TerminalColorModeTrueColor)
 	t.Run("fullscreen plays the 3D pig", func(t *testing.T) {
@@ -166,22 +166,22 @@ func TestPig3dPlaysOnlyInFullscreen(t *testing.T) {
 		m.chatContainer = tui.NewContainer()
 		m.handleArminSaysHi()
 		if len(m.arminComponents) != 0 || len(m.chatContainer.Children()) != 0 {
-			t.Fatal("fullscreen /pigsayhi drew the inline pig head")
+			t.Fatal("fullscreen /pigsayhi drew the inline sprite")
 		}
 		runOwnerTasks(t, m, func() bool { return m.logoAnimation != nil })
 		a := m.logoAnimation
 		if a.model.puzzleMoves == nil || a.model.origin || a.model.cameraDistance != 80 || !alt.HasOverlay() {
-			t.Fatalf("fullscreen /pigsayhi played %+v, want the 3D pig growing out of the center", a.model)
+			t.Fatalf("fullscreen /pigsayhi played %+v, want the 3D sprite growing out of the center", a.model)
 		}
 		// A second command while it plays starts nothing else.
 		m.handleArminSaysHi()
 		if len(m.arminComponents) != 0 || m.logoAnimation != a {
-			t.Fatal("a second /pigsayhi while the 3D pig plays changed what plays")
+			t.Fatal("a second /pigsayhi while the 3D sprite plays changed what plays")
 		}
 		a.close()
 		a.close()
 		if m.logoAnimationPlaying || alt.HasOverlay() {
-			t.Fatal("the 3D pig did not close")
+			t.Fatal("the 3D sprite did not close")
 		}
 		m.disposeLogoAnimation()
 	})
@@ -200,13 +200,13 @@ func TestPig3dPlaysOnlyInFullscreen(t *testing.T) {
 		m.chatContainer = tui.NewContainer()
 		m.handleArminSaysHi()
 		if len(m.arminComponents) != 1 || m.logoAnimationPlaying {
-			t.Fatal("inline /pigsayhi did not draw the inline pig head")
+			t.Fatal("inline /pigsayhi did not draw the inline sprite")
 		}
 		m.disposeArminComponents()
 	})
 }
 
-// TestPig3dFramesAreBoundedAndAnimate renders the default sprite's 3D pig at the growing, spinning, mid-shuffle, flying-home and
+// TestPig3dFramesAreBoundedAndAnimate renders the default sprite's 3D sprite at the growing, spinning, mid-shuffle, flying-home and
 // leaving phases. Every frame fits the screen, and no two phases draw the same frame. The engine's pixels are compared with
 // the pinned Pi in TestPig3dAnimationMatchesPinnedPi.
 func TestPig3dFramesAreBoundedAndAnimate(t *testing.T) {
@@ -251,6 +251,13 @@ func TestPig3dFlightHomeOffsetsRoundLikePi(t *testing.T) {
 	clock := &logoTestClock{}
 	clock.at(0)
 	a := newPig3dAnimation(func() int { return 30 }, logoTestScreen(), piglogin.Default(), logoRgb{220, 220, 220}, logoRgb{12, 14, 18}, func() time.Time { return clock.now }, func() {})
+	// Pin the two displacements under test independently of the sprite's silhouette.
+	steps := make([][]logoCell3, logoPuzzleSteps+1)
+	for index, delta := range []logoCell3{{1, 0, 0}, {0, -1, -1}} {
+		home := a.model.blocks[index].home
+		steps[logoPuzzleSteps] = append(steps[logoPuzzleSteps], logoCell3{home[0] + delta[0], home[1] + delta[1], home[2] + delta[2]})
+	}
+	a.shuffle = &egg3dShuffle{cycle: 0, steps: steps}
 	for _, tc := range []struct {
 		ms   float64
 		want [2][3]float64
@@ -259,13 +266,7 @@ func TestPig3dFlightHomeOffsetsRoundLikePi(t *testing.T) {
 		{8630.198, [2][3]float64{{0.26668954198746375, 0, 0.7340059264976962}, {0, -0.26668954198746375, -1.00069546848516}}},
 	} {
 		offsets := a.blockOffsets(tc.ms / 1000)
-		// The expected values assume block 0 starts the flight one pixel right of home and block 1 one pixel up and nearer.
-		for index, moved := range [2]logoCell3{{1, 0, 0}, {0, -1, -1}} {
-			home := a.model.blocks[index].home
-			position := a.shuffle.steps[logoPuzzleSteps][index]
-			if displacement := (logoCell3{position[0] - home[0], position[1] - home[1], position[2] - home[2]}); displacement != moved {
-				t.Fatalf("block %d starts the flight home displaced by %v, want %v", index, displacement, moved)
-			}
+		for index := range tc.want {
 			if got := offsets[index]; got != tc.want[index] {
 				t.Errorf("at %v ms block %d offset = %v, want %v", tc.ms, index, got, tc.want[index])
 			}

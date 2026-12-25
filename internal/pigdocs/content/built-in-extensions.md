@@ -2,7 +2,7 @@
 
 Stock PiG contains the Pi-compatible coding agent and generic support for
 extensions, Packages, Piglets, Piglet Binaries, and local reference documents.
-It does not activate product extensions. Its startup header shows the PiG pig head
+It does not activate product extensions. Hiro's startup header shows the selected sprite
 (D2), and its built-in `pig-login` extension registers `/sprite`.
 
 ## Stock capabilities
@@ -42,7 +42,7 @@ select, or activate the PiG Standard Piglet.
 
 ## Login identity
 
-Stock PiG's startup header shows the sprite's 7-line pixel pig, with the version and hints beside it, where Pi shows its logo (D2). The built-in `pig-login` extension registers `/sprite`, which chooses one of fifteen built-in sprites or a sprite an extension registered with `ui.registerSprite`, and saves the choice in `$PIG_HOME/state/pig-standard/login.json`. Use `/sprite` to open a picker, `/sprite list` and `/sprite set <id>` for text-based control, and `/sprite preview [id]` to see a sprite's full art.
+Hiro starts with the `hiro` sprite. Use `/sprite` to choose one of the nine built-in poses or a sprite registered with `ui.registerSprite`. See [Login and header identity](tui.md#login-and-header-identity) for commands, saved preferences and display options.
 
 PiG Standard selects its own `piglogin` extension. That extension installs its
 login through `ui.setLogin` and replaces the built-in `/sprite` command.

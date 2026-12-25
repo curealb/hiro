@@ -2,9 +2,8 @@ package codingagent
 
 // Ports packages/coding-agent/src/modes/interactive/components/easter-egg-3d.ts (the Pi-logo kind, as Pi 1.0.0 pi-logo-animation.ts drew it; D87).
 //
-// pig divergence (D87): the object of the animation is the pig of PiG's header mark (D2) in the active sprite's colors, not
-// Pi's logo, and where Pi's logo plays its sliding puzzle a side-view pig runs across the screen (pig_logo_run.go). The engine, the timeline, the
-// dust, the ray caster, the starfield, the hint, the reverse exit and the key and mouse handling are Pi's.
+// pig divergence (D87): the selected header sprite spins and steps in place
+// during the shuffle (pig_logo_run.go). Timing and input follow Pi.
 
 import (
 	"context"
@@ -73,13 +72,13 @@ const (
 // logoCell3 is the grid position of a block: column and row in the sprite, and layer in depth.
 type logoCell3 = [3]float64
 
-// logoBlock is one pixel of the pig head, a block of the 3D object. home is in head pixels.
+// logoBlock is one pixel of the sprite, a block of the 3D object. home is in head pixels.
 type logoBlock struct {
 	home  logoCell3
 	color logoRgb
 }
 
-// Pi's puzzle timeline. PiG's pig runs in the puzzle's place (D87), on the same cycle, so the spin stays locked to it.
+// The sprite's stride follows Pi's puzzle timeline to stay in sync with the spin (D87).
 const (
 	logoPuzzleStep   = 0.3
 	logoPuzzleSteps  = 12
@@ -98,7 +97,7 @@ var (
 	logoShuffleEnd = jsNumber(logoPuzzleStep) * logoPuzzleSteps
 )
 
-// pigLogoBlocks are the blocks of the variant's pig head, one per opaque pixel, in the head's colors.
+// pigLogoBlocks are the blocks of the variant's sprite, one per opaque pixel, in the head's colors.
 func pigLogoBlocks(variant piglogin.Variant) []logoBlock {
 	pixels := piglogin.HeadPixels(variant)
 	blocks := make([]logoBlock, len(pixels))
@@ -117,7 +116,7 @@ func pigLogoBlocks(variant piglogin.Variant) []logoBlock {
 // the start.
 const pigLogoPixel = 0.5
 
-// The header pig's center in grid units: Pi centers its 4x4 logo at (2, 2).
+// The header sprite's center in grid units: Pi centers its 4x4 logo at (2, 2).
 const (
 	pigLogoCenterX = piglogin.HeadWidth * pigLogoPixel / 2
 	pigLogoCenterY = piglogin.HeadHeight * pigLogoPixel / 2
@@ -170,7 +169,7 @@ var (
 	logoDissolveEnd = jsNumber(logoFlyStart) + logoWaveSpread + logoWaveJitter + logoDustDuration
 	logoLight       = logoNormalize([3]float64{-0.45, -0.6, 0.75})
 	logoHalfVector  = logoNormalize([3]float64{logoLight[0], logoLight[1], logoLight[2] + 1})
-	// logoStartScale makes the front face cover exactly the header pig's dots at the start despite the perspective.
+	// logoStartScale makes the front face cover exactly the header sprite's dots at the start despite the perspective.
 	logoStartScale  = (jsNumber(2/pigLogoPixel) * (jsNumber(logoCameraDistance) - logoDepth/2)) / logoCameraDistance
 	logoReachFactor = logoCameraDistance / (logoCameraDistance - pigLogoRadius)
 )
@@ -495,12 +494,12 @@ func logoBaseSpinPhase(time float64) float64 {
 // logoSpinAlignment is extra rotation added during the flight, so the phase is a whole number of turns at every front view.
 var logoSpinAlignment = math.Pi*2 - math.Mod(logoBaseSpinPhase(logoFirstFrontView), math.Pi*2)
 
-// logoSpinPhase is whole turns exactly when the pig faces the camera at home.
+// logoSpinPhase is whole turns exactly when the sprite faces the camera at home.
 func logoSpinPhase(time float64) float64 {
 	return logoBaseSpinPhase(time) + float64(logoSpinAlignment*logoSmooth((time-logoFlyStart)/logoFlyDuration))
 }
 
-// logoSpinAngle is the yaw. It matches the phase at whole turns but lingers there, so the pig reads from the front.
+// logoSpinAngle is the yaw. It matches the phase at whole turns but lingers there, so the sprite reads from the front.
 func logoSpinAngle(time float64) float64 {
 	phase := logoSpinPhase(time)
 	return phase - float64(logoSpinLinger*math.Sin(phase))
@@ -531,8 +530,7 @@ type logoRaster struct {
 	width      int
 	height     int
 	depth      []float32
-	// faceIDs holds the hit face per dot, plus one. pig divergence (D87): Pi's Uint8Array holds its logo's faces; the
-	// running pig has more than 255.
+	// faceIDs holds the hit face per dot, plus one. pig divergence (D87): a sprite can have more than 255 visible faces.
 	faceIDs []uint16
 	dirty   *logoBounds
 	// cameraDistance is the camera's distance from the model's center, in grid units (Pi's model.cameraDistance).
@@ -548,7 +546,7 @@ func (r *logoRaster) render(width, height int, pose logoPose, boxes []logoBox, b
 // renderLayer renders boxes keeping only the dots keep accepts (all when keep is nil), by dot index. With accumulate it
 // adds to the previous layer's dots instead of replacing them.
 //
-// pig divergence (D87): Pi renders one object; the head and the running pig dissolve into each other dot by dot as two
+// pig divergence (D87): Pi renders one object; two poses of the sprite dissolve into each other dot by dot as two
 // layers.
 func (r *logoRaster) renderLayer(width, height int, pose logoPose, boxes []logoBox, background logoRgb, haloStrength float64, keep func(int) bool, accumulate bool) {
 	dotWidth := width * 2
@@ -713,8 +711,8 @@ var (
 	logoHaloWeightsY = logoTent(logoHaloRadiusY)
 )
 
-// renderHalo blurs the pig's coverage and color over neighboring cells with a separable tent filter, so the tint falls off
-// smoothly past the pig's edges.
+// renderHalo blurs the sprite's coverage and color over neighboring cells with a separable tent filter, so the tint falls off
+// smoothly past the sprite's edges.
 func (r *logoRaster) renderHalo(strength float64) {
 	if r.dirty == nil {
 		return
@@ -727,7 +725,7 @@ func (r *logoRaster) renderHalo(strength float64) {
 	maxY := min(height-1, cells.maxY+logoHaloRadiusY)
 	regionWidth := maxX - minX + 1
 
-	// Horizontal pass over the rows that contain the pig: coverage and premultiplied color per cell.
+	// Horizontal pass over the rows that contain the sprite: coverage and premultiplied color per cell.
 	rows := cells.maxY - cells.minY + 1
 	horizontal := make([]float32, rows*regionWidth*4)
 	for y := cells.minY; y <= cells.maxY; y++ {
@@ -774,7 +772,7 @@ func (r *logoRaster) renderHalo(strength float64) {
 				blue += float64(float64(horizontal[source+3]) * weight)
 			}
 			target := y*width + x
-			// Cells under the pig keep at least their own coverage, so faces stay solidly tinted.
+			// Cells under the sprite keep at least their own coverage, so faces stay solidly tinted.
 			count := float64(counts[target])
 			if count > 0 && count/8 > coverage {
 				coverage = count / 8
@@ -893,13 +891,13 @@ func (r *logoRaster) visibleFaces(m [9]float64, origin [3]float64, pose logoPose
 	return faces
 }
 
-// pigLogoAnimationOptions are the screen to dissolve, as rendered lines, and the terminal cell of the header pig's top-left
+// pigLogoAnimationOptions are the screen to dissolve, as rendered lines, and the terminal cell of the header sprite's top-left
 // corner.
 type pigLogoAnimationOptions struct {
 	screen     []string
 	logoColumn int
 	logoRow    int
-	// clearColumns and clearRows are the cells of the clicked logo, which the 3D pig replaces: the head's, or the text mark's.
+	// clearColumns and clearRows are the cells of the clicked logo, which the 3D sprite replaces: the head's, or the text mark's.
 	clearColumns, clearRows int
 	// autoCloseAfter, when positive, automatically triggers the reverse exit after this many seconds.
 	autoCloseAfter float64
@@ -912,7 +910,7 @@ type logoExit struct {
 	time      float64
 	yaw       float64
 	targetYaw float64
-	// run is the running pig when the exit started, which dissolves back into the head (nil when it was not running).
+	// run is the running sprite when the exit started, which dissolves back into the head (nil when it was not running).
 	run *pigRunner
 	// offsets are the blocks' puzzle offsets when the exit started; they gather home during the exit.
 	offsets [][3]float64
@@ -926,12 +924,12 @@ type logoHint struct {
 	color      logoRgb
 }
 
-// pigLogoAnimation is the fullscreen easter egg shown when the header pig is clicked. The current screen dissolves into
-// braille dust, spreading out from the pig, while the pig lifts off as a 3D object, flies to the center, grows, spins and
-// runs. Leaving plays the same timeline backwards, so the pig lands on the header and the screen reassembles.
+// pigLogoAnimation is the fullscreen easter egg shown when the header sprite is clicked. The current screen dissolves into
+// braille dust, spreading out from the sprite, while the sprite lifts off as a 3D object, flies to the center, grows, spins and
+// runs. Leaving plays the same timeline backwards, so the sprite lands on the header and the screen reassembles.
 //
-// The pig is ray cast per braille dot. A braille cell holds 2x4 dots and roughly square dots, so one pig pixel (a half
-// block) is exactly 2x2 dots and the header pig (HeadCells by HeadRows cells) is 32x28 dots at the start.
+// The sprite is ray cast per braille dot. A braille cell holds 2x4 dots and roughly square dots, so one sprite pixel (a half
+// block) is exactly 2x2 dots and the header sprite (HeadCells by HeadRows cells) is 32x28 dots at the start.
 //
 // All methods run on the interactive owner loop; the timer worker only posts there.
 type pigLogoAnimation struct {
@@ -941,11 +939,8 @@ type pigLogoAnimation struct {
 	foreground logoRgb
 	background logoRgb
 	onDone     func()
-	variant    piglogin.Variant
 	model      egg3dModel
 	shuffle    *egg3dShuffle
-	// runColors is the running pig's palette (pigRunPalette), computed on its first run.
-	runColors  map[byte]logoRgb
 	now        func() time.Time
 	startTime  time.Time
 	lastRender time.Time
@@ -961,22 +956,21 @@ type pigLogoAnimation struct {
 	ansiCache map[int]string
 	logo      logoRaster
 	boxes     []logoBox
-	pigBoxes  []logoBox
 	cancel    context.CancelFunc
 	timerDone chan struct{}
 }
 
 func newPigLogoAnimation(rows func() int, options pigLogoAnimationOptions, variant piglogin.Variant, foreground, background logoRgb, now func() time.Time, onDone func()) *pigLogoAnimation {
-	return newEgg3dAnimation(rows, options, variant, pigLogoModel(variant), foreground, background, now, onDone)
+	return newEgg3dAnimation(rows, options, pigLogoModel(variant), foreground, background, now, onDone)
 }
 
-// newPig3dAnimation is the fullscreen 3D pig of /arminsayshi and /pigsayhi (Pi's playArmin3d), which grows out of the
+// newPig3dAnimation is the fullscreen 3D sprite of /arminsayshi and /pigsayhi (Pi's playArmin3d), which grows out of the
 // center of the screen.
 func newPig3dAnimation(rows func() int, screen []string, variant piglogin.Variant, foreground, background logoRgb, now func() time.Time, onDone func()) *pigLogoAnimation {
-	return newEgg3dAnimation(rows, pigLogoAnimationOptions{screen: screen}, variant, pig3dModel(variant), foreground, background, now, onDone)
+	return newEgg3dAnimation(rows, pigLogoAnimationOptions{screen: screen}, pig3dModel(variant), foreground, background, now, onDone)
 }
 
-func newEgg3dAnimation(rows func() int, options pigLogoAnimationOptions, variant piglogin.Variant, model egg3dModel, foreground, background logoRgb, now func() time.Time, onDone func()) *pigLogoAnimation {
+func newEgg3dAnimation(rows func() int, options pigLogoAnimationOptions, model egg3dModel, foreground, background logoRgb, now func() time.Time, onDone func()) *pigLogoAnimation {
 	start := now()
 	return &pigLogoAnimation{
 		model:        model,
@@ -986,7 +980,6 @@ func newEgg3dAnimation(rows func() int, options pigLogoAnimationOptions, variant
 		foreground:   foreground,
 		background:   background,
 		onDone:       onDone,
-		variant:      variant,
 		now:          now,
 		startTime:    start,
 		lastRender:   start,
@@ -1115,7 +1108,7 @@ func (a *pigLogoAnimation) Render(width int) []string {
 	return a.renderFrame(width, a.runner(a.elapsed()))
 }
 
-// renderFrame is Pi's frame, with the running pig, when it is not nil, as the 3D object in place of the head.
+// renderFrame is the frame with the optional stride pose blended into the spin.
 func (a *pigLogoAnimation) renderFrame(width int, runner *pigRunner) []string {
 	height := max(1, a.rows())
 	foreground, background := a.foreground, a.background
@@ -1158,22 +1151,16 @@ func (a *pigLogoAnimation) renderFrame(width int, runner *pigRunner) []string {
 	}
 
 	a.boxes = a.boxes[:0]
-	if runner != nil {
-		a.pigBoxes = runner.appendBoxes(a.pigBoxes[:0])
-	}
-	// The model is not drawn once the running pig has fully replaced it.
-	if runner == nil || runner.mix < 1 {
-		pixel, centerX, centerY := a.model.pixel, a.model.centerX(), a.model.centerY()
-		for index, block := range a.blocks {
-			offset := offsets[index]
-			x := float64(block.home[0]*pixel) - centerX + float64(offset[0]*pixel)
-			y := float64(block.home[1]*pixel) - centerY + float64(offset[1]*pixel)
-			a.boxes = append(a.boxes, logoBox{
-				min:   [3]float64{x, y, offset[2] - logoDepth/2},
-				max:   [3]float64{x + pixel, y + pixel, offset[2] + logoDepth/2},
-				color: block.color,
-			})
-		}
+	pixel, centerX, centerY := a.model.pixel, a.model.centerX(), a.model.centerY()
+	for index, block := range a.blocks {
+		offset := offsets[index]
+		x := float64(block.home[0]*pixel) - centerX + float64(offset[0]*pixel)
+		y := float64(block.home[1]*pixel) - centerY + float64(offset[1]*pixel)
+		a.boxes = append(a.boxes, logoBox{
+			min:   [3]float64{x, y, offset[2] - logoDepth/2},
+			max:   [3]float64{x + pixel, y + pixel, offset[2] + logoDepth/2},
+			color: block.color,
+		})
 	}
 	logo := &a.logo
 	haloStrength := 0.0
@@ -1184,12 +1171,12 @@ func (a *pigLogoAnimation) renderFrame(width int, runner *pigRunner) []string {
 	case runner == nil:
 		logo.render(width, height, pose, a.boxes, background, haloStrength)
 	case runner.mix >= 1:
-		logo.render(width, height, runner.pose(pose), a.pigBoxes, background, haloStrength)
+		logo.render(width, height, runner.pose(pose), a.boxes, background, haloStrength)
 	default:
-		// Each dot shows the pig once the mix passes its threshold, and the head before, so the dots trade places.
+		// Each dot shows the sprite once the mix passes its threshold, and the head before, so the dots trade places.
 		mix := runner.mix
 		logo.renderLayer(width, height, pose, a.boxes, background, 0, func(dot int) bool { return pigRunDotThreshold(dot) >= mix }, false)
-		logo.renderLayer(width, height, runner.pose(pose), a.pigBoxes, background, haloStrength, func(dot int) bool { return pigRunDotThreshold(dot) < mix }, true)
+		logo.renderLayer(width, height, runner.pose(pose), a.boxes, background, haloStrength, func(dot int) bool { return pigRunDotThreshold(dot) < mix }, true)
 	}
 	halo := func(index int, base logoRgb, hasBase bool) (logoRgb, bool) {
 		amount := float64(logo.haloAmount[index])
@@ -1394,7 +1381,7 @@ func (a *pigLogoAnimation) pose(width, height int, progress, time float64) logoP
 		// Interpolate the zoom geometrically so it feels uniform.
 		scale: startScale * math.Pow(endScale/startScale, progress),
 		yaw:   logoSpinAngle(time),
-		// Tilts are zero at whole turns, so the camera looks straight at the front of the pig at home.
+		// Tilts are zero at whole turns, so the camera looks straight at the front of the sprite at home.
 		pitch: 0.3 * math.Sin(phase) * progress,
 		roll:  0.06 * math.Sin(2*phase) * progress,
 	}
@@ -1478,7 +1465,7 @@ func (a *pigLogoAnimation) prepareCells(width int, foreground logoRgb) [][]logoS
 			cell.ink = logoGlyphInk(owner.text, seed)
 		}
 	}
-	// The 3D pig replaces the header pig.
+	// The 3D sprite replaces the header sprite.
 	for row := a.options.logoRow; row < a.options.logoRow+a.options.clearRows; row++ {
 		if row < 0 || row >= len(cells) {
 			continue

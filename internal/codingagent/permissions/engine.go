@@ -30,9 +30,10 @@ const (
 
 // Request describes one pending tool invocation to evaluate.
 type Request struct {
-	ToolName  string
-	Subject   string // command string for bash, path for read/edit/write, etc.
-	Sandboxed bool   // true when the command will execute inside the local sandbox
+	ToolCallID string // correlates interactive decisions with concurrent tool calls
+	ToolName   string
+	Subject    string // command string for bash, path for read/edit/write, etc.
+	Sandboxed  bool   // true when the command will execute inside the local sandbox
 }
 
 // Decision explains why a tool invocation was allowed, denied, or flagged for confirmation.

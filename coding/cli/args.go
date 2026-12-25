@@ -462,6 +462,7 @@ var upstreamHelp string
 // pigCommands are PiG's additive top-level commands. Pi's own commands are in
 // upstreamHelp.
 const pigCommands = `PiG Commands:
+  pig web [--port N] [--no-open]  Start the local browser interface
   pig login [provider]          Sign in to a provider
   pig logout [provider]         Sign out of a provider
   pig piglet <command>          List, show, validate, and build Piglets (run without arguments for usage)

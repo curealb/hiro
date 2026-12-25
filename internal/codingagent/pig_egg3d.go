@@ -37,10 +37,10 @@ type egg3dModel struct {
 func (m *egg3dModel) centerX() float64 { return float64(m.columns) * m.pixel / 2 }
 func (m *egg3dModel) centerY() float64 { return float64(m.rows) * m.pixel / 2 }
 
-// pigLogoModel is the header pig the logo click lifts off.
+// pigLogoModel is the header sprite the logo click lifts off.
 //
 // pig divergence (D87): Pi's piLogoModel is its 4x4 three-color logo at a unit per pixel and slides its blocks as a puzzle;
-// PiG's is the active sprite's head at half a unit per pixel (pigLogoPixel), and the running pig takes the puzzle's place.
+// PiG's is the active sprite's head at half a unit per pixel (pigLogoPixel), and the running sprite takes the puzzle's place.
 func pigLogoModel(variant piglogin.Variant) egg3dModel {
 	return egg3dModel{
 		columns:        piglogin.HeadWidth,

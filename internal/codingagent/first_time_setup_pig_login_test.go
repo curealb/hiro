@@ -27,10 +27,10 @@ func nextSetupSprite(t *testing.T) piglogin.Variant {
 	return sprites[1]
 }
 
-// The dialog's logo is the pig head, never Pi's SETUP_LOGO_LINES; the sprite step previews the highlighted sprite's head.
-func TestFirstTimeSetupLogoIsThePigHeadAndPreviewsTheSprite(t *testing.T) {
+// The first setup step shows the saved sprite and previews each highlighted option.
+func TestFirstTimeSetupPreviewsTheHighlightedSprite(t *testing.T) {
 	pinTrueColorCapabilities(t)
-	t.Setenv("PIG_HOME", t.TempDir())
+	t.Setenv("HIRO_HOME", t.TempDir())
 	piglogin.Refresh()
 	next := nextSetupSprite(t)
 	c := NewFirstTimeSetupComponent(FirstTimeSetupOptions{})
@@ -50,7 +50,7 @@ func TestFirstTimeSetupLogoIsThePigHeadAndPreviewsTheSprite(t *testing.T) {
 
 // The sprite step follows the theme step, lists the built-in sprites then extension sprites, and submits the choice.
 func TestFirstTimeSetupSpriteStepListsExtensionSpritesAndSubmits(t *testing.T) {
-	t.Setenv("PIG_HOME", t.TempDir())
+	t.Setenv("HIRO_HOME", t.TempDir())
 	piglogin.Refresh()
 	firstTimeSetupExtensionSprite(t)
 	var result *FirstTimeSetupResult
@@ -61,7 +61,7 @@ func TestFirstTimeSetupSpriteStepListsExtensionSpritesAndSubmits(t *testing.T) {
 	}
 	// The list scrolls: each sprite shows when highlighted, the built-in ones first, then the extension's.
 	all := piglogin.All()
-	if all[len(all)-1].ID != "blue-pig" {
+	if all[len(all)-1].ID != "blue-stripe" {
 		t.Fatalf("extension sprite is not after the built-in sprites: %v", all)
 	}
 	for i := range len(all) {
@@ -89,7 +89,7 @@ func TestFirstTimeSetupSpriteStepListsExtensionSpritesAndSubmits(t *testing.T) {
 	}
 	c.HandleInput(setupDown)
 	c.HandleInput(setupEnter)
-	want := FirstTimeSetupResult{Sprite: "blue-pig", ShareAnalytics: false}
+	want := FirstTimeSetupResult{Sprite: "blue-stripe", ShareAnalytics: false}
 	if result == nil || *result != want {
 		t.Fatalf("result = %+v, want %+v", result, want)
 	}
@@ -102,7 +102,7 @@ func TestShowFirstTimeSetupSavesTheChoiceBeforeTheTUI(t *testing.T) {
 	restoreTUIKeybindings(t)
 	restoreStartupTheme(t)
 	pigHome, cwd := t.TempDir(), t.TempDir()
-	t.Setenv("PIG_HOME", pigHome)
+	t.Setenv("HIRO_HOME", pigHome)
 	piglogin.Refresh()
 	t.Cleanup(func() { piglogin.Refresh() })
 	agentDir := filepath.Join(pigHome, "agent")
@@ -135,7 +135,7 @@ func TestShowFirstTimeSetupSkipSavesNothing(t *testing.T) {
 	restoreStartupTheme(t)
 	restoreTUIKeybindings(t)
 	pigHome, cwd := t.TempDir(), t.TempDir()
-	t.Setenv("PIG_HOME", pigHome)
+	t.Setenv("HIRO_HOME", pigHome)
 	piglogin.Refresh()
 	t.Cleanup(func() { tui.SetTheme("dark"); piglogin.Refresh() })
 	agentDir := filepath.Join(pigHome, "agent")
@@ -154,7 +154,7 @@ func TestShowFirstTimeSetupSkipSavesNothing(t *testing.T) {
 // The highlighted sprite stays visible on the analytics step and its ID is submitted.
 func TestFirstTimeSetupKeepsTheHighlightedSpriteThroughAnalyticsAndSubmit(t *testing.T) {
 	pinTrueColorCapabilities(t)
-	t.Setenv("PIG_HOME", t.TempDir())
+	t.Setenv("HIRO_HOME", t.TempDir())
 	piglogin.Refresh()
 	want := nextSetupSprite(t)
 	var got *FirstTimeSetupResult
@@ -181,7 +181,7 @@ func TestFirstTimeSetupKeepsTheHighlightedSpriteThroughAnalyticsAndSubmit(t *tes
 
 func TestFirstTimeSetupFallsBackWhenSavedSpriteIsMissing(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("PIG_HOME", home)
+	t.Setenv("HIRO_HOME", home)
 	if err := piglogin.SaveVariant(home, "removed-sprite"); err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestFirstTimeSetupCreateYourOwnShowsTheHintAndKeepsTheSprite(t *testing.T) 
 	restoreStartupTheme(t)
 	restoreTUIKeybindings(t)
 	pigHome, cwd := t.TempDir(), t.TempDir()
-	t.Setenv("PIG_HOME", pigHome)
+	t.Setenv("HIRO_HOME", pigHome)
 	piglogin.Refresh()
 	t.Cleanup(func() { tui.SetTheme("dark"); piglogin.Refresh() })
 	agentDir := filepath.Join(pigHome, "agent")
@@ -242,7 +242,7 @@ func TestFirstTimeSetupCreateYourOwnShowsTheHintAndKeepsTheSprite(t *testing.T) 
 
 // first-time-setup.ts: analytics opt-in text and options, key hints with "finish", → marker and clamped j/k/newline navigation.
 func TestFirstTimeSetupRendersPisStepsAndNavigates(t *testing.T) {
-	t.Setenv("PIG_HOME", t.TempDir())
+	t.Setenv("HIRO_HOME", t.TempDir())
 	piglogin.Refresh()
 	var submitted []FirstTimeSetupResult
 	c := NewFirstTimeSetupComponent(FirstTimeSetupOptions{
@@ -288,7 +288,7 @@ func TestShowFirstTimeSetupReportsNoSettingsWriteFailure(t *testing.T) {
 	restoreStartupTheme(t)
 	restoreTUIKeybindings(t)
 	pigHome, cwd := t.TempDir(), t.TempDir()
-	t.Setenv("PIG_HOME", pigHome)
+	t.Setenv("HIRO_HOME", pigHome)
 	piglogin.Refresh()
 	t.Cleanup(func() { tui.SetTheme("dark"); piglogin.Refresh() })
 	agentDir := filepath.Join(pigHome, "agent")

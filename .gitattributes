@@ -28,4 +28,5 @@ tui/**/testdata/** whitespace=-blank-at-eof,-space-before-tab
 ai/*_generated.go linguist-generated=true
 coding/extension/host/fusepack/registry_generated.go linguist-generated=true
 internal/mermaid/width_data.go linguist-generated=true
+internal/webui/dist/** linguist-generated=true
 test/parity/interfaces/*.json linguist-generated=true

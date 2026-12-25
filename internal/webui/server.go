@@ -1,0 +1,246 @@
+package webui
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Pi-in-Go/PiG/coding"
+	"github.com/Pi-in-Go/PiG/coding/piglogin"
+	"github.com/Pi-in-Go/PiG/internal/configroot"
+)
+
+//go:embed dist
+var assets embed.FS
+
+// Serve owns rt through shutdown. The URL secret stays in the fragment until
+// the browser moves it to sessionStorage, scoped to the tab and forwarded port.
+func Serve(ctx context.Context, listener net.Listener, rt *coding.Runtime, ready func(string)) error {
+	a := newApp(ctx, rt)
+	token := rand.Text()
+	server := &http.Server{
+		Handler:           a.handler(token),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		IdleTimeout:       time.Minute,
+		BaseContext:       func(net.Listener) context.Context { return a.ctx },
+	}
+	if err := a.start("", "startup", a.bind); err != nil {
+		return errors.Join(err, a.close())
+	}
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+	ready("http://" + listener.Addr().String() + "/#" + token)
+	var err error
+	select {
+	case <-a.ctx.Done():
+		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err = server.Shutdown(shutdown); err != nil {
+			_ = server.Close()
+		}
+		<-done
+	case err = <-done:
+	}
+	return errors.Join(err, a.close())
+}
+
+func (a *app) handler(token string) http.Handler {
+	static, err := fs.Sub(assets, "dist")
+	if err != nil {
+		panic(err)
+	}
+	files := http.FileServerFS(static)
+	api := http.NewServeMux()
+	api.HandleFunc("GET /api/events", a.events)
+	api.HandleFunc("GET /api/messages", func(w http.ResponseWriter, r *http.Request) {
+		state, _ := a.snapshot(&cursor{})
+		writeJSON(w, state)
+	})
+	api.HandleFunc("GET /api/models", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		models := a.models
+		a.mu.Unlock()
+		writeJSON(w, models)
+	})
+	api.HandleFunc("GET /api/sessions", func(w http.ResponseWriter, r *http.Request) {
+		list, err := a.list(r.Context())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, list)
+	})
+	api.HandleFunc("POST /api/sessions", a.changeSession)
+	api.HandleFunc("POST /api/sessions/{id}/activate", a.changeSession)
+	api.HandleFunc("POST /api/prompt", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Message string `json:"message"`
+		}
+		if !decode(w, r, &in) {
+			return
+		}
+		if strings.TrimSpace(in.Message) == "" {
+			http.Error(w, "empty message", http.StatusBadRequest)
+			return
+		}
+		accepted(w, a.start(r.Header.Get("X-Hiro-Session"), "prompt", func(ctx context.Context, s *coding.Session) error {
+			return s.Prompt(ctx, in.Message)
+		}))
+	})
+	api.HandleFunc("POST /api/abort", func(w http.ResponseWriter, r *http.Request) {
+		accepted(w, a.stop(r.Header.Get("X-Hiro-Session")))
+	})
+	api.HandleFunc("POST /api/model", func(w http.ResponseWriter, r *http.Request) {
+		var selected model
+		if !decode(w, r, &selected) {
+			return
+		}
+		accepted(w, a.start(r.Header.Get("X-Hiro-Session"), "model", func(_ context.Context, s *coding.Session) error {
+			return setModel(s, selected)
+		}))
+	})
+	api.HandleFunc("POST /api/ui-response", func(w http.ResponseWriter, r *http.Request) {
+		var in answer
+		if !decode(w, r, &in) {
+			return
+		}
+		if !a.respond(in) {
+			http.Error(w, "invalid or expired dialog", http.StatusConflict)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Cache-Control", "no-store")
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		// SSH/VS Code forwarding can change the port seen by the browser.
+		origin := r.Header.Get("Origin")
+		if !localHost(r.Host) ||
+			(origin != "" && origin != "http://"+r.Host) || r.Header.Get("Sec-Fetch-Site") == "cross-site" && r.URL.Path != "/" {
+			http.Error(w, "local access only", http.StatusForbidden)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			if token == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
+				http.Error(w, "invalid access token", http.StatusUnauthorized)
+				return
+			}
+			api.ServeHTTP(w, r)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if r.URL.Path == "/hiro.png" {
+			// Another terminal may have changed /sprite since the last page load.
+			variant := piglogin.LoadVariant(configroot.Dir())
+			png, err := piglogin.SpriteImagePNG(variant.ID)
+			if err != nil {
+				png, err = piglogin.SpriteImagePNG(piglogin.DefaultID)
+			}
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			http.ServeContent(w, r, "hiro.png", time.Time{}, bytes.NewReader(png))
+			return
+		}
+		files.ServeHTTP(w, r)
+	})
+}
+
+func localHost(authority string) bool {
+	switch authority {
+	case "localhost", "127.0.0.1", "[::1]":
+		return true // the browser omits the default port
+	}
+	host, port, err := net.SplitHostPort(authority)
+	if err != nil || (host != "127.0.0.1" && host != "localhost" && host != "::1") {
+		return false
+	}
+	n, err := strconv.ParseUint(port, 10, 16)
+	return err == nil && n > 0
+}
+
+func (a *app) changeSession(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	accepted(w, a.start(r.Header.Get("X-Hiro-Session"), "session", func(ctx context.Context, _ *coding.Session) error {
+		return a.switchTo(ctx, id)
+	}))
+}
+
+func accepted(w http.ResponseWriter, err error) {
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20))
+	d.DisallowUnknownFields()
+	if d.Decode(v) != nil || d.Decode(new(any)) != io.EOF {
+		http.Error(w, "invalid JSON (2 MiB limit)", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+func writeJSON(w http.ResponseWriter, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+// A closed change channel wakes all subscribers. Each writes its own latest
+// frame at most 30 times per second; no browser can stall agent delivery.
+func (a *app) events(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("X-Accel-Buffering", "no")
+	if r.Method == http.MethodHead {
+		return
+	}
+	controller := http.NewResponseController(w)
+	var c cursor
+	heartbeat := time.NewTicker(15 * time.Second)
+	defer heartbeat.Stop()
+	for {
+		update, changed := a.snapshot(&c)
+		data, err := json.Marshal(update)
+		if err != nil {
+			return
+		}
+		_ = controller.SetWriteDeadline(time.Now().Add(30 * time.Second))
+		if _, err := fmt.Fprintf(w, "data: %s\n\n", data); err != nil || controller.Flush() != nil {
+			return
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-heartbeat.C:
+		case <-changed:
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(time.Second / 30):
+			}
+		}
+	}
+}

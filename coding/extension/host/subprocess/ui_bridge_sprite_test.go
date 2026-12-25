@@ -77,9 +77,9 @@ func TestUIBridgeRegisterSpriteRejectsAnInvalidDefinition(t *testing.T) {
 }
 
 func TestUIBridgeRegisterSpriteReportsTheUIError(t *testing.T) {
-	ui := &spriteUI{mockUIContext: &mockUIContext{}, reject: errors.New(`sprite "pig-default" is built in`)}
+	ui := &spriteUI{mockUIContext: &mockUIContext{}, reject: errors.New(`sprite "hiro" is built in`)}
 	bridge := newTestBridge(ui)
-	result := registerSprite(t, bridge, "ext-a", spriteJSON(t, "pig-default", extension.LoginMascotWidth))
+	result := registerSprite(t, bridge, "ext-a", spriteJSON(t, "hiro", extension.LoginMascotWidth))
 	if result.Error == nil || result.Error.Code != "ui_error" || !strings.Contains(result.Error.Message, "built in") {
 		t.Fatalf("register sprite error = %+v, want the UI's rejection as ui_error", result.Error)
 	}

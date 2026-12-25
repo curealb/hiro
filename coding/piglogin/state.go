@@ -11,7 +11,7 @@ import (
 )
 
 // DefaultID is the sprite used until one is selected.
-const DefaultID = "pig-default"
+const DefaultID = "hiro"
 
 type state struct {
 	Variant string `json:"variant"`
@@ -72,7 +72,7 @@ var active struct {
 func Active() Variant {
 	home, err := configroot.Resolve()
 	if err != nil {
-		return FindVariant(DefaultID)
+		return Default()
 	}
 	active.mu.Lock()
 	if !active.loaded || active.home != home {
@@ -103,7 +103,7 @@ func Activate(id string) error {
 	return nil
 }
 
-// Refresh makes the next Active read the saved selection again: a game or another PiG may have written it.
+// Refresh makes the next Active read the saved selection again: another process may have written it.
 func Refresh() {
 	active.mu.Lock()
 	active.loaded = false

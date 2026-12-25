@@ -881,6 +881,16 @@ func Main(cliArgs []string, options *MainOptions) {
 		}
 	}
 
+	// Web shares RPC's headless startup, including project trust, model
+	// resolution, extension loading and the initial session selection.
+	var web *webOptions
+	if len(args) > 0 && args[0] == "web" {
+		var code int
+		web, args, code = parseWebArgs(args[1:], os.Stdout, os.Stderr)
+		if web == nil {
+			exitProcess(code)
+		}
+	}
 	flags := parseArgs(args)
 	trace.Mark("flags-parsed")
 	if reportArgDiagnostics(os.Stderr, flags.Diagnostics, chalkStdoutColor()) {
@@ -954,7 +964,7 @@ func Main(cliArgs []string, options *MainOptions) {
 		defer stopGCPolicy()
 	}
 	// pig additive (D232): a --listen server skips the rpc cap of 1 P, because one process runs many sessions.
-	if runMode == appModeRPC && flags.Listen == "" {
+	if runMode == appModeRPC && flags.Listen == "" && web == nil {
 		// pig additive (D174): an rpc run schedules on procpolicy.RPCCap Ps unless the environment sets GOMAXPROCS.
 		procpolicy.ApplyRPC()
 	}
@@ -1012,7 +1022,7 @@ func Main(cliArgs []string, options *MainOptions) {
 	if runtime.GOOS != "windows" {
 		signal.Notify(sigCh, syscall.SIGHUP)
 	}
-	if flags.Listen != "" {
+	if flags.Listen != "" || web != nil {
 		// pig additive (D232): Ctrl+C ends a --listen server like SIGTERM, so the sessions shut down and the socket file is removed.
 		signal.Notify(sigCh, os.Interrupt)
 	}
@@ -1463,15 +1473,17 @@ func Main(cliArgs []string, options *MainOptions) {
 		}
 		timings.PrintTimings()
 		startAutomaticExtensionCacheGC(ctx)
+		resources := rpcModeResources{
+			Builder: builder, Build: build, SessionManager: startupSession.manager, ResumePath: resumePath,
+		}
+		if web != nil {
+			exitProcess(runWebMode(ctx, *web, resources))
+		}
 		if flags.Listen != "" {
 			// pig additive (D232): --listen serves one rpc session per connection.
-			exitProcess(runRPCListen(ctx, flags, activePiglet, rpcModeResources{
-				Builder: builder, Build: build, SessionManager: startupSession.manager, ResumePath: resumePath,
-			}))
+			exitProcess(runRPCListen(ctx, flags, activePiglet, resources))
 		}
-		exitProcess(runRPCMode(ctx, flags, activePiglet, rpcModeResources{
-			Builder: builder, Build: build, SessionManager: startupSession.manager, ResumePath: resumePath,
-		}))
+		exitProcess(runRPCMode(ctx, flags, activePiglet, resources))
 	}
 
 	// Startup session selection already ran before cwd-bound services. Headless

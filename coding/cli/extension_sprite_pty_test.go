@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -24,22 +25,15 @@ import (
 // the header draws its head at once, a restart with the extension keeps it, and a restart without the extension draws
 // the default head while the saved choice stays.
 
-// spriteProbePig is the standard pig; spriteProbeBlue colors its body, so the header shows the sprite by that color.
+// Distinguish the extension's blue stripe from the default Hiro hair color.
 const (
 	spriteProbeBlue    = "91;141;239"
-	spriteProbeDefault = "72;163;129"
+	spriteProbeDefault = "242;216;159"
 )
 
-var spriteProbePig = []string{
-	"................", "...OOOO..OOOO...", "...OeeO..OeeO...", "..OeePPPPPPeeO..",
-	".OPPPpPPPPpPPPO.", ".OPPWWPPPPWWPPO.", ".OPPWKPPPPKWPPO.", ".OPbbPssssPbbPO.",
-	".OPPPsKssKsPPPO.", ".OPPPPssssPPPPO.", ".OPPPPPPPPPPPPO.", "..OPPPPPPPPPPO..",
-	"...OOOOOOOOOO...", "................",
-}
-
 func spriteProbeSources() (goSource, pySource, rsSource string) {
-	pig, _ := json.Marshal(spriteProbePig)
-	palette := `{"O": "#18141E", "K": "#18141E", "W": "#FFFFFF", "P": "#5B8DEF", "p": "#8FB2F5", "s": "#3D6BC4", "b": "#F49AA6", "e": "#4A7BD8"}`
+	mascot, _ := json.Marshal(slices.Repeat([]string{"....OPPPPPPO...."}, piglogin.HeadHeight))
+	palette := `{"O": "#18141E", "P": "#5B8DEF"}`
 	goSource = fmt.Sprintf(`package spriteprobe
 
 import (
@@ -55,11 +49,11 @@ func Extension() *sdk.Extension {
 		var palette map[string]string
 		_ = json.Unmarshal([]byte(%q), &mascot)
 		_ = json.Unmarshal([]byte(%q), &palette)
-		return nil, ctx.RegisterSprite(sdk.SpriteDefinition{ID: "blue-pig", Name: "Blue PiG", Tagline: "Registered by a Go extension.", Mascot: mascot, Palette: palette})
+		return nil, ctx.RegisterSprite(sdk.SpriteDefinition{ID: "blue-stripe", Name: "Blue Stripe", Tagline: "Registered by a Go extension.", Mascot: mascot, Palette: palette})
 	})
 	return ext
 }
-`, pig, palette)
+`, mascot, palette)
 	pySource = fmt.Sprintf(`import json
 import os
 import sys
@@ -73,12 +67,12 @@ def new_extension() -> pig_sdk.Extension:
 
     def start(ctx, _event):
         ctx.register_sprite(pig_sdk.SpriteDefinition(
-            id="blue-pig", name="Blue PiG", tagline="Registered by a Python extension.",
+            id="blue-stripe", name="Blue Stripe", tagline="Registered by a Python extension.",
             mascot=json.loads(%q), palette=json.loads(%q)))
 
     ext.on_event("session_start", start)
     return ext
-`, pig, palette)
+`, mascot, palette)
 	rsSource = fmt.Sprintf(`use pig_sdk::{Extension, SpriteDefinition};
 
 pub fn new_extension() -> Extension {
@@ -87,8 +81,8 @@ pub fn new_extension() -> Extension {
         let mascot: Vec<String> = serde_json::from_str(%q).unwrap();
         let palette = serde_json::from_str(%q).unwrap();
         let _ = ctx.register_sprite(&SpriteDefinition {
-            id: "blue-pig".to_string(),
-            name: "Blue PiG".to_string(),
+            id: "blue-stripe".to_string(),
+            name: "Blue Stripe".to_string(),
             tagline: "Registered by a Rust extension.".to_string(),
             mascot,
             palette,
@@ -97,7 +91,7 @@ pub fn new_extension() -> Extension {
     });
     ext
 }
-`, pig, palette)
+`, mascot, palette)
 	return goSource, pySource, rsSource
 }
 
@@ -139,7 +133,7 @@ func prebuildExtension(t *testing.T, binary, pigHome, agentDir, probe string, en
 	seedFirstRunDone(t, agentDir)
 	cmd := exec.CommandContext(t.Context(), binary, "-e", probe, "--model", "test-faux/faux-1", "--mode", "text", "-p", "What is 20+22?")
 	cmd.Dir = t.TempDir()
-	cmd.Env = append(os.Environ(), "PIG_HOME="+pigHome, "PIG_CODING_AGENT_DIR="+agentDir, "PIG_TEST_FAUX=1", "PIG_TEST_FAUX_SCENARIO=parity-basic")
+	cmd.Env = append(os.Environ(), "HIRO_HOME="+pigHome, "PIG_HOME="+pigHome, "PIG_CODING_AGENT_DIR="+agentDir, "PIG_TEST_FAUX=1", "PIG_TEST_FAUX_SCENARIO=parity-basic")
 	cmd.Env = append(cmd.Env, env...)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("building the probe in print mode: %v\n%s", err, output)
@@ -165,7 +159,7 @@ func startSpriteSession(t *testing.T, binary, pigHome, agentDir string, args ...
 	// PIG_OFFLINE keeps managed-tool setup from downloading fd and rg when they are not on PATH; it warns instead. While
 	// a download runs, Enter keeps the text and shows "Startup is still in progress" (interactive-mode.ts
 	// handleStartupSubmit), so a command typed early would never run.
-	cmd.Env = append(os.Environ(), "PIG_HOME="+pigHome, "PIG_CODING_AGENT_DIR="+agentDir, "PIG_TEST_FAUX=1", "PIG_OFFLINE=1",
+	cmd.Env = append(os.Environ(), "HIRO_HOME="+pigHome, "PIG_HOME="+pigHome, "PIG_CODING_AGENT_DIR="+agentDir, "PIG_TEST_FAUX=1", "PIG_OFFLINE=1",
 		"PIG_TEST_FAUX_SCENARIO=parity-basic", "TERM=xterm-256color", "COLORTERM=truecolor")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
@@ -248,16 +242,16 @@ func TestExtensionSpriteJoinsSpriteAndPersistsAcrossRestarts(t *testing.T) {
 				t.Fatalf("the session built the probe again after the print run cached it; last output: %q", first.tail())
 			}
 			mark := first.send("/sprite list\r")
-			first.await("listing the sprites", mark, "blue-pig: Blue PiG: Registered by a")
-			mark = first.send("/sprite set blue-pig\r")
+			first.await("listing the sprites", mark, "blue-stripe: Blue Stripe: Registered by a")
+			mark = first.send("/sprite set blue-stripe\r")
 			first.await("drawing the chosen sprite", mark, spriteProbeBlue)
-			if got := savedSprite(t, pigHome); got != "blue-pig" {
-				t.Fatalf("saved sprite = %q, want blue-pig", got)
+			if got := savedSprite(t, pigHome); got != "blue-stripe" {
+				t.Fatalf("saved sprite = %q, want blue-stripe", got)
 			}
 			// /sprite preview shows the full art in an overlay, with the sprite's name and tagline; a key closes it.
-			mark = first.send("/sprite preview blue-pig\r")
+			mark = first.send("/sprite preview blue-stripe\r")
 			first.await("previewing the sprite", mark, "Press any key to close.")
-			if !bytes.Contains(first.output.since(mark), []byte("Blue PiG\x1b[0m")) || !bytes.Contains(first.output.since(mark), []byte(spriteProbeBlue)) {
+			if !bytes.Contains(first.output.since(mark), []byte("Blue Stripe\x1b[0m")) || !bytes.Contains(first.output.since(mark), []byte(spriteProbeBlue)) {
 				t.Fatalf("the preview lacks the sprite's name or colors: %q", first.tail())
 			}
 			first.send("q")
@@ -274,12 +268,12 @@ func TestExtensionSpriteJoinsSpriteAndPersistsAcrossRestarts(t *testing.T) {
 				t.Fatal("the header drew an unloaded extension's sprite")
 			}
 			mark = without.send("/sprite list\r")
-			without.await("listing without the extension", mark, "sheriff: Sheriff PiG")
-			if strings.Contains(string(without.output.since(mark)), "blue-pig") {
+			without.await("listing without the extension", mark, "hiro-greet: Hiro (Greet)")
+			if strings.Contains(string(without.output.since(mark)), "blue-stripe") {
 				t.Fatal("/sprite list shows an unloaded extension's sprite")
 			}
-			if got := savedSprite(t, pigHome); got != "blue-pig" {
-				t.Fatalf("saved sprite after a run without the extension = %q, want blue-pig", got)
+			if got := savedSprite(t, pigHome); got != "blue-stripe" {
+				t.Fatalf("saved sprite after a run without the extension = %q, want blue-stripe", got)
 			}
 		})
 	}
@@ -293,7 +287,7 @@ func TestExtensionSpriteRegistrationInPrintMode(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			cmd := exec.CommandContext(t.Context(), binary, "-e", probe, "--model", "test-faux/faux-1", "--mode", mode, "-p", "What is 20+22?")
 			cmd.Dir = t.TempDir()
-			cmd.Env = append(os.Environ(), "PIG_HOME="+t.TempDir(), "PIG_CODING_AGENT_DIR="+seededAgentDir(t), "PIG_TEST_FAUX=1", "PIG_TEST_FAUX_SCENARIO=parity-basic")
+			cmd.Env = append(os.Environ(), "HIRO_HOME="+t.TempDir(), "PIG_CODING_AGENT_DIR="+seededAgentDir(t), "PIG_TEST_FAUX=1", "PIG_TEST_FAUX_SCENARIO=parity-basic")
 			output, err := cmd.CombinedOutput()
 			if err != nil || bytes.Contains(output, []byte("sprite")) {
 				t.Fatalf("pig --mode %s -p: %v\n%s", mode, err, output)

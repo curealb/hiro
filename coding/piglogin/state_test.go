@@ -9,14 +9,9 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/piglogin"
 )
 
-// The catalogue and the persisted selection are PiG Standard's piglogin (extension_test.go and login_art_test.go at
-// Pi-in-Go/PiG d86eb93), which the Pigpen games read: the IDs and the state file location are a contract with them.
-// The character sprites of the owner's earlier PiG piglogin follow the color sprites, with the sheriff, in that
-// piglogin's order (owner decision 2026-10-01: the default first, then the colors, then the characters).
-
 var wantIDs = []string{
-	"pig-default", "pink", "green", "mint", "sandy", "grey", "blush", "lavender", "cloud",
-	"pigrogu", "darth-vader", "kratos", "piglet", "spider-ham", "sheriff",
+	"hiro", "hiro-blink", "hiro-walk", "hiro-run", "hiro-wave",
+	"hiro-cheer", "hiro-tired", "hiro-sleepy", "hiro-greet",
 }
 
 func TestCatalogueHasEverySpriteInOrder(t *testing.T) {
@@ -30,26 +25,8 @@ func TestCatalogueHasEverySpriteInOrder(t *testing.T) {
 	if !slices.Equal(ids, wantIDs) {
 		t.Fatalf("ids = %v, want %v", ids, wantIDs)
 	}
-	if piglogin.DefaultID != "pig-default" || piglogin.Default().ID != "pig-default" {
-		t.Fatalf("default = %q / %q, want pig-default", piglogin.DefaultID, piglogin.Default().ID)
-	}
-}
-
-func TestDefaultSpriteIsTheWebsiteGreenPig(t *testing.T) {
-	// assets/pig/website-art.txt of the pig-play Package: the modal colors of the website's pixel pig and wordmark.
-	got := piglogin.Default()
-	if got.Name != "PiG" || got.Tagline != "The minimal coding agent, in Go." {
-		t.Errorf("default = %q %q", got.Name, got.Tagline)
-	}
-	body, snout := got.Body, got.Snout
-	if body.R != 0x48 || body.G != 0xA3 || body.B != 0x81 {
-		t.Errorf("body = %v, want 48A381", body)
-	}
-	if snout.R != 0x32 || snout.G != 0x77 || snout.B != 0x5E {
-		t.Errorf("snout = %v, want 32775E", snout)
-	}
-	if period := piglogin.LogoFor(got).Period; period.R != 0x16 || period.G != 0x86 || period.B != 0x6F {
-		t.Errorf("period = %v, want 16866F", period)
+	if piglogin.DefaultID != "hiro" || piglogin.Default().ID != "hiro" {
+		t.Fatalf("default = %q / %q, want hiro", piglogin.DefaultID, piglogin.Default().ID)
 	}
 }
 
@@ -76,17 +53,17 @@ func TestVariantStateDefaultsAndPersists(t *testing.T) {
 	if got := piglogin.LoadVariant(root); got.ID != piglogin.DefaultID {
 		t.Fatalf("default variant = %q", got.ID)
 	}
-	if err := piglogin.SaveVariant(root, "green"); err != nil {
+	if err := piglogin.SaveVariant(root, "hiro-wave"); err != nil {
 		t.Fatal(err)
 	}
-	if got := piglogin.LoadVariant(root); got.ID != "green" {
-		t.Fatalf("persisted variant = %q, want green", got.ID)
+	if got := piglogin.LoadVariant(root); got.ID != "hiro-wave" {
+		t.Fatalf("persisted variant = %q, want hiro-wave", got.ID)
 	}
 	if want := filepath.Join(root, "state", "pig-standard", "login.json"); piglogin.StatePath(root) != want {
 		t.Fatalf("state path = %s, want %s", piglogin.StatePath(root), want)
 	}
 	data, err := os.ReadFile(piglogin.StatePath(root))
-	if err != nil || string(data) != "{\"variant\":\"green\"}\n" {
+	if err != nil || string(data) != "{\"variant\":\"hiro-wave\"}\n" {
 		t.Fatalf("state file = %q, %v", data, err)
 	}
 	info, err := os.Stat(piglogin.StatePath(root))
@@ -116,30 +93,29 @@ func TestUnreadableSavedSelectionFallsBackToDefault(t *testing.T) {
 	}
 }
 
-// The sprite selection lives under the one config root (internal/configroot: PIG_HOME, else XDG_CONFIG_HOME/pig, else ~/.pig), the root the
-// Pigpen games read through the SDK's ConfigHome. Activate saves there, Active reads from there, and an unresolvable root is an error, never a
-// relative path.
+// The picker follows the same config root as the terminal and browser.
 func TestSpriteStateFollowsTheConfigRoot(t *testing.T) {
 	home := t.TempDir()
 	xdg := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
+	t.Setenv("HIRO_HOME", "")
 	t.Setenv("PIG_HOME", "")
 	t.Setenv("XDG_CONFIG_HOME", xdg)
-	if err := piglogin.Activate("cloud"); err != nil {
+	if err := piglogin.Activate("hiro-sleepy"); err != nil {
 		t.Fatal(err)
 	}
-	want := piglogin.StatePath(filepath.Join(xdg, "pig"))
+	want := piglogin.StatePath(filepath.Join(xdg, "hiro"))
 	if _, err := os.Stat(want); err != nil {
 		t.Fatalf("selection not saved under the XDG config root: %v", err)
 	}
-	if got := piglogin.Active().ID; got != "cloud" {
-		t.Fatalf("Active = %q, want cloud", got)
+	if got := piglogin.Active().ID; got != "hiro-sleepy" {
+		t.Fatalf("Active = %q, want hiro-sleepy", got)
 	}
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("HOME", "")
 	t.Setenv("USERPROFILE", "")
-	if err := piglogin.Activate("pig-default"); err == nil {
+	if err := piglogin.Activate(piglogin.DefaultID); err == nil {
 		t.Fatal("Activate succeeded without a home directory")
 	}
 	if got := piglogin.Active().ID; got != piglogin.DefaultID {
@@ -149,43 +125,43 @@ func TestSpriteStateFollowsTheConfigRoot(t *testing.T) {
 
 func TestActivateSavesAndSelects(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("PIG_HOME", root)
+	t.Setenv("HIRO_HOME", root)
 	piglogin.Refresh()
 	if got := piglogin.Active(); got.ID != piglogin.DefaultID {
 		t.Fatalf("active = %q before any selection", got.ID)
 	}
-	if err := piglogin.Activate("sheriff"); err != nil {
+	if err := piglogin.Activate("hiro-greet"); err != nil {
 		t.Fatal(err)
 	}
-	if got := piglogin.Active(); got.ID != "sheriff" {
-		t.Fatalf("active = %q after Activate(sheriff)", got.ID)
+	if got := piglogin.Active(); got.ID != "hiro-greet" {
+		t.Fatalf("active = %q after Activate(hiro-greet)", got.ID)
 	}
-	if got := piglogin.LoadVariant(root); got.ID != "sheriff" {
-		t.Fatalf("saved = %q, want sheriff", got.ID)
+	if got := piglogin.LoadVariant(root); got.ID != "hiro-greet" {
+		t.Fatalf("saved = %q, want hiro-greet", got.ID)
 	}
 	if err := piglogin.Activate("nope"); err == nil {
 		t.Fatal("Activate accepted an unknown sprite")
 	}
-	if got := piglogin.Active(); got.ID != "sheriff" {
+	if got := piglogin.Active(); got.ID != "hiro-greet" {
 		t.Fatalf("a rejected Activate changed the active sprite to %q", got.ID)
 	}
 }
 
 func TestActiveFollowsAnotherWriterAfterRefresh(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("PIG_HOME", root)
+	t.Setenv("HIRO_HOME", root)
 	piglogin.Refresh()
-	if err := piglogin.SaveVariant(root, "cloud"); err != nil {
+	if err := piglogin.SaveVariant(root, "hiro-sleepy"); err != nil {
 		t.Fatal(err)
 	}
 	piglogin.Refresh()
-	if got := piglogin.Active(); got.ID != "cloud" {
-		t.Fatalf("active = %q after Refresh, want cloud (a game or another PiG wrote it)", got.ID)
+	if got := piglogin.Active(); got.ID != "hiro-sleepy" {
+		t.Fatalf("active = %q after Refresh, want hiro-sleepy", got.ID)
 	}
 	other := t.TempDir()
-	t.Setenv("PIG_HOME", other)
+	t.Setenv("HIRO_HOME", other)
 	if got := piglogin.Active(); got.ID != piglogin.DefaultID {
-		t.Fatalf("active = %q under another PIG_HOME, want the default", got.ID)
+		t.Fatalf("active = %q under another HIRO_HOME, want the default", got.ID)
 	}
 }
 
