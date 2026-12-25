@@ -33,7 +33,7 @@ func TestAutoCompactCircuitBreakerTripsAfterThreeFailures(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = s.Close() })
 
-	s.SetCompactionStrategy(icodingagent.CompactionStrategyLayered)
+	s.SetCompactionStrategy(icodingagent.CompactionStrategyMultiTier)
 	seedSessionWithVerboseTools(t, s, 6000)
 
 	for attempt := 1; attempt <= 5; attempt++ {
@@ -54,7 +54,7 @@ func TestAutoCompactCircuitBreakerTripsAfterThreeFailures(t *testing.T) {
 	}
 }
 
-func TestAutoCompactCircuitBreakerDisabledInSummaryMode(t *testing.T) {
+func TestAutoCompactCircuitBreakerDisabledInFullSummaryMode(t *testing.T) {
 	provider := &scriptedProvider{
 		responses: []scriptedResponse{errorResponse("prompt_too_long")},
 		wrap:      true,
@@ -69,7 +69,7 @@ func TestAutoCompactCircuitBreakerDisabledInSummaryMode(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = s.Close() })
 
-	s.SetCompactionStrategy(icodingagent.CompactionStrategySummary)
+	s.SetCompactionStrategy(icodingagent.CompactionStrategyFullSummary)
 	seedSessionWithVerboseTools(t, s, 6000)
 
 	for attempt := 1; attempt <= 4; attempt++ {
@@ -79,7 +79,7 @@ func TestAutoCompactCircuitBreakerDisabledInSummaryMode(t *testing.T) {
 	}
 
 	if got := len(provider.requests); got != 4 {
-		t.Fatalf("summary mode should preserve original PiG behavior (no breaker), expected 4 calls, got %d", got)
+		t.Fatalf("full-summary mode should preserve original PiG behavior (no breaker), expected 4 calls, got %d", got)
 	}
 }
 
@@ -101,7 +101,7 @@ func TestAutoCompactCircuitBreakerResetsOnSuccessAndStrategySwitch(t *testing.T)
 	}
 	t.Cleanup(func() { _ = s.Close() })
 
-	s.SetCompactionStrategy(icodingagent.CompactionStrategyLayered)
+	s.SetCompactionStrategy(icodingagent.CompactionStrategyMultiTier)
 	seedSessionWithVerboseTools(t, s, 6000)
 
 	// 2 failures -> counter = 2 (not tripped yet)
@@ -125,7 +125,7 @@ func TestAutoCompactCircuitBreakerResetsOnSuccessAndStrategySwitch(t *testing.T)
 	if !s.autoCompactBreakerOpen() {
 		t.Fatalf("expected breaker open at %d failures", maxConsecutiveAutoCompactFailures)
 	}
-	s.SetCompactionStrategy(icodingagent.CompactionStrategyLayered)
+	s.SetCompactionStrategy(icodingagent.CompactionStrategyMultiTier)
 	if s.autoCompactBreakerOpen() || s.AutoCompactConsecutiveFailures() != 0 {
 		t.Fatalf("expected breaker reset on strategy switch")
 	}

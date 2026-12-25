@@ -16,14 +16,14 @@ func (s *Session) AutoCompactConsecutiveFailures() int {
 }
 
 func (s *Session) autoCompactBreakerOpen() bool {
-	if s.CompactionStrategy() != icodingagent.CompactionStrategyLayered {
+	if s.CompactionStrategy() != icodingagent.CompactionStrategyMultiTier {
 		return false
 	}
 	return s.autoCompactFailures.Load() >= maxConsecutiveAutoCompactFailures
 }
 
 func (s *Session) recordAutoCompactFailure() {
-	if s.CompactionStrategy() != icodingagent.CompactionStrategyLayered {
+	if s.CompactionStrategy() != icodingagent.CompactionStrategyMultiTier {
 		return
 	}
 	s.autoCompactFailures.Add(1)

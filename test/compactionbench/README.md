@@ -25,16 +25,16 @@ python3 -B test/compactionbench/offline.py --runs 10 > test/compactionbench/runs
 
 | 配置 | 会话行为 |
 | --- | --- |
-| `summary` | 基础工具和摘要压缩 |
-| `layered` | 基础工具、多层压缩、滚动会话笔记和项目记忆 |
-| `full` | 在 layered 上注册 subagent、enter_plan_mode、exit_plan_mode，启用 Bash 沙箱、审批和编辑护栏 |
+| `full-summary` | 基础工具和 PiG 原始全量摘要压缩 |
+| `multi-tier` | 基础工具、多层压缩、滚动会话笔记和项目记忆 |
+| `full` | 在 `multi-tier` 上注册 subagent、enter_plan_mode、exit_plan_mode，启用 Bash 沙箱、审批和编辑护栏 |
 
 `full` 是专门接线的评测配置。它允许模型自行选择计划和委派。
 `full_test.go` 用固定模型响应驱动 Session，检查模型收到的工具、真实文件变化、审批前后状态、
 拒绝与取消、旧授权、外部改动、回滚、代理请求、父子权限、后台收尾、用量和跨会话记忆隔离。
 `TestFullCompaction` 复用原生和 65,536 窗口的五轮用例。预编排响应只验证机制是否按预期执行。
 
-耗时测试交替运行 summary 和 full。两组使用相同 Flash 请求协议、原生窗口及
+耗时测试交替运行 `full-summary` 和 `full`。两组使用相同 Flash 请求协议、原生窗口及
 `test/evals/pigeval/mockllm.py` 固定应答。进程总耗时包含启动、沙箱预检、一次对话和后台收尾。
 `turn_ms` 只覆盖前台轮次。项目记忆提取返回空列表时仍计一次请求。模拟延迟和请求体字节数
 无法预测真实模型的解题率或账单。
@@ -59,14 +59,14 @@ python3 -B test/compactionbench/offline.py --runs 10 > test/compactionbench/runs
 
 ```sh
 PIG_TEST_FAUX=1 GOTOOLCHAIN=local go run ./test/compactionbench \
-  -model test-faux/faux-1 -strategy layered -window 65536 <<'EOF'
+  -model test-faux/faux-1 -strategy multi-tier -window 65536 <<'EOF'
 {"prompt":"Remember this exact code: letters A L P H A digits 7 7 4 9"}
 {"prompt":"What was the code I told you to remember?"}
 EOF
 ```
 
 两行输出应具有相同的 `session_id`，第二行的 `text` 为 `ALPHA-7749`。
-将 `-strategy` 改成 `summary` 可测试原始策略。去掉 `-window` 使用模型原生窗口。
+将 `-strategy` 改成 `full-summary` 可测试原始策略。去掉 `-window` 使用模型原生窗口。
 此例验证多轮会话。要验证实际触发压缩，运行下面的测试。
 
 ```sh
@@ -74,14 +74,14 @@ GOTOOLCHAIN=local go test ./test/compactionbench -run TestCompactionUsesActiveWi
 ```
 
 测试连续五次读取同一文件，比较原生窗口与 65,536 token 窗口下的会话记录。
-在小窗口下，`summary` 写入摘要，`layered` 清理两条旧工具结果并保留最近三条。
+在小窗口下，`full-summary` 写入摘要，`multi-tier` 清理两条旧工具结果并保留最近三条。
 
 ## 运行参数
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
 | `-model` | `deepseek/deepseek-flash` | 使用 PiG 模型目录中的固定模型，真实调用会产生费用 |
-| `-strategy` | `summary` | `summary` 、`layered` 或 `full`，后者需要 bwrap |
+| `-strategy` | `full-summary` | `full-summary`、`multi-tier` 或 `full`，后者需要 bwrap |
 | `-window` | `0` | 0 使用原生窗口，指定值须大于预留量且不超过原生窗口 |
 | `-cwd` | 临时空目录 | 指定已有工作目录时，工具直接修改其中的文件 |
 | `-timeout` | `30m` | 每轮执行时限 |
@@ -109,7 +109,7 @@ Runner 使用独立的临时配置根目录、内存设置和内置工具，跳�
 ```sh
 results=$(mktemp -d)
 PIG_TEST_FAUX=1 GOTOOLCHAIN=local go run ./test/compactionbench \
-  -model test-faux/faux-1 -strategy layered -window 65536 \
+  -model test-faux/faux-1 -strategy multi-tier -window 65536 \
   -metrics "$results/metrics.json" <<'EOF'
 {"prompt":"What is 20+22?"}
 EOF
@@ -133,8 +133,8 @@ cat "$results/metrics.json"
 计划是否批准、Bash 启动钩子次数、代理拦截数、留存的回滚检查点数和后台任务终态。
 单次写入可能同时经过权限和编辑检查。实际副作用由离线测试单独断言。
 
-在 `layered` 和 `full` 下，`method=session_memory` 表示命中会话笔记，`llm_summary` 表示回退到模型摘要。
-在 `summary` 下，`llm_summary` 是常规摘要。统计成功次数时只选 `status=ok`。
+在 `multi-tier` 和 `full` 下，`method=session_memory` 表示命中会话笔记，`llm_summary` 表示回退到模型摘要。
+在 `full-summary` 下，`llm_summary` 是常规摘要。统计成功次数时只选 `status=ok`。
 `since_memory_trigger` 估算从上次成功更新的调度点到复用笔记之间新增的消息数和工具调用数。
 后台实际读取对话可能晚于调度时间。没有已知调度点或读取期间恰好完成更新时省略此字段。
 
@@ -205,7 +205,7 @@ PIG_BENCH_RUNNER="$work/runner" PIG_EVODEV_TASKS="$tasks" \
 ```sh
 "$py" "$bench/evodev.py" --tasks-dir "$tasks" --runner "$work/runner" \
   --jobs-dir "$work/single" --task theme_d1_w1_code_build_greenfield_implementation \
-  --strategy layered --window 65536 --samples 1 --run
+  --strategy multi-tier --window 65536 --samples 1 --run
 ```
 
 全量运行使用以下命令。默认每次只运行一个容器，可用 `--concurrency` 调整。
@@ -218,7 +218,7 @@ PIG_BENCH_RUNNER="$work/runner" PIG_EVODEV_TASKS="$tasks" \
   --jobs-dir "$work/jobs" --samples 3 --run
 ```
 
-单独选择完整配置时传 `--strategy full`。默认仍运行 summary 和 layered。
+单独选择完整配置时传 `--strategy full`。默认运行 `full-summary` 和 `multi-tier`。
 每组的输出位于 `<jobs-dir>/<strategy>-<native 或窗口值>/`。
 
 - `<trial>/result.json` 中的 `step_results` 包含逐轮奖励、用量增量和会话标识。
@@ -247,7 +247,7 @@ swe="$work/control/swe-bench-verified"
 
 上面只校验数据和打印规模。运行时设置宿主机 `DEEPSEEK_API_KEY`，在命令末尾加 `--run`。
 `--replay` 会保存原始会话和笔记，并在每对任务结束后回放候选组的压缩快照。
-传 `--candidate full` 可将默认的 summary 和 layered 配对改为 summary 和 full。
+传 `--candidate full` 可将默认的 `full-summary` 和 `multi-tier` 配对改为 `full-summary` 和 `full`。
 仅保存时用 `--snapshots`。默认两项都关闭。每个输出目录只能启动一次。
 
 | 数据集 | 任务 | 每个任务轮数 | 每个配置重复 | 两策略 × 两窗口试验数 | 总轮数 |
@@ -288,7 +288,7 @@ swe="$work/control/swe-bench-verified"
 工具输出和敏感信息，使用受限结果目录，勿提交或公开上传。
 
 `ReplayAutoCompaction` 在独立的临时会话中重建同一分支，直接走生产自动压缩路径，不执行下一轮工具。
-每个快照比较 `summary`、`layered_without_notes` 和 `layered_frozen_notes`。
+每个快照比较 `full-summary`、`multi-tier-without-notes` 和 `multi-tier-frozen-notes`。
 后两者只差快照中的会话笔记。会话没有笔记或微压缩已经足够时，两者可能走同一路径。
 项目记忆不参与该同步决策，成本在主实验单列。回放衡量压缩方法、上下文大小和增量调用费用，
 不会给出后续任务正确率。历史与轮内前缀可能分别消耗一次摘要调用。
@@ -300,7 +300,7 @@ mkdir -p "$work/fixture"
 awk 'BEGIN {for(i=0;i<400;i++) printf "%0109d\n",0}' > "$work/fixture/parity-read-target.txt"
 export PIG_TEST_FAUX=1 PIG_TEST_FAUX_SCENARIO=parity-basic
 for i in 1 2 3 4 5; do echo '{"prompt":"Run: read parity-read-target.txt"}'; done |
-  "$work/runner" -model test-faux/faux-1 -strategy layered -window 65536 \
+  "$work/runner" -model test-faux/faux-1 -strategy multi-tier -window 65536 \
   -cwd "$work/fixture" -snapshot-dir "$work/snapshots"
 "$work/runner" -model test-faux/faux-1 -replay "$work/snapshots/0001.json"
 ```
@@ -322,7 +322,7 @@ GOTOOLCHAIN=local go vet ./test/compactionbench/... ./coding
   失败、缺轮、缺指标、会话不一致和核账失败的记录单列，不补零。
 - 按数据集、模型、配置窗口、实际窗口和思考等级分组。策略表列出完整试验的均值。
   配对时任务名与内容哈希必须一致。全量作业匹配重复编号，普通 Harbor 作业只比较重复数相等的任务。
-  先对每个任务的重复求均值，再按任务等权计算候选组减 summary。两个候选组分别配对。以任务为单位重采样
+  先对每个任务的重复求均值，再按任务等权计算候选组减 `full-summary`。两个候选组分别配对。以任务为单位重采样
   2,000 次计算 95% 区间，随机种子为 42。单一任务不报告区间。
 - `note_hit_rate` 是成功完整压缩中的会话笔记命中比例。`post_compaction_reward`
   只计首次成功压缩所在轮结束后的轮次。微压缩清理量、重复完整压缩次数、工具错误和两类记忆用量

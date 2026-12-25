@@ -24,10 +24,10 @@ func TestSessionMemoryCompactionSkipsLLMSummaryWhenNotesExist(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = s.Close() })
 
-	s.SetCompactionStrategy(icodingagent.CompactionStrategyLayered)
+	s.SetCompactionStrategy(icodingagent.CompactionStrategyMultiTier)
 	seedSessionWithVerboseTools(t, s, 6000)
 
-	notes := "# Session Title\nLayered compaction in hiro\n\n# Current State\nImplementing Tier-2 sessionMemoryCompact.\n"
+	notes := "# Session Title\nMulti-tier compaction in hiro\n\n# Current State\nImplementing Tier-2 sessionMemoryCompact.\n"
 	if err := s.UpdateSessionMemory(notes); err != nil {
 		t.Fatalf("UpdateSessionMemory: %v", err)
 	}
@@ -72,7 +72,7 @@ func TestSessionMemoryCompactionFallsBackToLLMWhenTemplateOnly(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = s.Close() })
 
-	s.SetCompactionStrategy(icodingagent.CompactionStrategyLayered)
+	s.SetCompactionStrategy(icodingagent.CompactionStrategyMultiTier)
 	seedSessionWithVerboseTools(t, s, 6000)
 
 	// Template-only notes must be treated as empty and fall back to Tier 3 LLM summary.

@@ -24,7 +24,7 @@ coding.Session.Prompt()                     coding/session_prompt.go, coding/ses
 | 模块 | 核心能力 | 主要目录 / 文件 |
 | --- | --- | --- |
 | 会话与树状投影 | 追加式 JSONL 会话日志、分支切换、非破坏性上下文编辑与投影重放 | `internal/codingagent/session_manager*.go`、`coding/session.go` |
-| 多层上下文压缩 | 支持 `/compaction <full-summary\|multi-tier>` 动态切换（兼容旧别名 `summary` / `layered`）：全量摘要，或三层压缩（Tier-1 零成本微压缩 → Tier-2 滚动会话记忆复用 → Tier-3 LLM 摘要兜底）+ 连续失败熔断器 | `internal/codingagent/compaction/`、`coding/session_compaction_*.go` |
+| 多层上下文压缩 | 支持 `/compaction <full-summary\|multi-tier>` 动态切换。可选 PiG 原始全量摘要，或三层压缩（Tier-1 零成本微压缩 → Tier-2 滚动会话记忆复用 → Tier-3 LLM 摘要兜底）+ 连续失败熔断器 | `internal/codingagent/compaction/`、`coding/session_compaction_*.go` |
 | 记忆系统 | 跨会话项目长期记忆（`MEMORY.md` 200 行 / 25 KB 双限截断 + 主题文件 + 系统提示注入）、单会话滚动笔记（`session-memory/<sessionID>.md`），以及回合结束后台自动更新与提取 | `internal/codingagent/memory/`、`coding/session_memory_*.go` |
 | [跨会话历史检索](#跨会话历史检索) | 按需搜索对话、命令和工具输出，按条目 ID 回读 JSONL 原文。SQLite FTS5 索引在后台增量更新，支持单字和双字中文检索 | [工具注册](coding/session_history.go)、[搜索](internal/codingagent/history_search.go)、[回读](internal/codingagent/history_read.go)、[后台索引](internal/codingagent/history_build.go) |
 | 进程内 Subagent | 内置 `general-purpose` / `explore` / `plan` 角色 + 分层 Markdown 定义（`~/.hiro/agent/agents/*.md`、`<cwd>/.hiro/agents/*.md`）、工具白/黑名单与防递归隔离、后台异步任务与 `<task-notification>` 回传、独立 usage 记账 | `internal/codingagent/subagent/`、`internal/codingagent/tools/subagent.go`、`coding/session_subagent.go` |

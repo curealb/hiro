@@ -82,7 +82,7 @@ func replay(ctx context.Context, opts options, root string, out io.Writer) error
 	}
 	opts.window = data.ContextWindow
 	enc := json.NewEncoder(out)
-	for _, variant := range []string{"summary", "layered_without_notes", "layered_frozen_notes"} {
+	for _, variant := range []string{"full-summary", "multi-tier-without-notes", "multi-tier-frozen-notes"} {
 		r, err := replayOne(ctx, opts, filepath.Join(root, variant), data, variant)
 		if err != nil {
 			return fmt.Errorf("%s: %w", variant, err)
@@ -100,9 +100,9 @@ func replayOne(ctx context.Context, opts options, root string, data snapshot, va
 	if err := os.Mkdir(root, 0o700); err != nil {
 		return r, err
 	}
-	opts.strategy = "layered"
-	if variant == "summary" {
-		opts.strategy = "summary"
+	opts.strategy = "multi-tier"
+	if variant == "full-summary" {
+		opts.strategy = "full-summary"
 	}
 	opts.restore = data.Entries
 	s, err := newSession(ctx, opts, root)
@@ -111,7 +111,7 @@ func replayOne(ctx context.Context, opts options, root string, data snapshot, va
 	}
 	defer s.Services().Close()
 	defer s.Close()
-	if variant == "layered_frozen_notes" && data.Notes != "" {
+	if variant == "multi-tier-frozen-notes" && data.Notes != "" {
 		if err := s.UpdateSessionMemory(data.Notes); err != nil {
 			return r, err
 		}

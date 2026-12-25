@@ -11,15 +11,11 @@ import (
 type CompactionStrategy string
 
 const (
-	// CompactionStrategySummary is the single-tier full LLM summary compaction.
-	CompactionStrategySummary CompactionStrategy = "full-summary"
-	// CompactionStrategyLayered is the multi-tier compaction
+	// CompactionStrategyFullSummary is the single-tier full LLM summary compaction.
+	CompactionStrategyFullSummary CompactionStrategy = "full-summary"
+	// CompactionStrategyMultiTier is the multi-tier compaction
 	// (micro-compaction -> rolling session memory -> LLM summary fallback + circuit breaker).
-	CompactionStrategyLayered CompactionStrategy = "multi-tier"
-
-	// Semantic aliases matching the canonical strategy names.
-	CompactionStrategyFullSummary = CompactionStrategySummary
-	CompactionStrategyMultiTier   = CompactionStrategyLayered
+	CompactionStrategyMultiTier CompactionStrategy = "multi-tier"
 )
 
 // CompactionStrategyOption describes one selectable compaction strategy for
@@ -32,13 +28,13 @@ type CompactionStrategyOption struct {
 
 var compactionStrategyOptions = []CompactionStrategyOption{
 	{
-		Strategy:    CompactionStrategySummary,
-		Label:       string(CompactionStrategySummary),
+		Strategy:    CompactionStrategyFullSummary,
+		Label:       string(CompactionStrategyFullSummary),
 		Description: "Single-tier full LLM summary compaction",
 	},
 	{
-		Strategy:    CompactionStrategyLayered,
-		Label:       string(CompactionStrategyLayered),
+		Strategy:    CompactionStrategyMultiTier,
+		Label:       string(CompactionStrategyMultiTier),
 		Description: "Multi-tier compaction (micro-compact -> rolling session memory -> LLM summary + circuit breaker)",
 	},
 }
@@ -50,14 +46,13 @@ func CompactionStrategyOptions() []CompactionStrategyOption {
 	return out
 }
 
-// ParseCompactionStrategy parses a strategy name (case-insensitive),
-// accepting legacy aliases ("summary" -> "full-summary", "layered" -> "multi-tier").
+// ParseCompactionStrategy parses a strategy name (case-insensitive).
 func ParseCompactionStrategy(raw string) (CompactionStrategy, bool) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case string(CompactionStrategySummary), "summary":
-		return CompactionStrategySummary, true
-	case string(CompactionStrategyLayered), "layered":
-		return CompactionStrategyLayered, true
+	case string(CompactionStrategyFullSummary):
+		return CompactionStrategyFullSummary, true
+	case string(CompactionStrategyMultiTier):
+		return CompactionStrategyMultiTier, true
 	default:
 		return "", false
 	}
@@ -77,7 +72,7 @@ func normalizeCompactionStrategy(strategy CompactionStrategy) CompactionStrategy
 	if parsed, ok := ParseCompactionStrategy(string(strategy)); ok {
 		return parsed
 	}
-	return CompactionStrategySummary
+	return CompactionStrategyFullSummary
 }
 
 func compactionStrategyNames() []string {
@@ -107,7 +102,7 @@ func applyCompactionStrategy(sc *SlashContext, strategy CompactionStrategy) {
 // or prints the current and available strategies in headless mode.
 // With an argument it switches directly to the named strategy.
 func compactionStrategyHandler(sc *SlashContext) error {
-	current := CompactionStrategySummary
+	current := CompactionStrategyFullSummary
 	if sc.GetCompactionStrategy != nil {
 		current = normalizeCompactionStrategy(sc.GetCompactionStrategy())
 	}

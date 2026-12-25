@@ -27,7 +27,7 @@ func TestContextObserverMemoryOrder(t *testing.T) {
 	if s.TriggerPostTurnMemoryJobs(stop) || len(events) != 0 {
 		t.Fatal("observation must leave summary hooks disabled")
 	}
-	s.SetCompactionStrategy(icodingagent.CompactionStrategyLayered)
+	s.SetCompactionStrategy(icodingagent.CompactionStrategyMultiTier)
 	s.SetSessionMemoryConfig(memory.SessionMemoryConfig{InitTokens: 1})
 	started, release := make(chan struct{}), make(chan struct{})
 	s.SetMemoryCompleter(memory.ExtractCompleterFunc(func(ctx context.Context, system, _ string) (string, error) {
@@ -81,7 +81,7 @@ func TestContextObserverCompactionPaths(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer s.Close()
-			s.SetCompactionStrategy(icodingagent.CompactionStrategyLayered)
+			s.SetCompactionStrategy(icodingagent.CompactionStrategyMultiTier)
 			seedSessionWithVerboseTools(t, s, 6000)
 			if path == "session_memory_hit" {
 				if err := s.UpdateSessionMemory("# Current State\nReady"); err != nil {

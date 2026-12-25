@@ -197,7 +197,7 @@ type Session struct {
 	compactionProgress      atomic.Pointer[compactprogress.Progress] // the streamed-summary counter of the compaction in flight
 	compactDone             chan struct{}                            // closed when the current compaction releases ownership
 	compactAbortRequested   bool                                     // cancellation arrived before compactCancel was installed
-	compactionStrategy      icodingagent.CompactionStrategy          // active compaction algorithm ("summary" or "layered")
+	compactionStrategy      icodingagent.CompactionStrategy          // active compaction algorithm ("full-summary" or "multi-tier")
 	beforeAutoCompaction    func(*Session, string, bool) error
 	onToolDecision          func(ToolDecision)
 	onContextMaintenance    func(ContextMaintenanceEvent) // immutable observer for automatic context maintenance
@@ -226,7 +226,7 @@ type Session struct {
 	// Mirrors upstream _overflowRecoveryAttempted (agent-session.ts).
 	overflowRecoveryAttempted atomic.Bool
 	// autoCompactFailures counts consecutive non-aborted auto-compaction
-	// failures for the layered-mode circuit breaker.
+	// failures for the multi-tier circuit breaker.
 	autoCompactFailures atomic.Int32
 	// failedResponse is the response a retry or overflow recovery replays; the next request routes as a retry. upstream: agent-session.ts:396 (_failedResponse).
 	failedResponse atomic.Pointer[agent.AssistantMessage]
@@ -3704,7 +3704,7 @@ func (s *Session) runAutoCompaction(ctx context.Context, reason string, willRetr
 		}
 	}
 
-	if reason == "threshold" && s.CompactionStrategy() == icodingagent.CompactionStrategyLayered {
+	if reason == "threshold" && s.CompactionStrategy() == icodingagent.CompactionStrategyMultiTier {
 		resolved, err := s.tryThresholdMicroCompaction(model, settings)
 		if err != nil {
 			return false, err
@@ -3744,7 +3744,7 @@ func (s *Session) runAutoCompaction(ctx context.Context, reason string, willRetr
 		return false, nil
 	}
 
-	if s.CompactionStrategy() == icodingagent.CompactionStrategyLayered {
+	if s.CompactionStrategy() == icodingagent.CompactionStrategyMultiTier {
 		if smCompacted, smErr := s.trySessionMemoryCompaction(compactCtx, prep, reason, willRetry); smErr == nil && smCompacted {
 			return true, nil
 		}

@@ -36,7 +36,7 @@ type options struct {
 func main() {
 	var opts options
 	flag.StringVar(&opts.model, "model", "deepseek/deepseek-flash", "provider/model")
-	flag.StringVar(&opts.strategy, "strategy", "summary", "summary, layered or full")
+	flag.StringVar(&opts.strategy, "strategy", "full-summary", "full-summary, multi-tier or full")
 	flag.StringVar(&opts.projectRoot, "project-memory-root", "", "full: private existing directory for project memory shared across sessions (requires -cwd)")
 	flag.StringVar(&opts.proxyDomains, "proxy-domains", "", "full: enable network with HTTP proxy for comma-separated domains (default: offline)")
 	flag.StringVar(&opts.toolApprovals, "tool-approvals", "", "full: comma-separated allow_once, allow_session, deny or cancel (default: always allow_once)")
@@ -90,8 +90,14 @@ func run(ctx context.Context, opts options, in io.Reader, out io.Writer) (err er
 	if opts.projectRoot != "" && opts.cwd == "" {
 		return errors.New("-project-memory-root requires -cwd")
 	}
-	if opts.replay != "" && opts.strategy == "full" {
-		return errors.New("replay compares compaction strategies only")
+	if opts.replay != "" {
+		// Replay overrides the strategy for each variant. Validate the original flag first.
+		if _, err := opts.compactionStrategy(); err != nil {
+			return err
+		}
+		if opts.strategy == "full" {
+			return errors.New("replay compares compaction strategies only")
+		}
 	}
 	root, err := os.MkdirTemp(opts.projectRoot, "compactionbench-*")
 	if err != nil {

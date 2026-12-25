@@ -123,7 +123,7 @@ func TestUsageAttribution(t *testing.T) {
 
 func TestMemoryChargedWithoutWriteAcrossTurns(t *testing.T) {
 	opts := fauxOptions(t)
-	opts.strategy = "layered"
+	opts.strategy = "multi-tier"
 	opts.metricsPath = filepath.Join(t.TempDir(), "metrics.json")
 	s, err := newSession(t.Context(), opts, t.TempDir())
 	if err != nil {

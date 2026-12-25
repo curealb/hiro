@@ -68,12 +68,12 @@ func summaryResponse(text string) scriptedResponse {
 	}
 }
 
-func TestLayeredCompactionABComparison(t *testing.T) {
+func TestMultiTierCompactionABComparison(t *testing.T) {
 	// Default ReserveTokens=16384; contextWindow=22500 => threshold = 6116 tokens.
 	// 5 tool results * 6000 chars (~1500 tokens each) => ~7600 tokens (> 6116).
 	// Inside runAutoCompaction:
-	// - "summary" calls the LLM provider to generate a summary (llmCalls=1).
-	// - "layered" runs microCompact first, drops tokens to ~4526 (< 6116),
+	// - "full-summary" calls the LLM provider to generate a summary (llmCalls=1).
+	// - "multi-tier" runs microCompact first, drops tokens to ~4526 (< 6116),
 	//   and skips LLM summarization (llmCalls=0).
 	runCase := func(strategy icodingagent.CompactionStrategy) (llmCalls int, projectedTokens int, clearedCount int) {
 		provider := &scriptedProvider{
@@ -107,27 +107,27 @@ func TestLayeredCompactionABComparison(t *testing.T) {
 		return len(provider.requests), projectedTokens, clearedCount
 	}
 
-	summaryCalls, summaryTokens, summaryCleared := runCase(icodingagent.CompactionStrategySummary)
-	layeredCalls, layeredTokens, layeredCleared := runCase(icodingagent.CompactionStrategyLayered)
+	summaryCalls, summaryTokens, summaryCleared := runCase(icodingagent.CompactionStrategyFullSummary)
+	multiTierCalls, multiTierTokens, multiTierCleared := runCase(icodingagent.CompactionStrategyMultiTier)
 
-	t.Logf("A/B runAutoCompaction: summary(llmCalls=%d, tokens=%d, cleared=%d) vs layered(llmCalls=%d, tokens=%d, cleared=%d)",
-		summaryCalls, summaryTokens, summaryCleared, layeredCalls, layeredTokens, layeredCleared)
+	t.Logf("A/B runAutoCompaction: full-summary(llmCalls=%d, tokens=%d, cleared=%d) vs multi-tier(llmCalls=%d, tokens=%d, cleared=%d)",
+		summaryCalls, summaryTokens, summaryCleared, multiTierCalls, multiTierTokens, multiTierCleared)
 
 	if summaryCalls != 1 {
-		t.Fatalf("summary strategy should trigger 1 LLM compaction call, got %d", summaryCalls)
+		t.Fatalf("full-summary strategy should trigger 1 LLM compaction call, got %d", summaryCalls)
 	}
-	if layeredCalls != 0 {
-		t.Fatalf("layered strategy should skip LLM compaction after microCompact, got %d calls", layeredCalls)
+	if multiTierCalls != 0 {
+		t.Fatalf("multi-tier strategy should skip LLM compaction after microCompact, got %d calls", multiTierCalls)
 	}
-	if layeredCleared != 2 {
-		t.Fatalf("expected 2 oldest tool results cleared (keepRecent=3), got %d", layeredCleared)
+	if multiTierCleared != 2 {
+		t.Fatalf("expected 2 oldest tool results cleared (keepRecent=3), got %d", multiTierCleared)
 	}
-	if layeredTokens >= 6116 {
-		t.Fatalf("expected layered projected tokens (%d) < threshold (6116)", layeredTokens)
+	if multiTierTokens >= 6116 {
+		t.Fatalf("expected multi-tier projected tokens (%d) < threshold (6116)", multiTierTokens)
 	}
 }
 
-func TestLayeredCompactionFallsBackToLLMSummary(t *testing.T) {
+func TestMultiTierCompactionFallsBackToLLMSummary(t *testing.T) {
 	// Default ReserveTokens=16384; contextWindow=20000 => threshold = 3616 tokens.
 	// Even after clearing 2 of 5 tool results, ~4526 > 3616,
 	// so runAutoCompaction must fall back to LLM summarization (llmCalls=1).
@@ -143,7 +143,7 @@ func TestLayeredCompactionFallsBackToLLMSummary(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = s.Close() })
 
-	s.SetCompactionStrategy(icodingagent.CompactionStrategyLayered)
+	s.SetCompactionStrategy(icodingagent.CompactionStrategyMultiTier)
 	seedSessionWithVerboseTools(t, s, 6000)
 
 	compacted, err := s.runAutoCompaction(t.Context(), "threshold", false)

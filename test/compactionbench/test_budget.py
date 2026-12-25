@@ -37,7 +37,7 @@ class BudgetTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "ledger"
             b = Budget(path, 2 * RESERVE + 100)
-            a, c = await asyncio.gather(b.reserve("summary"), b.reserve("layered"))
+            a, c = await asyncio.gather(b.reserve("full-summary"), b.reserve("multi-tier"))
             self.assertEqual(b.pending, RESERVE * 2)
             task = asyncio.create_task(b.reserve("memory"))
             await asyncio.sleep(0)
@@ -135,7 +135,7 @@ class BudgetTests(unittest.IsolatedAsyncioTestCase):
                 b = Budget(root / "ledger", 20 * CNY)
                 tasks = [Task(task)]
                 async with gateway(b, "single", "mock-key") as directory:
-                    config = job_config(tasks, args, "summary", 0, directory)
+                    config = job_config(tasks, args, "full-summary", 0, directory)
                     self.assertFalse(config.agents[0].resume_trajectory)
                     result = await run_job(config)
                     validate_results(config, result, tasks)
@@ -193,5 +193,5 @@ class BudgetTests(unittest.IsolatedAsyncioTestCase):
                 # A split turn bills history and turn prefix separately for both variants.
                 self.assertEqual(b.requests, 4)
                 self.assertEqual(b.spent, 144)
-                self.assertEqual(group["variants"]["layered_frozen_notes"]["notes_hits"], 1)
-                self.assertEqual(group["variants"]["summary"]["mean_billed_tokens"], 24)
+                self.assertEqual(group["variants"]["multi-tier-frozen-notes"]["notes_hits"], 1)
+                self.assertEqual(group["variants"]["full-summary"]["mean_billed_tokens"], 24)

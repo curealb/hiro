@@ -22,7 +22,7 @@ func TestSessionExtractProjectMemories(t *testing.T) {
 	seedSessionWithVerboseTools(t, s, 200)
 
 	completer := memory.ExtractCompleterFunc(func(_ context.Context, _, _ string) (string, error) {
-		return `{"memories":[{"filename":"project_layout.md","name":"Project Layout","type":"project","description":"Compaction lives under internal/codingagent/compaction","body":"Layered compaction is wired in coding/session.go."}]}`, nil
+		return `{"memories":[{"filename":"project_layout.md","name":"Project Layout","type":"project","description":"Compaction lives under internal/codingagent/compaction","body":"Multi-tier compaction is wired in coding/session.go."}]}`, nil
 	})
 
 	res, err := s.ExtractProjectMemories(t.Context(), completer)

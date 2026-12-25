@@ -20,11 +20,11 @@ def trial(name, strategy, score, sample=1, **fields):
 
 class ReportTests(unittest.TestCase):
     def test_task_pairing(self):
-        rows = [trial("A", "summary", 0), trial("A", "layered", 1),
-                trial("A", "summary", 1, 2), trial("A", "layered", 1, 2),
-                trial("B", "summary", 1), trial("B", "layered", 0),
-                trial("C", "summary", 0), trial("C", "layered", 1, 2),
-                trial("D", "summary", 0), trial("D", "layered", 1, checksum="changed")]
+        rows = [trial("A", "full-summary", 0), trial("A", "multi-tier", 1),
+                trial("A", "full-summary", 1, 2), trial("A", "multi-tier", 1, 2),
+                trial("B", "full-summary", 1), trial("B", "multi-tier", 0),
+                trial("C", "full-summary", 0), trial("C", "multi-tier", 1, 2),
+                trial("D", "full-summary", 0), trial("D", "multi-tier", 1, checksum="changed")]
         group, = compare(rows)
         self.assertEqual(group["paired_tasks"], 2)
         self.assertEqual(group["unmatched_trials"], 4)
@@ -33,8 +33,8 @@ class ReportTests(unittest.TestCase):
         self.assertIn("-0.250", markdown(dict(completed=10, incomplete=[], groups=[group])))
 
     def test_isolate_suites_windows_and_incomplete_arms(self):
-        rows = [trial("A", "summary", 1), trial("A", "layered", 0),
-                trial("A", "layered", 0, window=0), trial("A", "summary", 1, suite="swebench-verified")]
+        rows = [trial("A", "full-summary", 1), trial("A", "multi-tier", 0),
+                trial("A", "multi-tier", 0, window=0), trial("A", "full-summary", 1, suite="swebench-verified")]
         groups = compare(rows)
         self.assertEqual(len(groups), 3)
         self.assertEqual(sum(g["paired_tasks"] for g in groups), 1)
@@ -42,13 +42,13 @@ class ReportTests(unittest.TestCase):
         self.assertIsNone(paired["paired"]["reward"]["ci95"])
 
     def test_full_comparison(self):
-        rows = [trial("A", "summary", 0), trial("A", "layered", 0), trial("A", "full", 1)]
+        rows = [trial("A", "full-summary", 0), trial("A", "multi-tier", 0), trial("A", "full", 1)]
         groups = compare(rows)
         self.assertEqual({g["candidate"]: g["paired"]["reward"]["delta"] for g in groups},
-                         {"layered": 0, "full": 1})
-        self.assertIn("full 减 summary", markdown(dict(completed=3, incomplete=[], groups=groups)))
+                         {"multi-tier": 0, "full": 1})
+        self.assertIn("full 减 full-summary", markdown(dict(completed=3, incomplete=[], groups=groups)))
         self.assertEqual([r["strategy"] for r in plan([], ["test"], "full")],
-                         ["summary", "full"] * 2)
+                         ["full-summary", "full"] * 2)
 
     def test_schedule(self):
         tasks = [SimpleNamespace(name="A", config=SimpleNamespace(steps=[1, 2])),
@@ -60,7 +60,7 @@ class ReportTests(unittest.TestCase):
         for left, right in zip(jobs[::2], jobs[1::2]):
             for key in ("suite", "window", "sample", "task"):
                 self.assertEqual(left[key], right[key])
-            self.assertEqual((left["strategy"], right["strategy"]), ("summary", "layered"))
+            self.assertEqual((left["strategy"], right["strategy"]), ("full-summary", "multi-tier"))
 
     @unittest.skipUnless(os.getenv("PIG_SWE_TASKS"), "set PIG_SWE_TASKS to validate 500 tasks")
     def test_control(self):
@@ -75,7 +75,7 @@ class ReportTests(unittest.TestCase):
             path = Path(tmp) / "job/trial/agent/snapshots"
             path.mkdir(parents=True)
             items = []
-            for i, name in enumerate(("summary", "layered_without_notes", "layered_frozen_notes")):
+            for i, name in enumerate(("full-summary", "multi-tier-without-notes", "multi-tier-frozen-notes")):
                 items.append(dict(variant=name, context_window=65536, snapshot_id="frozen", model="M",
                                   estimated_tokens_before=60000, estimated_tokens_after=10000 + i,
                                   incremental_usage=dict(total_tokens=10 if i < 2 else 0),
@@ -86,5 +86,5 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(summary["incomplete"], 1)
             group, = summary["groups"]
             self.assertEqual(group["snapshots"], 1)
-            self.assertEqual(group["variants"]["layered_frozen_notes"]["notes_hits"], 1)
-            self.assertEqual(group["variants"]["layered_frozen_notes"]["mean_billed_tokens"], 0)
+            self.assertEqual(group["variants"]["multi-tier-frozen-notes"]["notes_hits"], 1)
+            self.assertEqual(group["variants"]["multi-tier-frozen-notes"]["mean_billed_tokens"], 0)

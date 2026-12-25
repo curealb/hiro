@@ -74,7 +74,7 @@ func (c sessionStreamCompleter) CompleteExtraction(ctx context.Context, systemPr
 
 // SetAutoMemoryHooks explicitly enables or disables post-turn background memory
 // jobs (rolling SessionMemory updates + incremental long-term memory extraction).
-// In "layered" compaction mode these hooks are enabled by default.
+// In "multi-tier" compaction mode these hooks are enabled by default.
 func (s *Session) SetAutoMemoryHooks(enabled bool) {
 	s.autoMemoryHooks.Store(enabled)
 }
@@ -136,7 +136,7 @@ func (s *Session) TriggerPostTurnMemoryJobs(message *agent.AssistantMessage) boo
 	if s == nil || message == nil || message.StopReason != ai.StopReasonStop {
 		return false
 	}
-	if !s.autoMemoryHooks.Load() && s.CompactionStrategy() != icodingagent.CompactionStrategyLayered {
+	if !s.autoMemoryHooks.Load() && s.CompactionStrategy() != icodingagent.CompactionStrategyMultiTier {
 		return false
 	}
 	if s.inner.Load() == nil {

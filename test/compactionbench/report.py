@@ -10,7 +10,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import fmean
 
-STRATEGIES = ("summary", "layered", "full")
+STRATEGIES = ("full-summary", "multi-tier", "full")
 DIMENSIONS = ("suite", "model", "window", "context_window", "thinking_level")
 SCORES = ("reward", "perfect", "final", "total_tokens", "total_usd", "summary_usd",
           "session_memory_usd", "project_memory_usd", "subagent_usd", "turn_ms", "compression_ms", "tool_errors")
@@ -120,9 +120,9 @@ def compare(rows):
         groups[tuple(row[k] for k in DIMENSIONS)].append(row)
     results = []
     for dims, members in sorted(groups.items()):
-        candidates = {r["strategy"] for r in members} - {"summary"}
-        for candidate in sorted(candidates or {"layered"}):
-            pair = [r for r in members if r["strategy"] in ("summary", candidate)]
+        candidates = {r["strategy"] for r in members} - {"full-summary"}
+        for candidate in sorted(candidates or {"multi-tier"}):
+            pair = [r for r in members if r["strategy"] in ("full-summary", candidate)]
             results.append(compare_pair(dims, pair, candidate))
     return results
 
@@ -154,7 +154,7 @@ def compare_pair(dims, members, candidate):
     diffs = defaultdict(list)
     matches = 0
     for pair in by_task.values():
-        a, b = pair["summary"], pair[candidate]
+        a, b = pair["full-summary"], pair[candidate]
         # Ordinary Harbor jobs have no stable sample IDs. Compare equal
         # repeat counts by task mean. Campaigns also require matching IDs.
         if not a or Counter(r["sample"] for r in a) != Counter(r["sample"] for r in b):
@@ -169,7 +169,7 @@ def compare_pair(dims, members, candidate):
 
 
 def summarize_replays(root):
-    variants = ("summary", "layered_without_notes", "layered_frozen_notes")
+    variants = ("full-summary", "multi-tier-without-notes", "multi-tier-frozen-notes")
     groups = defaultdict(list)
     incomplete = 0
     for path in root.glob("*/*/**/agent/snapshots/*.replay.jsonl"):
@@ -252,7 +252,7 @@ def markdown(report):
         if scores := g["paired"].get("reward"):
             ci = scores["ci95"]
             uncertainty = f"95% 区间 [{ci[0]:+.3f}, {ci[1]:+.3f}]" if ci else "仅一项任务，无法估计区间"
-            lines.append(f"任务等权奖励差（{g['candidate']} 减 summary）为 {scores['delta']:+.3f}，{uncertainty}。")
+            lines.append(f"任务等权奖励差（{g['candidate']} 减 full-summary）为 {scores['delta']:+.3f}，{uncertainty}。")
     for group in report.get("replays", {}).get("groups", []):
         lines.extend(["", f"## 固定快照 · {group['suite']} · {group['model']} · {group['window']}",
                       "", f"配对快照 {group['snapshots']} 份。", "",

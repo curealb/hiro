@@ -12,7 +12,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/codingagent/memory"
 )
 
-func TestPostTurnMemoryHooksUpdateSessionAndProjectMemoryInLayeredMode(t *testing.T) {
+func TestPostTurnMemoryHooksUpdateSessionAndProjectMemoryInMultiTierMode(t *testing.T) {
 	model := fakeModelWithProvider(&scriptedProvider{})
 	model.Capabilities.ContextWindow = 20000
 	model.Capabilities.MaxOutputTokens = 1024
@@ -25,14 +25,14 @@ func TestPostTurnMemoryHooksUpdateSessionAndProjectMemoryInLayeredMode(t *testin
 
 	seedSessionWithVerboseTools(t, s, 200)
 
-	// In default "summary" mode, post-turn background hooks stay inactive.
+	// In default "full-summary" mode, post-turn background hooks stay inactive.
 	stopMsg := &agent.AssistantMessage{Role: agent.RoleAssistant, StopReason: ai.StopReasonStop}
 	if s.TriggerPostTurnMemoryJobs(stopMsg) {
-		t.Fatal("expected post-turn memory hooks to stay disabled in summary mode")
+		t.Fatal("expected post-turn memory hooks to stay disabled in full-summary mode")
 	}
 
-	// Switch to layered mode and lower init threshold so seeded transcript triggers immediately.
-	s.SetCompactionStrategy(icodingagent.CompactionStrategyLayered)
+	// Switch to multi-tier mode and lower init threshold so seeded transcript triggers immediately.
+	s.SetCompactionStrategy(icodingagent.CompactionStrategyMultiTier)
 	s.SetSessionMemoryConfig(memory.SessionMemoryConfig{
 		InitTokens:              10,
 		UpdateDeltaTokens:       10,
@@ -49,11 +49,11 @@ func TestPostTurnMemoryHooksUpdateSessionAndProjectMemoryInLayeredMode(t *testin
 		if strings.Contains(systemPrompt, "rolling session-memory") {
 			return "# Session Title\nMemory Hook Test\n\n# Current State\nWired post-turn memory hooks.\n", nil
 		}
-		return `{"memories":[{"filename":"hook_fact.md","name":"Hook Fact","type":"project","description":"Post-turn memory hooks run in layered mode","body":"Verified in coding/session_memory_hooks.go."}]}`, nil
+		return `{"memories":[{"filename":"hook_fact.md","name":"Hook Fact","type":"project","description":"Post-turn memory hooks run in multi-tier mode","body":"Verified in coding/session_memory_hooks.go."}]}`, nil
 	}))
 
 	if !s.TriggerPostTurnMemoryJobs(stopMsg) {
-		t.Fatal("expected post-turn memory hooks to launch on natural StopReasonStop in layered mode")
+		t.Fatal("expected post-turn memory hooks to launch on natural StopReasonStop in multi-tier mode")
 	}
 
 	waitCtx, cancel := context.WithTimeout(t.Context(), 5*time.Second)

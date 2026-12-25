@@ -24,14 +24,21 @@ type trial struct {
 	reportUsage bool
 }
 
-func newSession(ctx context.Context, opts options, root string) (*trial, error) {
-	name := opts.strategy
-	if name == "full" {
-		name = "layered"
+func (opts options) compactionStrategy() (codingagent.CompactionStrategy, error) {
+	if opts.strategy == "full" {
+		return codingagent.CompactionStrategyMultiTier, nil
 	}
-	strategy, ok := codingagent.ParseCompactionStrategy(name)
+	strategy, ok := codingagent.ParseCompactionStrategy(opts.strategy)
 	if !ok {
-		return nil, fmt.Errorf("unknown strategy %q (want summary, layered or full)", opts.strategy)
+		return "", fmt.Errorf("unknown strategy %q (want full-summary, multi-tier or full)", opts.strategy)
+	}
+	return strategy, nil
+}
+
+func newSession(ctx context.Context, opts options, root string) (*trial, error) {
+	strategy, err := opts.compactionStrategy()
+	if err != nil {
+		return nil, err
 	}
 	cwd := opts.cwd
 	if cwd == "" {

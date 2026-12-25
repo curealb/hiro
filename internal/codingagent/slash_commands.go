@@ -690,7 +690,7 @@ func defaultBuiltins() []BuiltinSlashCommand {
 		{Name: "logout", Description: "Remove provider authentication", Handler: logoutHandler},
 		{Name: "new", Description: "Start a new session", Handler: newHandler},
 		{Name: "compact", Description: "Manually compact the session context", TakesArguments: true, Handler: compactHandler},
-		{Name: "compaction", Description: "Switch context compaction strategy (summary / layered)", ArgumentHint: "<strategy>", TakesArguments: true, Handler: compactionStrategyHandler},
+		{Name: "compaction", Description: "Switch context compaction strategy (full-summary / multi-tier)", ArgumentHint: "<strategy>", TakesArguments: true, Handler: compactionStrategyHandler},
 		{Name: "resume", Description: "Resume another session", Handler: resumeHandler},
 		{Name: "reload", Description: "Reload keybindings, extensions, skills, prompts, themes, and context files", AdditiveArguments: func(rest string, _ bool) bool { return reloadExplainRequested(rest) }, Handler: reloadHandler},
 		{Name: "exit", Aliases: []string{"quit"}, Description: "Exit " + AppName, Handler: quitHandler},

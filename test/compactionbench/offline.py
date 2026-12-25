@@ -23,7 +23,7 @@ MOCK_REPLY = '{"memories":[]}'
 GO = dict(os.environ, GOTOOLCHAIN="local", PIG_REQUIRE_BWRAP="1", GOPROXY="off")
 MECHANISMS = ("memory", "subagent", "sandbox", "permissions", "planmode", "editguard")
 CODING = ("^Test(SessionSandbox|SessionSubagent|SessionPlanMode|SessionPermissions|SessionEditGuard"
-          "|PostTurnMemory|SessionMemoryCompaction|LayeredCompaction)")
+          "|PostTurnMemory|SessionMemoryCompaction|MultiTierCompaction)")
 
 
 def tests(*args):
@@ -79,7 +79,7 @@ def sample(binary, socket, recorder, strategy):
 
 
 def overhead(runs):
-    samples = {"summary": [], "full": []}
+    samples = {"full-summary": [], "full": []}
     recorder = mockllm.Recorder()
     with tempfile.TemporaryDirectory() as work:
         binary = Path(work) / "runner"

@@ -12,9 +12,20 @@ import (
 	"testing"
 )
 
+func TestSnapshotReplayRejectsLegacyStrategies(t *testing.T) {
+	opts := fauxOptions(t)
+	opts.replay = filepath.Join(t.TempDir(), "missing.json")
+	for _, name := range []string{"summary", "layered"} {
+		opts.strategy = name
+		if err := run(t.Context(), opts, nil, io.Discard); err == nil || !strings.Contains(err.Error(), "unknown strategy") {
+			t.Fatalf("expected %q to be rejected before reading the snapshot, got %v", name, err)
+		}
+	}
+}
+
 func TestSnapshotReplay(t *testing.T) {
 	opts := fauxOptions(t)
-	opts.strategy, opts.window = "layered", 65536
+	opts.strategy, opts.window = "multi-tier", 65536
 	opts.cwd, opts.snapshotDir = t.TempDir(), filepath.Join(t.TempDir(), "private")
 	payload := strings.Repeat(strings.Repeat("a", 109)+"\n", 400)
 	if err := os.WriteFile(filepath.Join(opts.cwd, "parity-read-target.txt"), []byte(payload), 0o600); err != nil {
@@ -78,13 +89,13 @@ func TestReplayFrozenNotesAndIsolation(t *testing.T) {
 	data.Notes = "## Task\nImplementing a sparse solver.\n"
 	data.Reason, data.Retry = "overflow", true
 	opts.replay, opts.snapshotDir, opts.cwd = path, "", ""
-	for _, variant := range []string{"layered_frozen_notes", "layered_without_notes", "summary"} {
+	for _, variant := range []string{"multi-tier-frozen-notes", "multi-tier-without-notes", "full-summary"} {
 		r, err := replayOne(t.Context(), opts, filepath.Join(t.TempDir(), "replay"), data, variant)
 		if err != nil {
 			t.Fatal(err)
 		}
 		method := "llm_summary"
-		if variant == "layered_frozen_notes" {
+		if variant == "multi-tier-frozen-notes" {
 			method = "session_memory"
 		}
 		if len(r.Compactions) != 1 || r.Compactions[0].Method != method || (method == "session_memory" && r.Usage.Total != 0) {

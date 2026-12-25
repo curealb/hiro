@@ -23,14 +23,14 @@ func fauxOptions(t *testing.T) options {
 	t.Helper()
 	t.Setenv("PIG_TEST_FAUX", "1")
 	t.Setenv("PIG_TEST_FAUX_SCENARIO", "parity-basic")
-	return options{model: "test-faux/faux-1", strategy: "summary", timeout: 10 * time.Second, memoryWait: 5 * time.Second}
+	return options{model: "test-faux/faux-1", strategy: "full-summary", timeout: 10 * time.Second, memoryWait: 5 * time.Second}
 }
 
 func TestMultiTurn(t *testing.T) {
 	const input = `{"prompt":"Remember this exact code: letters A L P H A\ndigits 7 7 4 9"}
 {"prompt":"What was the code I told you to remember?"}
 `
-	for _, strategy := range []string{"summary", "layered"} {
+	for _, strategy := range []string{"full-summary", "multi-tier"} {
 		t.Run(strategy, func(t *testing.T) {
 			opts := fauxOptions(t)
 			opts.strategy = strategy
@@ -72,7 +72,7 @@ func TestMultiTurn(t *testing.T) {
 }
 
 func TestCompactionUsesActiveWindowAndStrategy(t *testing.T) {
-	checkCompaction(t, "summary", "layered")
+	checkCompaction(t, "full-summary", "multi-tier")
 }
 
 func TestFullCompaction(t *testing.T) {
@@ -87,11 +87,11 @@ func checkCompaction(t *testing.T, strategies ...string) {
 		window   int
 		want     []string
 	}{
-		{"summary", 0, nil},
-		{"layered", 0, nil},
+		{"full-summary", 0, nil},
+		{"multi-tier", 0, nil},
 		{"full", 0, nil},
-		{"summary", 65536, []string{"compaction"}},
-		{"layered", 65536, []string{"context_edit", "context_edit"}},
+		{"full-summary", 65536, []string{"compaction"}},
+		{"multi-tier", 65536, []string{"context_edit", "context_edit"}},
 		{"full", 65536, []string{"context_edit", "context_edit"}},
 	} {
 		if !slices.Contains(strategies, tc.strategy) {
@@ -102,7 +102,7 @@ func checkCompaction(t *testing.T, strategies ...string) {
 		opts.cwd = t.TempDir()
 		opts.metricsPath = filepath.Join(t.TempDir(), "metrics.json")
 		// Five tool results cross the reduced threshold of 49,152 tokens.
-		// The last three alone fit, so layered can skip the summary.
+		// The last three alone fit, so multi-tier can skip the summary.
 		payload := strings.Repeat(strings.Repeat("a", 109)+"\n", 400)
 		if err := os.WriteFile(filepath.Join(opts.cwd, "parity-read-target.txt"), []byte(payload), 0o600); err != nil {
 			t.Fatal(err)
@@ -144,10 +144,10 @@ func checkCompaction(t *testing.T, strategies ...string) {
 		if c.Turn != 5 || c.Status != "ok" || c.Reason != "threshold" {
 			t.Fatalf("threshold event: %+v", c)
 		}
-		if tc.strategy == "summary" && (c.Method != "llm_summary" || c.Before <= c.After || c.After == 0) {
-			t.Fatalf("summary: %+v", c)
+		if tc.strategy == "full-summary" && (c.Method != "llm_summary" || c.Before <= c.After || c.After == 0) {
+			t.Fatalf("full-summary: %+v", c)
 		}
-		if tc.strategy != "summary" && (c.Method != "micro" || c.Cleared != 2 || c.TokensSaved <= 0) {
+		if tc.strategy != "full-summary" && (c.Method != "micro" || c.Cleared != 2 || c.TokensSaved <= 0) {
 			t.Fatalf("micro: %+v", c)
 		}
 	}
@@ -157,7 +157,7 @@ func TestMemoryIsolationAndDrain(t *testing.T) {
 	opts := fauxOptions(t)
 	opts.metricsPath = filepath.Join(t.TempDir(), "metrics.json")
 	opts.cwd = t.TempDir()
-	opts.strategy = "layered"
+	opts.strategy = "multi-tier"
 	s, err := newSession(t.Context(), opts, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -199,7 +199,7 @@ func TestMemoryIsolationAndDrain(t *testing.T) {
 	}
 
 	// Reusing the same task path must still give the next trial a clean slate.
-	opts.strategy = "summary"
+	opts.strategy = "full-summary"
 	other, err := newSession(t.Context(), opts, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -217,7 +217,7 @@ func TestMemoryIsolationAndDrain(t *testing.T) {
 func TestMemoryWaitTimeout(t *testing.T) {
 	opts := fauxOptions(t)
 	opts.metricsPath = filepath.Join(t.TempDir(), "metrics.json")
-	opts.strategy = "layered"
+	opts.strategy = "multi-tier"
 	s, err := newSession(t.Context(), opts, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -256,12 +256,14 @@ func TestFailures(t *testing.T) {
 		want     string
 	}{
 		{"typo", 0, prompt, "unknown strategy"},
-		{"summary", 100, prompt, "reserve"},
-		{"summary", ai.TestFauxContextWindow + 1, prompt, "native window"},
-		{"summary", 0, "", "at least one"},
-		{"summary", 0, "{", "invalid JSON"},
-		{"summary", 0, `{"prompt":"  "}`, "prompt is required"},
-		{"summary", 0, `{"prompt":"What was the code I told you to remember?"}`, "missing memory context"},
+		{"summary", 0, prompt, "unknown strategy"},
+		{"layered", 0, prompt, "unknown strategy"},
+		{"full-summary", 100, prompt, "reserve"},
+		{"full-summary", ai.TestFauxContextWindow + 1, prompt, "native window"},
+		{"full-summary", 0, "", "at least one"},
+		{"full-summary", 0, "{", "invalid JSON"},
+		{"full-summary", 0, `{"prompt":"  "}`, "prompt is required"},
+		{"full-summary", 0, `{"prompt":"What was the code I told you to remember?"}`, "missing memory context"},
 	} {
 		opts := fauxOptions(t)
 		opts.strategy, opts.window = tc.strategy, tc.window

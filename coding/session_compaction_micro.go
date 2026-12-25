@@ -27,11 +27,11 @@ func (s *Session) tryThresholdMicroCompaction(model *ai.Model, settings compacti
 }
 
 // tryMicroCompaction runs zero-LLM-cost micro-compaction when the session's
-// compaction strategy is "layered". Cleared tool results are recorded as
+// compaction strategy is "multi-tier". Cleared tool results are recorded as
 // non-destructive context_edit entries on the active branch so original JSONL
 // history stays intact while projected model context shrinks immediately.
 func (s *Session) tryMicroCompaction(now time.Time, force bool) (compaction.MicroCompactionResult, error) {
-	if s.CompactionStrategy() != icodingagent.CompactionStrategyLayered {
+	if s.CompactionStrategy() != icodingagent.CompactionStrategyMultiTier {
 		return compaction.MicroCompactionResult{}, nil
 	}
 	in := s.inner.Load()

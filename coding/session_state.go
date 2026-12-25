@@ -34,12 +34,12 @@ func (s *Session) SetAutoCompactionEnabled(enabled bool) {
 	}
 }
 
-// CompactionStrategy returns the active context compaction strategy (defaults to "summary").
+// CompactionStrategy returns the active context compaction strategy (defaults to "full-summary").
 func (s *Session) CompactionStrategy() icodingagent.CompactionStrategy {
 	s.compactMu.Lock()
 	defer s.compactMu.Unlock()
 	if s.compactionStrategy == "" {
-		return icodingagent.CompactionStrategySummary
+		return icodingagent.CompactionStrategyFullSummary
 	}
 	return s.compactionStrategy
 }
@@ -48,7 +48,7 @@ func (s *Session) CompactionStrategy() icodingagent.CompactionStrategy {
 func (s *Session) SetCompactionStrategy(strategy icodingagent.CompactionStrategy) {
 	parsed, ok := icodingagent.ParseCompactionStrategy(string(strategy))
 	if !ok {
-		parsed = icodingagent.CompactionStrategySummary
+		parsed = icodingagent.CompactionStrategyFullSummary
 	}
 	s.compactMu.Lock()
 	s.compactionStrategy = parsed

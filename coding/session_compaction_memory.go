@@ -38,7 +38,7 @@ func (s *Session) trySessionMemoryCompaction(
 	reason string,
 	willRetry bool,
 ) (bool, error) {
-	if prep == nil || s.CompactionStrategy() != icodingagent.CompactionStrategyLayered {
+	if prep == nil || s.CompactionStrategy() != icodingagent.CompactionStrategyMultiTier {
 		return false, nil
 	}
 	raw, ok, err := s.ReadSessionMemory()

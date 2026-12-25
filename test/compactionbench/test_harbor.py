@@ -76,7 +76,7 @@ class HarborTests(unittest.TestCase):
             args = options(Path(tmp))
             args.samples = 3
             args.build_timeout_multiplier = 3
-            for strategy in ("summary", "layered", "full"):
+            for strategy in ("full-summary", "multi-tier", "full"):
                 for window in (0, 65536):
                     config = job_config(tasks, args, strategy, window)
                     job = asyncio.run(Job.create(config))
@@ -92,12 +92,15 @@ class HarborTests(unittest.TestCase):
     def test_incremental_usage_and_identity(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            config = job_config([fixture(root)], options(root), "layered", 65536)
+            config = job_config([fixture(root)], options(root), "multi-tier", 65536)
             agent = AgentFactory.create_agent_from_config(config.agents[0], logs_dir=root)
             self.assertTrue(agent.capabilities.resume and config.agents[0].resume_trajectory)
-            data = dict(session_id="first", model=agent.model_name, strategy="layered",
+            data = dict(session_id="first", model=agent.model_name, strategy="multi-tier",
                         context_window=65536, thinking_level="off")
             agent._check_identity(data)
+            for mismatch in ("full-summary", "full", "layered"):
+                with self.assertRaisesRegex(RuntimeError, "session"):
+                    agent._check_identity(dict(data, strategy=mismatch))
             with self.assertRaisesRegex(RuntimeError, "session"):
                 agent._check_identity(dict(data, session_id="second"))
             context = AgentContext()
@@ -113,7 +116,7 @@ class HarborTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             task = fixture(root)
-            for strategy in ["summary", "layered"]:
+            for strategy in ["full-summary", "multi-tier"]:
                 config = job_config([task], options(root), strategy, 65536)
 
                 result = asyncio.run(run_job(config))
@@ -144,7 +147,7 @@ class HarborTests(unittest.TestCase):
             root = Path(tmp)
             task = fixture(root)
             (task.task_dir / "steps/round-1/instruction.md").write_text("Run: sleep for a while")
-            config = job_config([task], options(root), "summary", 0)
+            config = job_config([task], options(root), "full-summary", 0)
             config.agents[0].override_timeout_sec = 3
             result = asyncio.run(run_job(config))
             trial, = result.trial_results
