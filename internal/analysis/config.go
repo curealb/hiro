@@ -86,7 +86,7 @@ type SkillConfig struct {
 // ToolNames returns the full set from which analysis sessions may select.
 func ToolNames() []string {
 	return append(defaultTools(),
-		"spawn_agent", "send_message", "followup_task", "list_agents", "wait_agent", "interrupt_agent", "close_agent",
+		"spawn_agent", "send_message", "read_mailbox", "followup_task", "list_agents", "wait_agent", "interrupt_agent", "close_agent",
 		"exec_command", "write_stdin", "apply_patch",
 		"list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource", "web_search",
 	)

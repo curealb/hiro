@@ -39,6 +39,9 @@ func (s *Session) memberTools(m *teamMember, opts *agent.AgentOptions) {
 		if !s.memberAllowed(m, name) {
 			continue
 		}
+		if name == "send_message" {
+			opts.SystemPrompt += " Send important interim findings to id parent or coordinate directly with other agents by ID. Do not echo or acknowledge routine messages."
+		}
 		if name == "spawn_agent" {
 			opts.SystemPrompt += " Only delegate if necessary. Collect your own children's results before finishing."
 		}
@@ -52,7 +55,7 @@ func (s *Session) memberAllowed(m *teamMember, name string) bool {
 		if m.info.Depth >= s.Config.Agents.MaxDepth || !slices.Contains(s.Config.Tools, "spawn_agent") || !slices.Contains(s.Config.Tools, "wait_agent") {
 			return false
 		}
-	case "list_agents":
+	case "list_agents", "send_message", "read_mailbox":
 	default:
 		return false
 	}

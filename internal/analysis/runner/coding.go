@@ -57,11 +57,10 @@ func (s *Session) codingDescription(name, description string) string {
 	case "spawn_agent":
 		return s.spawnDescription()
 	case "wait_agent":
-		return `Collect an agent's result by ID or wait for the next unread result. Use the returned ID as in {"id":"agent-1"}, or omit id for any unread result. On timeout wait again for the same task. Default timeoutMs is 10000, maximum 60000. Report actual results and failures.`
+		return `Collect an agent's result by ID or wait for the next unread result. Use the returned ID as in {"id":"agent-1"}, or omit id for any unread result. On timeout wait again for the same task. Default timeoutMs is 10000, maximum 60000. Wait again after an interim message status or morePending=true. Report actual results and failures.`
 	case "list_agents":
 		return "List retained agents in this session with IDs, roles, models and statuses. Results are omitted."
-	case "send_message":
-		return "Queue a correction or extra context for a running agent by ID. The response confirms queuing only."
+
 	case "followup_task":
 		return "Give an idle agent a new task by ID and message, retaining its prior conversation. Unfinished work is cancelled at turn end."
 	case "interrupt_agent":

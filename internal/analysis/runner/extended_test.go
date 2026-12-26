@@ -20,7 +20,7 @@ func TestAnalysisCatalog(t *testing.T) {
 		}
 	}
 	cfg.Tools = analysis.ToolNames()
-	if len(cfg.Tools) != 36 || len(specs) != len(cfg.Tools) {
+	if len(cfg.Tools) != 37 || len(specs) != len(cfg.Tools) {
 		t.Fatalf("tools %d, schemas %d", len(cfg.Tools), len(specs))
 	}
 	s, err := New(Options{Config: cfg, Root: t.TempDir(), Skills: analysis.SkillCatalog{AgentDir: t.TempDir()}})

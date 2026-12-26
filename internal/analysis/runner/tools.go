@@ -30,7 +30,7 @@ func (t tool) Label() string { return t.name }
 func (t tool) ExecutionMode() agent.ToolExecutionMode {
 	switch t.name {
 	case "request_user_input", "update_plan", "view_image", "load_skill", "save_report",
-		"spawn_agent", "send_message", "followup_task", "list_agents", "wait_agent", "interrupt_agent", "close_agent",
+		"spawn_agent", "send_message", "read_mailbox", "followup_task", "list_agents", "wait_agent", "interrupt_agent", "close_agent",
 		"exec_command", "write_stdin", "apply_patch", "compact_context", "cache_result",
 		"list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource", "web_search":
 		return agent.ToolModeSequential
@@ -71,10 +71,11 @@ var specs = map[string]spec{
 	"write_stdin":                 {"Poll an inspection job by id. No interactive programs: chars may only be empty or Ctrl-C to cancel.", "id", "chars yieldTimeMs"},
 	"apply_patch":                 {"Revise a saved report by id into a new .md or .txt name. Patch format: @@ then lines prefixed with space, - or +; use unique matching context. Never edits samples.", "id name patch", ""},
 	"spawn_agent":                 {"Start a read-only child on a focused task in message. Returns an id. Wait for results in this turn.", "message", "role"},
-	"send_message":                {"Steer a running analysis child by id with a message.", "id message", ""},
+	"send_message":                {"Send a message to an agent ID, parent for a progress report, or * to broadcast to everyone else. Direct messages can wake a completed agent. Broadcasts stay queued for idle recipients.", "id message", ""},
+	"read_mailbox":                {"Read and acknowledge your unread team messages. Pass includeRead=true to preview recent history without changing read state.", "", "includeRead"},
 	"followup_task":               {"Resume a finished analysis child by id with a new task.", "id message", ""},
 	"list_agents":                 {"List this session's child agents and their states.", "", ""},
-	"wait_agent":                  {"Wait for one specified child or any child, returning its result or status (default timeoutMs 10000).", "", "id timeoutMs"},
+	"wait_agent":                  {"Wait for one specified child or any child, returning its result or status (default timeoutMs 10000). If status is message, process the report and wait again.", "", "id timeoutMs"},
 	"interrupt_agent":             {"Cancel a running child and keep its state.", "id", ""},
 	"close_agent":                 {"Stop and release a child and its history.", "id", ""},
 	"list_mcp_resources":          {"List configured server names, or request one page of read-only resources from an approved server.", "", "server cursor"},
@@ -103,7 +104,7 @@ func (t tool) Schema() ai.ToolSchema {
 				minimum = 0
 			}
 			props[key] = map[string]any{"type": "integer", "minimum": minimum}
-		case "native":
+		case "native", "includeRead":
 			props[key] = map[string]any{"type": "boolean"}
 		case "paths":
 			props[key] = map[string]any{"type": "array", "minItems": 1, "maxItems": 12, "items": map[string]any{"type": "string", "minLength": 1}}
@@ -136,6 +137,7 @@ func (t tool) Schema() ai.ToolSchema {
 }
 
 type arguments struct {
+	IncludeRead bool     `json:"includeRead"`
 	inspect.Args
 	Paths       []string `json:"paths"`
 	OtherPath   string   `json:"otherPath"`
@@ -209,7 +211,7 @@ func (t tool) run(ctx context.Context, params json.RawMessage, local bool) (insp
 		return result, err
 	}
 	switch t.name {
-	case "spawn_agent", "send_message", "followup_task", "list_agents", "wait_agent", "interrupt_agent", "close_agent":
+	case "spawn_agent", "send_message", "read_mailbox", "followup_task", "list_agents", "wait_agent", "interrupt_agent", "close_agent":
 		if local {
 			return result, errors.New("agent collaboration requires a model session")
 		}

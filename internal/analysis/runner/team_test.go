@@ -98,7 +98,7 @@ func TestAnalysisTeam(t *testing.T) {
 		if child.id == s.ID {
 			parent, child = child, parent
 		}
-		if !slices.Equal(child.tools, []string{"read", "search_files", "list_agents"}) || strings.Contains(child.body, "private parent") || !strings.Contains(child.body, "check log") {
+		if !slices.Equal(child.tools, []string{"read", "search_files", "list_agents", "send_message"}) || strings.Contains(child.body, "private parent") || !strings.Contains(child.body, "check log") {
 			t.Fatalf("child tools %v transcript %s", child.tools, child.body)
 		}
 		parent.reply(t, ai.ToolCall{ID: "b", Name: "wait_agent", Arguments: ai.JsonObject{"timeoutMs": 2000}})

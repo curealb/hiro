@@ -21,6 +21,7 @@ type contextSummary struct {
 }
 
 func (s *Session) projectContext(_ context.Context, messages []agent.AgentMessage) ([]agent.AgentMessage, error) {
+	messages = s.team.reports(messages)
 	if s.compact.skip == 0 {
 		return messages, nil
 	}

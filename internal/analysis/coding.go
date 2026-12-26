@@ -31,7 +31,7 @@ func ChildToolNames() []string {
 func DefaultCodingConfig() CodingConfig {
 	cfg := DefaultConfig()
 	cfg.Tools = []string{
-		"spawn_agent", "send_message", "followup_task", "list_agents", "wait_agent", "interrupt_agent", "close_agent",
+		"spawn_agent", "send_message", "read_mailbox", "followup_task", "list_agents", "wait_agent", "interrupt_agent", "close_agent",
 		"update_plan", "request_user_input", "load_skill",
 	}
 	return CodingConfig{Config: cfg, AgentTools: []string{"read", "grep", "find", "ls"}}
