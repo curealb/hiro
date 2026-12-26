@@ -61,12 +61,14 @@ type pipelineHarness struct {
 	updates atomic.Int64
 }
 
-// pipelineSSEServer serves openai-completions chat completions: the first request of a run gets the write tool call, one flushed SSE record per arguments delta, and the second the closing text. The records are built before the run, so the server only writes during it.
+// pipelineSSEServer streams one flushed SSE record per arguments delta of the
+// write tool call. The second request gets a fixed closing response.
 type pipelineSSEServer struct {
 	server   *httptest.Server
 	requests atomic.Int64
 	call     [][]byte
-	closing  [][]byte
+	callSize string
+	closing  []byte
 }
 
 func newPipelineSSEServer(tb testing.TB) *pipelineSSEServer {
@@ -74,12 +76,17 @@ func newPipelineSSEServer(tb testing.TB) *pipelineSSEServer {
 	s.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
 		w.Header().Set("Content-Type", "text/event-stream")
-		records := s.closing
-		if s.requests.Add(1) == 1 {
-			records = s.call
+		if s.requests.Add(1) != 1 {
+			// Flush only the measured stream. Splitting this small follow-up
+			// across socket reads adds a variable cost to both trace samples.
+			_, _ = w.Write(s.closing)
+			return
 		}
+		// A known length lets the client see EOF on the last chunk. A
+		// separately delivered chunked terminator can cause another turn.
+		w.Header().Set("Content-Length", s.callSize)
 		flusher, _ := w.(http.Flusher)
-		for _, record := range records {
+		for _, record := range s.call {
 			_, _ = w.Write(record)
 			if flusher != nil {
 				flusher.Flush()
@@ -102,8 +109,20 @@ func (s *pipelineSSEServer) script(deltas int) {
 		chunk := ai.SafeJsonStringify(arguments[start:min(start+pipelineDeltaBytes, len(arguments))])
 		s.call = append(s.call, pipelineSSERecord(`{"tool_calls":[{"index":0,"function":{"arguments":`+chunk+`}}]},"finish_reason":null`))
 	}
-	s.call = append(s.call, pipelineSSERecord(`{},"finish_reason":"tool_calls"`), []byte("data: [DONE]\n\n"))
-	s.closing = [][]byte{pipelineSSERecord(`{"role":"assistant","content":"done"},"finish_reason":null`), pipelineSSERecord(`{},"finish_reason":"stop"`), []byte("data: [DONE]\n\n")}
+	// Keep the terminal records together. A read between finish_reason
+	// and [DONE] can add a continuation turn after the last delta.
+	const done = "data: [DONE]\n\n"
+	s.call = append(s.call, append(pipelineSSERecord(`{},"finish_reason":"tool_calls"`), done...))
+	size := 0
+	for _, record := range s.call {
+		size += len(record)
+	}
+	s.callSize = strconv.Itoa(size)
+	s.closing = bytes.Join([][]byte{
+		pipelineSSERecord(`{"role":"assistant","content":"done"},"finish_reason":null`),
+		pipelineSSERecord(`{},"finish_reason":"stop"`),
+		[]byte(done),
+	}, nil)
 }
 
 // newPipelineSession builds a Session on the provider's model with the built-in tools in a fresh working directory. extensionListeners adds an in-process extension with that many message_update handlers.
@@ -292,8 +311,9 @@ type traceWakes struct {
 	switches int
 	// procStarts are Ps that go from idle to running: a thread woken to run Go code, what a hand-off costs beyond the switch.
 	procStarts int
-	// waitSwitches are the coroutine switches of a body read that waited for the socket: the one goroutine the body source owns (observedBodyReadiness.waitBody) resumes the read coroutine and the coroutine yields back to it. Not in switches: a read the buffers serve has none, so they depend on how often the machine's socket was empty, four per wait: the caller's resume of the read, its pending yield, waitBody's resume and the yield back.
-	waitSwitches int
+	// readSwitches count both sides of an HTTP body read. A buffered read
+	// switches twice. A read that waits on the socket switches four times.
+	readSwitches int
 	// pollerWakes are the wakes made from no goroutine (the network poller, a timer): a body read that found the socket empty and parked until the peer's bytes arrived. Part of wakes.
 	pollerWakes int
 }
@@ -316,26 +336,15 @@ func countTraceWakes(t testing.TB, r io.Reader) traceWakes {
 	byUnblocker := map[xtrace.GoID]*unblock{}
 	byNext := map[xtrace.GoID]*unblock{}
 	var c traceWakes
-	waiters := map[xtrace.GoID]bool{}
-	// recent counts, per goroutine, its switches since it last switched with a waiter.
-	recent := map[xtrace.GoID]int{}
+	readers := map[xtrace.GoID]bool{}
 	settle := func(u *unblock, switched bool) {
 		delete(byUnblocker, u.by)
 		delete(byNext, u.next)
 		switch {
-		case switched && (waiters[u.by] || waiters[u.next]):
-			c.waitSwitches++
-			if waiters[u.by] {
-				// The read coroutine was resumed for its wait: the two switches before it, the caller's resume and the yield of pending, were the same wait's.
-				k := min(recent[u.next], 2)
-				c.switches -= k
-				c.waitSwitches += k
-				recent[u.next] = 0
-			}
+		case switched && (readers[u.by] || readers[u.next]):
+			c.readSwitches++
 		case switched:
 			c.switches++
-			recent[u.by]++
-			recent[u.next]++
 		default:
 			c.wakes++
 		}
@@ -364,10 +373,12 @@ func countTraceWakes(t testing.TB, r io.Reader) traceWakes {
 		}
 		from, to := transition.Goroutine()
 		id := transition.Resource.Goroutine()
-		if from == xtrace.GoNotExist && to == xtrace.GoRunnable {
-			for frame := range transition.Stack.Frames() {
-				if strings.Contains(frame.Func, "observedBodyReadiness).waitBody") {
-					waiters[id] = true
+		// iter.Pull creates the reader in the waiting state. Classify the
+		// coroutine at creation, before we know whether any read will block.
+		if from == xtrace.GoNotExist && to == xtrace.GoWaiting {
+			for frame := range event.Stack().Frames() {
+				if strings.HasSuffix(frame.Func, ".newObservedBodyReadiness") {
+					readers[id] = true
 					break
 				}
 			}
