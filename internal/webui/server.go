@@ -106,6 +106,13 @@ func (a *app) handler(token string) http.Handler {
 	api.HandleFunc("POST /api/abort", func(w http.ResponseWriter, r *http.Request) {
 		accepted(w, a.stop(r.Header.Get("X-Hiro-Session")))
 	})
+	api.HandleFunc("GET /api/plugins", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		catalog := a.plugins
+		a.mu.Unlock()
+		writeJSON(w, catalog)
+	})
+	api.HandleFunc("POST /api/plugins", a.changePlugin)
 	api.HandleFunc("POST /api/settings", a.changeSetting)
 	api.HandleFunc("POST /api/model", func(w http.ResponseWriter, r *http.Request) {
 		var selected model

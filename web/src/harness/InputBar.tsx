@@ -1,6 +1,6 @@
 // ui-conversation's InputBar and DraftEditor, with a local plain-text editor
 // and hiro model selection in place of Cordis composer slots.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, type Ref, useLayoutEffect, useRef, useState } from 'react'
 import { $getRoot, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, createEditor, KEY_ENTER_COMMAND } from 'lexical'
 import { createEmptyHistoryState, registerHistory } from '@lexical/history'
 import { registerPlainText } from '@lexical/plain-text'
@@ -9,7 +9,10 @@ import type { Model, Post } from '../api'
 import { ComposerContentEditable } from './ComposerContentEditable'
 import css from './InputBar.module.css'
 
+export type DraftActions = { insertCommand: (name: string) => void }
+
 type Props = {
+  ref?: Ref<DraftActions>
   modifierSend: boolean
   hero: boolean
   model: Model
@@ -20,7 +23,7 @@ type Props = {
   blocked: boolean
 }
 
-export function InputBar({ hero, modifierSend, model, models, busy, connected, post, blocked }: Props) {
+export function InputBar({ ref, hero, modifierSend, model, models, busy, connected, post, blocked }: Props) {
   const [editor] = useState(() => createEditor({ namespace: 'hiro', onError: error => { throw error } }))
   const [draft, setDraft] = useState<'empty' | 'command' | 'prompt'>('empty')
   const [sending, setSending] = useState(false)
@@ -52,6 +55,16 @@ export function InputBar({ hero, modifierSend, model, models, busy, connected, p
   useEffect(() => {
     if (matchMedia('(pointer: fine)').matches) editor.focus()
   }, [editor])
+
+  useImperativeHandle(ref, () => ({
+    insertCommand(name) {
+      editor.update(() => {
+        $getRoot().selectStart().insertText('/' + name + ' ')
+        $getRoot().selectEnd()
+      }, {discrete: true})
+      requestAnimationFrame(() => editor.focus())
+    },
+  }), [editor])
 
   async function send() {
     if (!canSend || pending.current) return

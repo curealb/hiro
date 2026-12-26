@@ -34,6 +34,7 @@ export type Settings = {
   strategy: string
 }
 export type Frame = {
+  pluginRevision: number
   settings: Settings
   workspaces: Workspace[]
   sessionId: string

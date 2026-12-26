@@ -75,6 +75,8 @@ GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
 
 侧栏底部的「设置」也可用 Ctrl / ⌘ + 逗号打开。主题、字号、发送快捷键、思考和工具详情的显示保存在当前浏览器。切换模型、思考强度和压缩策略作用于当前会话。「设为全局默认模型」、自动压缩和自动重试会保存到 Hiro 配置，终端也会使用。
 
+「插件」列出当前工作区已加载的扩展、工具、指令、模板和技能。可在此重新加载本地扩展、调整当前会话的工具列表，或将指令插入草稿。工具开关不改变审批策略。
+
 界面基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的布局和组件迁移。开发与测试见 [web/README.md](web/README.md)。
 
 ### 跨会话历史检索

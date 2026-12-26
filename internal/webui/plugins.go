@@ -1,0 +1,112 @@
+package webui
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/Pi-in-Go/PiG/coding"
+	"github.com/Pi-in-Go/PiG/coding/extension"
+)
+
+type resource struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Source      string `json:"source,omitempty"`
+	Active      bool   `json:"active,omitempty"`
+}
+
+type catalog struct {
+	Extensions []resource `json:"extensions"`
+	Commands   []resource `json:"commands"`
+	Tools      []resource `json:"tools"`
+}
+
+// Do not expose extension settings, tool schemas or the text of prompt files.
+func describePlugins(s *coding.Session) catalog {
+	out := catalog{[]resource{}, []resource{}, []resource{}}
+	if runner := s.ExtensionRunner(); runner != nil {
+		names := runner.ExtensionNames()
+		for i, ext := range runner.ExtensionSources() {
+			if ext.Hidden {
+				continue
+			}
+			out.Extensions = append(out.Extensions, resource{
+				Name: filepath.Base(names[i]), Description: ext.ResolvedPath, Source: ext.SourceInfo.Scope,
+			})
+		}
+	}
+	for _, cmd := range s.SlashCommands() {
+		out.Commands = append(out.Commands, resource{Name: cmd.Name, Description: cmd.Description, Source: cmd.Source})
+	}
+	active := s.ActiveToolNames()
+	for _, tool := range s.GetAllTools() {
+		if tool.Exposure == extension.ToolExposureHidden {
+			continue
+		}
+		out.Tools = append(out.Tools, resource{
+			Name: tool.Name, Description: tool.Description, Active: slices.Contains(active, tool.Name), Source: tool.SourceInfo.Source,
+		})
+	}
+	slices.SortFunc(out.Tools, func(a, b resource) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+func toggleTool(s *coding.Session, name string, enabled bool) error {
+	tool, ok := s.GetToolDefinition(name)
+	if !ok || tool.Exposure == extension.ToolExposureHidden {
+		return errors.New("找不到工具")
+	}
+	names := s.ActiveToolNames()
+	if slices.Contains(names, name) == enabled {
+		return nil
+	}
+	if enabled {
+		names = append(names, name)
+	} else {
+		names = slices.DeleteFunc(names, func(n string) bool { return n == name })
+	}
+	s.SetActiveToolsByName(names)
+	if slices.Contains(s.ActiveToolNames(), name) != enabled {
+		return errors.New("此工具的状态由当前运行配置管理")
+	}
+	return nil
+}
+
+func (a *app) reload(ctx context.Context, s *coding.Session) error {
+	return s.Reload(ctx, coding.WithBeforeSessionStart(func(context.Context) error {
+		if host := s.ExtensionHost(); host != nil && host.UIBridge() != nil {
+			host.UIBridge().SetUIPromptScope(s.ExtensionRunner())
+		}
+		return nil
+	}))
+}
+
+func (a *app) changePlugin(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Action  string `json:"action"`
+		Name    string `json:"name"`
+		Enabled bool   `json:"enabled"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	accepted(w, a.start(r.Header.Get("X-Hiro-Session"), "plugins", func(ctx context.Context, s *coding.Session) error {
+		switch in.Action {
+		case "tool":
+			return toggleTool(s, in.Name, in.Enabled)
+		case "reload":
+			if err := a.reload(ctx, s); err != nil {
+				return err
+			}
+			a.mu.Lock()
+			a.Notice = "已重新加载插件"
+			a.mu.Unlock()
+			return nil
+		}
+		return errors.New("unknown plugin action")
+	}))
+}

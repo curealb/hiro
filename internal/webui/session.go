@@ -30,6 +30,7 @@ type app struct {
 	mu       sync.Mutex
 	session  *coding.Session
 	models   []model
+	plugins  catalog
 	abort    context.CancelFunc
 	stopping bool
 	pending  []*dialog
@@ -60,6 +61,7 @@ func newApp(ctx context.Context, rt *coding.Runtime) *app {
 	a.CWD = session.CWD()
 	a.Workspaces = a.loadWorkspaces()
 	rt.SetRebindSession(a.bind)
+	rt.SetReload(a.reload)
 	return a
 }
 
@@ -129,7 +131,12 @@ func (a *app) start(id, op string, f func(context.Context, *coding.Session) erro
 	a.wg.Go(func() {
 		defer cancel()
 		err := f(ctx, s)
+		// A replacement may have installed a different Session. Collect its
+		// immutable catalog after extension callbacks, outside the feed lock.
+		plugins := describePlugins(a.rt.Session())
 		a.mu.Lock()
+		a.plugins = plugins
+		a.PluginRevision++
 		defer a.mu.Unlock()
 		a.Busy, a.abort = "", nil
 		if err != nil && !errors.Is(err, context.Canceled) {
