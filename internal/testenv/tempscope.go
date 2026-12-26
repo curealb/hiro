@@ -25,7 +25,30 @@ func ScopeTempDir(root string) error {
 	if err := IsolateAgentEnv(root); err != nil {
 		return err
 	}
+	// A developer can install the pinned Node and SBCL for this checkout
+	// without changing their shell. Only the test process and its children
+	// should see those tools. A re-executed helper may run outside the module.
+	if module, err := ModuleRootPath(); err == nil {
+		if err := useLocalTestTools(filepath.Join(module, ".upstream", "tools", "bin")); err != nil {
+			return err
+		}
+	}
 	return KeepGoBuildCaches()
+}
+
+func useLocalTestTools(bin string) error {
+	if info, err := os.Stat(bin); err != nil || !info.IsDir() {
+		return nil
+	}
+	path := os.Getenv("PATH")
+	separator := string(os.PathListSeparator)
+	if path == bin || strings.HasPrefix(path, bin+separator) {
+		return nil
+	}
+	if path != "" {
+		bin += separator + path
+	}
+	return os.Setenv("PATH", bin)
 }
 
 // agentEnvDirs maps each variable that selects an agent or home directory to its subdirectory of the isolation root. PIG_CODING_AGENT_DIR (or PI_CODING_AGENT_DIR in shared-directory mode) wins over PIG_HOME, so a lane that exports it points every child process at the lane's real credentials unless a test replaces it.

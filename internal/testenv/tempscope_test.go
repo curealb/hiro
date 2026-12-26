@@ -40,6 +40,22 @@ func TestScopeTempDirRedirectsParentAndChildren(t *testing.T) {
 	}
 }
 
+func TestCheckoutToolsAreOptionalAndPrependedOnce(t *testing.T) {
+	system, bin := t.TempDir(), t.TempDir()
+	t.Setenv("PATH", system)
+	if err := useLocalTestTools(filepath.Join(bin, "missing")); err != nil || os.Getenv("PATH") != system {
+		t.Fatalf("missing local tool directory changed PATH: %q (%v)", os.Getenv("PATH"), err)
+	}
+	for range 2 {
+		if err := useLocalTestTools(bin); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, want := os.Getenv("PATH"), bin+string(os.PathListSeparator)+system; got != want {
+		t.Fatalf("PATH = %q, want %q", got, want)
+	}
+}
+
 func TestRequireScopedTempDirAcceptsScopeAndRejectsShared(t *testing.T) {
 	for _, key := range []string{"TMPDIR", "TMP", "TEMP"} {
 		t.Setenv(key, os.Getenv(key))
