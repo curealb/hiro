@@ -22,12 +22,16 @@ For every mechanism topic, follow this order strictly:
 - Explain non-trivial designs as: problem, concrete example or short trace, then solution
 - When the user asks a question, answer it first before making edits or running implementation commands
 
-## Go Development & Verification
+## Go Development
 
 - Read target files before making broad changes
-- Keep Go code idiomatic, simple, and maintainable; avoid unnecessary abstractions
-- Run targeted tests for modified packages after every code change:
-  - Example: `GOTOOLCHAIN=local go test ./internal/codingagent/compaction/...`
-  - Example: `GOTOOLCHAIN=local go test ./agent/... ./coding/...`
-- Run `GOTOOLCHAIN=local go vet ./...` or targeted `go vet` on modified packages to catch static issues
-- Never commit or push unless the user asks
+- Keep Go code idiomatic, simple, and maintainable. Avoid unnecessary abstractions.
+
+## Verification, cleanup and commits
+
+- Verify each completed feature or independent fix as a unit. Group small edits together and skip separate verification and commits for intermediate changes.
+- For documentation, copy or comment changes alone, review the diff. Rebuild or restart services only when the task requires it.
+- Run the smallest check that covers the changed behavior. Prefer a single existing test, such as `GOTOOLCHAIN=local go test ./path/to/package -run '^TestName$'`. Avoid duplicate tests and repeated runs of passing checks.
+- Expand checks only when the user requests it or a specific risk or failure in the changed behavior warrants it. This applies to broader suites, `go vet`, race checks and benchmarks. Report unrelated failures without pursuing them.
+- Keep temporary outputs in a task-specific directory. After verification, including failure or cancellation, delete the temporary binaries, build caches, test directories, logs, screenshots and other validation data created for this task. Do not back them up. Preserve shared caches, dependencies, user data, running services and required deliverables.
+- Commit only when requested. Group related changes into one commit per completed feature or independent fix. Each push requires separate explicit approval.

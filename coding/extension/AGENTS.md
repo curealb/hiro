@@ -27,4 +27,4 @@ Every SDK exposes one extension contract. Isolated, packed, and fused extension 
 
 ## Evidence
 
-Define the cross-language row before implementation. Exercise Go, Rust, Python, and Node through real bridges. Exercise isolated, packed, fused, and mixed extension realizations. Test external components through their own declared protocol, not the extension SDK. Retain registration, frame, lifecycle, and crash evidence. Measure startup, reload, dispatch, memory, file descriptors, processes, and shutdown. Missing toolchains are environment failures.
+Follow the verification and cleanup rules in [the root AGENTS.md](../../AGENTS.md). Select the smallest case for the affected language, bridge and extension configuration. Test external components through their declared protocol. Expand to other languages or configurations only when relevant to a shared contract. Report missing toolchains for the selected checks as environment limitations.

@@ -25,4 +25,4 @@ One Session owns one Model Runtime. TUI, print, JSON, and RPC use that runtime. 
 
 ## Evidence
 
-Write state-transition and ordering cases first. Use isolated tests for parsers, paging, and reconciliation. Use complete mode paths for runtime ownership, replacement, compaction, and resume. Test ordinary and representative large Sessions. Record latency, allocations, memory, file reads, goroutines, and cancellation. Retain Session fixture identity and run evidence.
+Follow the verification and cleanup rules in [the root AGENTS.md](../AGENTS.md). Select the smallest case for the affected state transition or ordering guarantee. Prefer isolated tests for parsers, paging and reconciliation. Exercise the affected mode for runtime ownership, replacement, compaction or resume. Use large Sessions and performance measurements only for relevant scale or performance questions.

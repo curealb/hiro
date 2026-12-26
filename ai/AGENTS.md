@@ -30,4 +30,6 @@ A Provider receives a normalized Transcript. Public Message, content, Usage, and
 
 ## Evidence
 
-Write failure cases before provider code. Use isolated tests for normalization, JSON, payload conversion, event order, and cancellation. Use a real Model Runtime path for `complete`, `stream`, and `streamSimple`. Cover every provider family. Run `go test -race ./ai`. Retain payload and event-sequence evidence. Mutation-check one event discriminator and one provider content field. `test/pipeline-diff` sends seeded random histories through Pi's convertToLlm, transformMessages and API converters and through PiG's, and compares the requests on the wire; every contract rule comes from the provider's documentation and Pi's `transform-messages.ts`, cited in `internal/requestvalidity/wire.go`.
+Follow the verification and cleanup rules in [the root AGENTS.md](../AGENTS.md). Select the smallest case for the affected provider and behavior. Prefer isolated tests for normalization, JSON, payload conversion, event order and cancellation. Use the affected Model Runtime path for changes to `complete`, `stream` or `streamSimple`.
+
+For wire compatibility investigations, `test/pipeline-diff` compares requests from Pi and PiG using seeded random histories. See `internal/requestvalidity/wire.go` for the provider documentation and Pi sources behind each contract rule.
