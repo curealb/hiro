@@ -31,6 +31,20 @@ func isUserBashCommand(text string) bool {
 }
 
 func (m *InteractiveMode) handleSubmitWithImages(ctx context.Context, prompt string, images []ai.ImageContent) {
+	if m.opts.RewindFiles != nil && (prompt == "/rewind" || strings.HasPrefix(prompt, "/rewind ")) {
+		if m.runStreaming() || m.isCompacting || m.bashCancel != nil || len(images) > 0 {
+			m.showWarning("Rewind requires an idle session without attachments.")
+			return
+		}
+		text, err := m.opts.RewindFiles(strings.TrimSpace(strings.TrimPrefix(prompt, "/rewind")))
+		if err != nil {
+			m.showError(err.Error())
+		} else {
+			m.showStatus(text)
+		}
+		m.editor.SetText("")
+		return
+	}
 	// Queue model-bound inputs during compaction, but let local
 	// slash commands and bash run immediately. Upstream's onSubmit handles its
 	// builtin command if-chain (/model, /session, /fork, /tree, /new, ...) and

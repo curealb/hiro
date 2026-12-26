@@ -4,8 +4,9 @@ import { Limits, ServiceNote, Services, Skills, ToolLoading, ToolSelection, togg
 import { request, type Frame, type Model } from './api'
 
 type CodingConfig = Config & {agentTools: string[]; agentModel: string}
-type Snapshot = {defaults: CodingConfig; active: CodingConfig; tools: string[]; agentTools: string[]}
-type Change = {action:'defaults' | 'configure'; config:CodingConfig} | {action:'skill'; skill:string; text:string}
+type Point = {token:string; path:string; created:boolean}
+type Snapshot = {points:Point[]; defaults: CodingConfig; active: CodingConfig; tools: string[]; agentTools: string[]}
+type Change = {action:'rewind';checkpoint:string} | {action:'defaults' | 'configure'; config:CodingConfig} | {action:'skill'; skill:string; text:string}
 
 function AgentSettings({config, models, tools, change}: {
   config: CodingConfig; models: Model[]; tools: string[]; change: (cfg: CodingConfig) => void
@@ -63,6 +64,30 @@ function SkillPrompt({config, disabled, dirty, send}: {
   </details>
 }
 
+function Rewind({points, disabled, undo}: {points:Point[]; disabled:boolean; undo:(token:string)=>void}) {
+  const [token, setToken] = useState('')
+  const index = points.findIndex(p => p.token === token)
+  const affected = new Map<string,boolean>()
+  if (index >= 0) for (const p of points.slice(index)) {
+    if (!affected.has(p.path)) affected.set(p.path,p.created)
+  }
+  return <details className="analysis-options">
+    <summary>文件回滚 · {points.length}</summary>
+    <div className="analysis-services">
+      <div className="panel-note">撤销选中项及之后的内置编辑和写入。仅保留当前会话内最近 100 项，切换会话后清空。不会撤销 Bash 命令或删除聊天记录。</div>
+      <select disabled={disabled || !points.length} aria-label="回滚检查点" value={index < 0 ? '' : token} onChange={e => setToken(e.target.value)}>
+        <option value="">{points.length ? '选择要撤销的第一项' : '没有可回滚的修改'}</option>
+        {points.map((point,i) => <option key={point.token} value={point.token}>{i+1} · {point.created?'新建':'修改'} · {point.path}</option>).reverse()}
+      </select>
+      {index >= 0 && <>
+        <div className="panel-note">以下文件将被更改。请核对后确认。</div>
+        <ul>{[...affected].map(([path,remove]) => <li key={path} style={{overflowWrap:'anywhere'}}>{remove?'删除':'还原'} · {path}</li>)}</ul>
+        <button type="button" className="secondary" disabled={disabled} onClick={() => undo(token)}>确认回滚 {affected.size} 个文件</button>
+      </>}
+    </div>
+  </details>
+}
+
 export function CodingTools({state, models, locked, onSkillSent}: {
   state: Frame; models: Model[]; locked: boolean; onSkillSent?: () => void
 }) {
@@ -71,6 +96,7 @@ export function CodingTools({state, models, locked, onSkillSent}: {
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [rewound, setRewound] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const session = !!onSkillSent
   const disabled = locked || pending
@@ -85,6 +111,8 @@ export function CodingTools({state, models, locked, onSkillSent}: {
 
   async function send(body: Change) {
     setPending(true)
+    setRewound(false)
+    setSaved(false)
     setError('')
     try {
       const response = await request('coding-tools', undefined, body, state.sessionId)
@@ -94,7 +122,8 @@ export function CodingTools({state, models, locked, onSkillSent}: {
       }
       setData(await response.json())
       setDraft(undefined)
-      setSaved(true)
+      if (body.action === 'rewind') setRewound(true)
+      else setSaved(true)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally { setPending(false) }
@@ -107,6 +136,8 @@ export function CodingTools({state, models, locked, onSkillSent}: {
       <p className="panel-note">{session
         ? '仅对本次编程会话生效，启动参数可限制可用工具。原有工具在「插件 → 工具」中配置。'
         : '新建编程会话使用这些默认值。在「插件 → 编程工具」中可临时调整当前会话。'}</p>
+      {session && <Rewind points={data.points ?? []} disabled={disabled || !!draft || state.mode === 'plan' || state.permission === 'readonly'} undo={checkpoint => send({action:'rewind',checkpoint})} />}
+      {rewound && <div role="status" className="panel-note">已回滚文件</div>}
       {session && <SkillPrompt config={data.active} disabled={disabled} dirty={!!draft} send={send} />}
       <form className="analysis-config" onSubmit={e => {
         e.preventDefault()

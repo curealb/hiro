@@ -28,6 +28,7 @@ func (a *app) bindCodingTools(s *coding.Session, cfg analysis.CodingConfig) erro
 }
 
 type codingToolsState struct {
+	Points     []coding.RewindPoint  `json:"points"`
 	Defaults   analysis.CodingConfig `json:"defaults"`
 	Active     analysis.CodingConfig `json:"active"`
 	Tools      []string              `json:"tools"`
@@ -48,14 +49,15 @@ func (a *app) getCodingTools(w http.ResponseWriter, r *http.Request) {
 		// for editing without overwriting the invalid settings on disk.
 		defaults = analysis.DefaultCodingConfig()
 	}
-	writeJSON(w, codingToolsState{defaults, active, analysis.CodingToolNames(), analysis.ChildToolNames()})
+	writeJSON(w, codingToolsState{Points: s.RewindPoints(), Defaults: defaults, Active: active, Tools: analysis.CodingToolNames(), AgentTools: analysis.ChildToolNames()})
 }
 
 type codingToolsRequest struct {
-	Action string                `json:"action"`
-	Config analysis.CodingConfig `json:"config"`
-	Skill  string                `json:"skill"`
-	Text   string                `json:"text"`
+	Checkpoint string                `json:"checkpoint"`
+	Action     string                `json:"action"`
+	Config     analysis.CodingConfig `json:"config"`
+	Skill      string                `json:"skill"`
+	Text       string                `json:"text"`
 }
 
 func (a *app) changeCodingTools(w http.ResponseWriter, r *http.Request) {
@@ -89,6 +91,13 @@ func (a *app) changeCodingTools(w http.ResponseWriter, r *http.Request) {
 	done := make(chan error, 1)
 	err := a.startOperation(id, "coding-tools", func(_ context.Context, s *coding.Session) error {
 		switch in.Action {
+		case "rewind":
+			if in.Checkpoint == "" {
+				return errors.New("请选择回滚检查点")
+			}
+			if _, err := s.RewindCommand(in.Checkpoint); err != nil {
+				return err
+			}
 		case "defaults":
 			if in.Config.AgentModel != "" {
 				provider, model, _ := strings.Cut(in.Config.AgentModel, "/")
