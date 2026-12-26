@@ -29,7 +29,7 @@ func anthropicTokenEndpointProbes() []string {
 	return probes
 }
 
-// requireSecureTokenEndpoint, cut from the vendored Anthropic SDK 0.129.0, runs in Node on the same base URLs: an empty value is accepted, a URL that does not parse gives 'Invalid token endpoint base URL "x": TypeError: Invalid URL',
+// requireSecureTokenEndpoint, cut from the pinned Anthropic SDK in testdata/sdk, runs in Node on the same base URLs: an empty value is accepted, a URL that does not parse gives 'Invalid token endpoint base URL "x": TypeError: Invalid URL',
 // https is accepted, http is accepted for the loopback hosts localhost, 127.0.0.1 and ::1 after the WHATWG host parser has normalized the host, and everything else is refused.
 func TestAnthropicTokenEndpointRuleMatchesSDK(t *testing.T) {
 	probes := anthropicTokenEndpointProbes()
@@ -37,7 +37,7 @@ func TestAnthropicTokenEndpointRuleMatchesSDK(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := filepath.Join(testenv.ModuleRoot(t), "test", "parity", "dependency-sources", "@anthropic-ai", "sdk", "0.129.0", "lib", "credentials", "types.mjs")
+	source := filepath.Join(testenv.ModuleRoot(t), "ai", "testdata", "sdk", "node_modules", "@anthropic-ai", "sdk", "lib", "credentials", "types.mjs")
 	cmd := exec.CommandContext(t.Context(), "node", "--disable-warning=ExperimentalWarning", "testdata/anthropic_token_endpoint.mjs", source)
 	cmd.Stdin = bytes.NewReader(payload)
 	var stderr bytes.Buffer

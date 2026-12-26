@@ -1,4 +1,4 @@
-// Run requireSecureTokenEndpoint, cut from the vendored @anthropic-ai/sdk 0.129.0 lib/credentials/types.mjs (WorkloadIdentityError is stubbed with the message), over base URLs from stdin.
+// Run requireSecureTokenEndpoint, cut from the pinned @anthropic-ai/sdk lib/credentials/types.mjs (WorkloadIdentityError is stubbed with the message), over base URLs from stdin.
 // usage: node anthropic_token_endpoint.mjs <path to types.mjs>
 // Result: null when the endpoint is accepted, otherwise the error message.
 import { readFileSync } from "node:fs";
