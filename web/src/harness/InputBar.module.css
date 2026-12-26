@@ -125,7 +125,7 @@
 
 /* The actual command stays plain, editable text. The chip behind it measures
    the same word in the same font, leaving the arguments outside its border. */
-.grow > :global(.plugin-chip) {
+.grow > :global(.command-chip) {
   position: absolute;
   top: 4px;
   left: 10px;
@@ -137,10 +137,10 @@
   user-select: none;
 }
 
-.grow > :global(.plugin-chip) > span { visibility: hidden; }
+.grow > :global(.command-chip) > span { visibility: hidden; }
 
-.grow > :global(.plugin-chip) ~ .input p:first-child,
-.grow > :global(.plugin-chip) ~ .completion {
+.grow > :global(.command-chip) ~ .input p:first-child,
+.grow > :global(.command-chip) ~ .completion {
   text-indent: 20px;
   word-spacing: 3px;
 }

@@ -137,17 +137,27 @@
 .resource { padding: 12px 2px; border-top: 1px solid var(--rule); }
 .resource-text { min-width: 0; overflow-wrap: anywhere; }
 .resource-text .panel-note { margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.plugin-chip {
+.command-chip {
+  --chip-color: var(--soft);
   display: inline-flex; align-items: center; max-width: 100%; gap: 4px; vertical-align: middle;
-  color: color-mix(in srgb, var(--blue) 80%, var(--ink)); font-weight: 500; line-height: 22px;
-  border: 1px solid color-mix(in srgb, var(--blue) 35%, transparent); border-radius: 7px;
-  padding: 0 6px; background: color-mix(in srgb, var(--blue) 9%, transparent);
+  color: color-mix(in srgb, var(--chip-color) 80%, var(--ink)); font-weight: 500; line-height: 22px;
+  border: 1px solid color-mix(in srgb, var(--chip-color) 35%, transparent); border-radius: 7px;
+  padding: 0 6px; background: color-mix(in srgb, var(--chip-color) 9%, transparent);
 }
-.plugin-chip > span { min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-.plugin-chip svg { stroke-width: 2; }
+.command-chip > span { min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.command-chip svg { stroke-width: 2; }
+.plugin-chip, .plugins-chip { --chip-color: var(--blue); }
+.skill-chip { --chip-color: var(--dsw-alias-state-done-primary); }
+.settings-chip { --chip-color: var(--dsw-alias-state-warn-label); }
+.mcp-chip { --chip-color: #078477; }
+[data-ds-dark-theme] .mcp-chip { --chip-color: #53cbb8; }
+.mcp-status { flex: none; padding: 4px 8px; border-radius: 8px; color: var(--blue); font-size: 13px; }
+.mcp-status:hover { background: var(--hover); }
 .source-label { font-size: 11px; color: var(--muted); background: var(--hover); border-radius: 6px; padding: 2px 5px; margin-left: 6px; }
 @media (max-width: 520px) {
   .plugin-header, .plugin-search, .plugin-note { margin-inline: 16px; }
+  .plugin-header .choices svg { display: none; }
+  .plugin-header .choices button { padding-inline: 5px; white-space: nowrap; }
   .resource-list { padding-inline: 16px; }
 }
 
@@ -251,7 +261,13 @@ header .mode-picker + .new { margin-left: 0; }
 .suggestions button > .argument-value { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; }
 .suggestions small, .suggestions button > svg { color: var(--muted); font-size: 13px; }
 .suggestions small { flex: 1; }
-.suggestions .completion-key { display: flex; align-items: center; flex: none; gap: 5px; color: var(--soft); font-size: 12px; }
+@media (max-width: 520px) {
+  .suggestions button:has(.command-chip) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 6px; }
+  .suggestions button > .command-chip { max-width: 100%; justify-self: start; }
+  .suggestions button:has(.command-chip) small { grid-row: 2; grid-column: 1 / -1; }
+  .suggestions small:empty { display: none; }
+}
+.suggestions button > .completion-key { display: flex; align-items: center; flex: none; max-width: none; gap: 5px; color: var(--soft); font-size: 12px; }
 .completion-key kbd {
   font: inherit; line-height: 17px; padding: 0 5px; border-radius: 5px;
   background: var(--dsw-alias-bg-base); border: 1px solid var(--rule);

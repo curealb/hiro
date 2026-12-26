@@ -1,7 +1,7 @@
 import { Check, ChevronDown, CircleAlert, CircleCheck, FileText, Info, Terminal, TriangleAlert, X } from 'lucide-react'
 import type { Frame } from './api'
 import { CopyButton } from './Chat'
-import { PluginChip } from './Plugins'
+import { CommandChip } from './CommandChip'
 
 const kinds = {
   info: { icon: Info, title: '输出' },
@@ -50,6 +50,16 @@ function templates(text: string) {
 }
 
 function commandOutput(command: string, text: string) {
+  if (command === '/mcp') {
+    const empty = text.match(/^No MCP servers configured\. Add them to (.+) or (.+\/mcp\.json)\.$/)
+    return {
+      title: 'MCP 服务器',
+      badge: empty && <small>尚未配置</small>,
+      body: empty ? <div className="output-path">将服务器配置写入以下任一文件
+        <code>{empty[1]}</code><code>{empty[2]}</code>
+      </div> : <pre>{text}</pre>,
+    }
+  }
   if (command === '/purge deepseek list') return { title: <><span className="output-provider">DeepSeek </span>提示词模板</>, body: templates(text) }
   const status = command === '/purge' && text.match(/^DeepSeek (on|off) \(strict\)\r?\nPrompt file: (.+)$/)
   if (status) return {
@@ -90,7 +100,7 @@ export function Output({ text, kind = 'info', command, close }: Props) {
   const role = kind === 'error' || kind === 'warning' ? 'alert' : 'status'
   return <div className="output" role={role} data-kind={kind}>
     <div className="output-heading">
-      {command ? <PluginChip label={command.split(' ')[0]} /> : expanded && kind === 'info' ? <Terminal size={16} /> : <Icon size={16} />}
+      {command ? <CommandChip label={command.split(' ')[0]} kind={command === '/mcp' ? 'mcp' : 'plugin'} /> : expanded && kind === 'info' ? <Terminal size={16} /> : <Icon size={16} />}
       {expanded ? <>
         <strong>{result?.title ?? title}</strong>
         {result?.badge}

@@ -95,11 +95,11 @@ header strong { font-weight: 500; }
   background: color-mix(in srgb, var(--accent) 5%, var(--dsw-specific-input-major));
   border-color: color-mix(in srgb, var(--accent) 28%, transparent);
 }
-.output:not([data-kind=info]) .plugin-chip { --blue: var(--accent); }
+.output:not([data-kind=info]) .command-chip { --chip-color: var(--accent); }
 .output-heading { display: flex; align-items: center; gap: 9px; padding: 8px 10px 8px 16px; min-height: 44px; }
 .output-heading > svg { color: var(--accent); }
 .output-heading strong { color: var(--ink); font-size: 14px; font-weight: 600; min-width: 0; }
-.output-heading .plugin-chip { flex: none; max-width: 35%; }
+.output-heading .command-chip { flex: none; max-width: 35%; }
 .output-heading .copy { margin-left: auto; flex: none; height: 28px; color: var(--soft); }
 .output-heading small, .output-templates small {
   display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 12px;

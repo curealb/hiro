@@ -4,7 +4,8 @@ import { $getRoot, $getSelection, $isRangeSelection, type LexicalEditor } from '
 import { CornerDownLeft, FileText, MessageSquare, Terminal } from 'lucide-react'
 import { request, type Summary } from './api'
 import type { Reference } from './Attachments'
-import { PluginChip, useCatalog } from './Plugins'
+import { useCatalog } from './Plugins'
+import { CommandChip, commandKind, type CommandKind } from './CommandChip'
 import type { MoreView } from './More'
 
 export type View = MoreView | 'plugins' | 'tasks'
@@ -13,7 +14,7 @@ const local: Record<string, string> = {
   info:'会话详情与导出', shortcuts:'查看快捷键',
 }
 
-type Choice = {label: string; value?: string; description?: string; view?: View; reference?: Reference; plugin?: boolean}
+type Choice = {label: string; value?: string; description?: string; view?: View; reference?: Reference; kind?: CommandKind}
 type Completion = {value:string; label?:string; description?:string}
 
 function Suggestions({editor, choices, active, choose, mentions, note}: {
@@ -45,8 +46,8 @@ function Suggestions({editor, choices, active, choose, mentions, note}: {
   return createPortal(<div ref={ref} id="suggestions" className="suggestions" role="listbox" aria-label={mentions ? '文件和对话' : '指令建议'}>
     {choices.map((item,idx) => <button type="button" role="option" id={'suggestion-'+idx} aria-selected={active === idx}
       key={item.reference ? item.reference.kind+item.reference.value : item.value ?? item.label}
-      title={item.reference?.name ?? item.description ?? item.label} onMouseDown={e => e.preventDefault()} onClick={() => choose(item)}>
-      {item.plugin ? <PluginChip label={item.label} /> : <>
+      title={item.reference?.name ?? (item.description ? item.label+' · '+item.description : item.label)} onMouseDown={e => e.preventDefault()} onClick={() => choose(item)}>
+      {item.kind ? <CommandChip label={item.label} kind={item.kind} /> : <>
         {!item.reference ? <Terminal size={15} /> : item.reference.kind === 'file' ? <FileText size={15} /> : <MessageSquare size={15} />}
         <span className={item.value && !item.description ? 'argument-value' : undefined}>{item.label}</span>
       </>}
@@ -111,10 +112,10 @@ export function useSuggestions(editor: LexicalEditor, revision: number, open: (v
   const pendingTab = useRef('')
   const {catalog, error} = useCatalog(revision, !!command)
   const commands = catalog?.commands ?? []
-  const plugin = commands.find(c => c.source === 'extension' && '/'+c.name === command)
+  const current = commands.find(c => '/'+c.name === command)
   const mentions = token.startsWith('@') && !disabled
   const args = token.startsWith('/') && token.includes(' ')
-  const completeArgs = args && !disabled && !!plugin?.completes
+  const completeArgs = args && !disabled && !!current?.completes
   const result = useRemoteChoices(mentions || completeArgs ? token : '', revision)
   const hide = () => setToken('')
   useEffect(() => editor.registerUpdateListener(({editorState}) => {
@@ -143,14 +144,15 @@ export function useSuggestions(editor: LexicalEditor, revision: number, open: (v
     })),
     ...(result?.choices ?? []),
   ] : args ? result?.choices ?? [] : [
-    ...Object.entries(local).filter(([name]) => localView(name)).map(([name,description]) => ({label:'/'+name, description, view:name as View})),
-    ...commands.map(c => ({label:'/'+c.name, description:c.description, plugin:c.source === 'extension'})),
+    ...Object.entries(local).filter(([name]) => localView(name)).map(([name,description]) => ({label:'/'+name, description, view:name as View, kind:name as View})),
+    ...commands.map(c => ({label:'/'+c.name, description:c.description, kind:commandKind(c)})),
   ].filter(c => c.label.slice(1).toLowerCase().startsWith(needle)).slice(0,80)
   const active = Math.min(index, choices.length-1)
   const selected = choices[active]
   const target = selected?.value ?? selected?.label
   const hint = !mentions && target?.startsWith(token) ? target.slice(token.length).trimEnd() : ''
-  const pluginLabel = plugin ? command : choices.length === 1 && selected?.plugin && hint ? selected.label : ''
+  const kind = current ? commandKind(current) : localView(command.slice(1))
+  const chip = kind ? {label:command, kind} : choices.length === 1 && selected?.kind && hint ? {label:selected.label, kind:selected.kind} : undefined
   const loading = !disabled && token.startsWith('/') && ((!catalog && !error) || (completeArgs && !result))
   const note = mentions ? !result ? '正在查找文件…' : result.error || (!choices.length ? '未找到匹配的文件或对话' : undefined)
     : token && !disabled ? result?.error || error : undefined
@@ -210,6 +212,6 @@ export function useSuggestions(editor: LexicalEditor, revision: number, open: (v
     choose({label:message,view})
     return true
   }
-  return {onKeyDown, localCommand, token, hint, pluginLabel, activeId:selected ? 'suggestion-'+active : undefined, menu: !!(choices.length || note) &&
+  return {onKeyDown, localCommand, token, hint, chip, activeId:selected ? 'suggestion-'+active : undefined, menu: !!(choices.length || note) &&
     <Suggestions editor={editor} choices={choices} active={active} choose={choose} mentions={mentions} note={note} />}
 }

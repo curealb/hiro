@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpLeft, Blocks, Puzzle, RefreshCw, Search, Terminal, Wrench } from 'lucide-react'
+import { ArrowUpLeft, Blocks, Network, RefreshCw, Search, Terminal, Wrench } from 'lucide-react'
+import { CommandChip, commandKind } from './CommandChip'
 import { request, type Frame, type Post } from './api'
 import { Panel } from './Panel'
 import { Switch } from './Settings'
 
-export type Resource = { name: string; description?: string; active?: boolean; source?: string; completes?: boolean }
+export type Resource = { name: string; description?: string; active?: boolean; source?: string; completes?: boolean; mcp?: boolean }
 type Catalog = { extensions: Resource[]; tools: Resource[]; commands: Resource[] }
 
 export function useCatalog(revision: number, enabled = true) {
@@ -14,22 +15,25 @@ export function useCatalog(revision: number, enabled = true) {
     if (!revision || !enabled) return
     const controller = new AbortController()
     setError('')
-    request('plugins',controller.signal).then(r => r.json()).then(data => {
-      if (!controller.signal.aborted) setCatalog(data)
+    request('plugins',controller.signal).then(r => r.json()).then((data: Catalog) => {
+      if (controller.signal.aborted) return
+      const mcp = data.commands.find(c => c.mcp && c.name === 'mcp')
+      if (mcp) mcp.description = '查看服务器状态，登录、退出或重新连接'
+      setCatalog(data)
     }).catch(err => { if (!controller.signal.aborted) setError(err.message) })
     return () => controller.abort()
   }, [revision, enabled])
   return {catalog, error}
 }
 
-const tabs = [['all', '全部', Blocks], ['tools', '工具', Wrench], ['commands', '指令与技能', Terminal]] as const
+const tabs = [['all', '全部', Blocks], ['tools', '工具', Wrench], ['commands', '指令与技能', Terminal], ['mcp','MCP',Network]] as const
 const sections = [['extensions','已加载的扩展'], ['commands','指令与技能'], ['tools','会话工具']] as const
-const sources: Record<string,string> = { prompt:'模板', skill:'技能', project:'项目', user:'用户', temporary:'临时' }
-
-export function PluginChip({label, draft = false}: {label:string; draft?:boolean}) {
-  return <span className="plugin-chip" aria-hidden={draft || undefined}>
-    <Puzzle size={14} aria-label="插件" /><span>{label}</span>
-  </span>
+const sources: Record<string,string> = { project:'项目', user:'用户', temporary:'临时' }
+const notes = {
+  all:'查看当前工作区的扩展、指令和工具。工具开关仅影响本次会话。',
+  tools:'选择本次会话向模型提供的工具，仍需遵守审批设置。',
+  commands:'点击指令旁的箭头插入输入框，发送后运行。',
+  mcp:'这里列出当前会话可用的 MCP 指令和工具。',
 }
 
 export function PluginsPanel({state, post, locked, close, insert}: {
@@ -39,8 +43,9 @@ export function PluginsPanel({state, post, locked, close, insert}: {
   const [query, setQuery] = useState('')
   const {catalog, error} = useCatalog(state.pluginRevision)
   const needle = query.trim().toLowerCase()
-  const groups = sections.filter(([key]) => tab === 'all' || key === tab).map(([key,label]) => {
+  const groups = sections.filter(([key]) => tab === 'all' || tab === 'mcp' || key === tab).map(([key,label]) => {
     const items = catalog?.[key].filter(r => {
+      if (tab === 'mcp' && !r.mcp) return false
       const name = (key === 'commands' ? '/' : '') + r.name
       return (name + ' ' + (r.description || '')).toLowerCase().includes(needle)
     }) ?? []
@@ -58,9 +63,7 @@ export function PluginsPanel({state, post, locked, close, insert}: {
     <div className="plugin-search"><Search size={16} />
       <input type="search" value={query} aria-label="搜索插件" placeholder="搜索名称或描述" onChange={e => setQuery(e.target.value)} />
     </div>
-    <div className="panel-note plugin-note">
-      {tab === 'all' ? '查看当前工作区的扩展、指令和工具。工具开关仅影响本次会话。' : tab === 'tools' ? '选择本次会话向模型提供的工具，仍需遵守审批设置。' : '点击指令旁的箭头插入输入框，发送后运行。'}
-    </div>
+    <div className="panel-note plugin-note">{notes[tab]}</div>
     {(error || state.error) && <div className="error plugin-note" role="alert">{error || state.error}</div>}
     {state.notice === '已重新加载插件' && <div role="status" className="plugin-note panel-note">{state.notice}</div>}
     <div className="resource-list" key={tab + needle}>
@@ -68,15 +71,19 @@ export function PluginsPanel({state, post, locked, close, insert}: {
         {tab === 'all' && <h3 className="setting-caption">{label} · {items.length}</h3>}
         {items.map((item,i) => <div className="resource" key={i}>
           <div className="resource-text">
-            <div>{key === 'commands' && item.source === 'extension'
-              ? <PluginChip label={'/'+item.name} />
-              : (key === 'commands' ? '/' : '') + item.name}
+            <div>{key === 'commands'
+              ? <CommandChip label={'/'+item.name} kind={commandKind(item)} />
+              : item.mcp ? <CommandChip label={item.name} kind="mcp" /> : item.name}
               {item.source && sources[item.source] && <span className="source-label">{sources[item.source]}</span>}
             </div>
             {item.description && <div className="panel-note" title={item.description}>{item.description}</div>}
           </div>
           {key === 'tools' && <Switch label={item.name} checked={!!item.active} disabled={locked}
             change={enabled => post('plugins', {action:'tool', name:item.name, enabled})} />}
+          {tab === 'mcp' && key === 'commands' && item.name === 'mcp' &&
+            <button className="mcp-status" disabled={locked} onClick={async () => {
+              if (await post('prompt',{message:'/mcp'})) close()
+            }}>查看状态</button>}
           {key === 'commands' && <button className="icon" title="插入指令" aria-label={'插入 /' + item.name} disabled={locked}
             onClick={() => insert(item.name)}><ArrowUpLeft /></button>}
         </div>)}

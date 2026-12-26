@@ -18,6 +18,7 @@ type resource struct {
 	Source      string `json:"source,omitempty"`
 	Active      bool   `json:"active,omitempty"`
 	Completes   bool   `json:"completes,omitempty"`
+	MCP         bool   `json:"mcp,omitempty"`
 }
 
 type catalog struct {
@@ -71,6 +72,7 @@ func describePlugins(s *coding.Session) catalog {
 			}
 			out.Commands = append(out.Commands, resource{
 				Name: name, Description: cmd.Description, Source: "extension", Completes: cmd.GetArgumentCompletions != nil,
+				MCP: cmd.SourceInfo.Path == "builtin:mcp",
 			})
 		}
 	}
@@ -79,12 +81,15 @@ func describePlugins(s *coding.Session) catalog {
 		out.Commands = append(out.Commands, resource{Name: cmd.Name, Description: cmd.Description, Source: cmd.Source})
 	}
 	active := s.ActiveToolNames()
+	var scope extension.ToolScope
 	for _, tool := range s.GetAllTools() {
 		if tool.Exposure == extension.ToolExposureHidden {
 			continue
 		}
+		class, _ := scope.KindOf(tool)
 		out.Tools = append(out.Tools, resource{
 			Name: tool.Name, Description: tool.Description, Active: slices.Contains(active, tool.Name), Source: tool.SourceInfo.Source,
+			MCP: class == extension.ToolClassMCP,
 		})
 	}
 	slices.SortFunc(out.Tools, func(a, b resource) int { return strings.Compare(a.Name, b.Name) })
