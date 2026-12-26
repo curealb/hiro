@@ -60,7 +60,7 @@ process.stdout.write(JSON.stringify({resumes,error,rules}));
 	for _, row := range oracle.Resumes {
 		resolvedDir, _ := filepath.Abs(row.Dir)
 		defaultDir, _ := filepath.Abs(defaultSessionDir(cwd))
-		if got := resumeCommand(row.Path, row.ID, row.Dir, row.Dir != "" && resolvedDir != defaultDir); got != "pig"+strings.TrimPrefix(row.Command, "pi") {
+		if got := resumeCommand(row.Path, row.ID, row.Dir, row.Dir != "" && resolvedDir != defaultDir); got != "hiro"+strings.TrimPrefix(row.Command, "pi") {
 			t.Errorf("resume: got %q Pi %q", got, row.Command)
 		}
 	}

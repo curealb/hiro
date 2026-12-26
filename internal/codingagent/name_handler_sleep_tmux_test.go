@@ -33,11 +33,11 @@ func TestTypingEchoesWhileASessionNameHandlerSleeps(t *testing.T) {
 		t.Fatal(err)
 	}
 	work := t.TempDir()
-	pig := filepath.Join(work, "pig")
-	build := exec.CommandContext(t.Context(), "go", "build", "-o", pig, "./cmd/pig")
+	hiro := filepath.Join(work, "hiro")
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", hiro, "./cmd/hiro")
 	build.Dir = root
 	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build pig: %v\n%s", err, out)
+		t.Fatalf("build hiro: %v\n%s", err, out)
 	}
 	// A directory extension is selected under its directory name, so the extension registers that name.
 	extension := filepath.Join(work, "name-sleeper")
@@ -73,9 +73,9 @@ def new_extension() -> pig_sdk.Extension:
 		t.Fatal(err)
 	}
 
-	// A private server socket keeps the pane apart from the user's tmux and from other tests. The pane stays after pig exits, so a failed
-	// start shows what pig printed.
-	socket := fmt.Sprintf("pig-name-sleep-%d", rand.Uint32())
+	// A private server socket keeps the pane apart from the user's tmux and from other tests. The pane stays after hiro exits, so a failed
+	// start shows what hiro printed.
+	socket := fmt.Sprintf("hiro-name-sleep-%d", rand.Uint32())
 	config := filepath.Join(work, "tmux.conf")
 	if err := os.WriteFile(config, []byte("set -g remain-on-exit on\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -88,44 +88,44 @@ def new_extension() -> pig_sdk.Extension:
 	if err := os.WriteFile(filepath.Join(agentDir, "settings.json"), []byte(`{"radiusIntroShown":true}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// tmux runs a command given as separate arguments itself, without a shell, so the pane's process is pig. new-session prints its process
-	// ID, which is also the ID of the terminal session that pig leads.
-	created, err := tmux("new-session", "-d", "-P", "-F", "#{pane_pid}", "-s", "pig", "-x", "120", "-y", "40", "-c", filepath.Join(work, "cwd"),
-		"-e", "HOME="+home, "-e", "USERPROFILE="+home, "-e", "PIG_HOME="+home, "-e", "PI_HOME="+home,
+	// tmux runs a command given as separate arguments itself, without a shell, so the pane's process is hiro. new-session prints its process
+	// ID, which is also the ID of the terminal session that hiro leads.
+	created, err := tmux("new-session", "-d", "-P", "-F", "#{pane_pid}", "-s", "hiro", "-x", "120", "-y", "40", "-c", filepath.Join(work, "cwd"),
+		"-e", "HOME="+home, "-e", "USERPROFILE="+home, "-e", "HIRO_HOME="+home, "-e", "PIG_HOME="+home, "-e", "PI_HOME="+home,
 		"-e", "PIG_CODING_AGENT_DIR="+agentDir, "-e", "PI_CODING_AGENT_DIR="+agentDir,
 		"-e", "PI_OFFLINE=1", "-e", "TERM=xterm-256color", "-e", "ANTHROPIC_API_KEY=test-key",
-		pig, "--offline", "-e", extension)
+		hiro, "--offline", "-e", extension)
 	if err != nil {
 		t.Fatalf("tmux new-session: %v: %s", err, created)
 	}
-	pigPID, pidErr := strconv.Atoi(strings.TrimSpace(created))
-	// This cleanup runs before the removal of work, which t.TempDir registered first. kill-server hangs pig's terminal up and returns, and pig
-	// then writes its exit record into the agent directory, so the cleanup returns only when pig's terminal session has no process left.
+	hiroPID, pidErr := strconv.Atoi(strings.TrimSpace(created))
+	// This cleanup runs before the removal of work, which t.TempDir registered first. kill-server hangs hiro's terminal up and returns, and hiro
+	// then writes its exit record into the agent directory, so the cleanup returns only when hiro's terminal session has no process left.
 	t.Cleanup(func() {
 		// The handler ends with the release file whether or not the test reached it.
 		_ = os.WriteFile(release, nil, 0o600)
 		_ = exec.Command("tmux", "-L", socket, "kill-server").Run()
 		if pidErr == nil {
-			testenv.AwaitSessionExit(t, "pig", pigPID, testenv.LiveSessionProcesses)
+			testenv.AwaitSessionExit(t, "hiro", hiroPID, testenv.LiveSessionProcesses)
 		}
 	})
 	if pidErr != nil {
-		t.Fatalf("tmux new-session printed %q, want the process ID of pig: %v", created, pidErr)
+		t.Fatalf("tmux new-session printed %q, want the process ID of hiro: %v", created, pidErr)
 	}
 	var pane string
 	// shows polls the pane until it satisfies want, and reports whether it did before the deadline.
 	shows := func(within time.Duration, want func(pane string) bool) bool {
 		deadline := time.Now().Add(within)
 		for {
-			out, err := tmux("capture-pane", "-p", "-t", "pig")
+			out, err := tmux("capture-pane", "-p", "-t", "hiro")
 			if err != nil {
-				t.Fatalf("pig left the pane: %v: %s\nlast pane:\n%s", err, out, pane)
+				t.Fatalf("hiro left the pane: %v: %s\nlast pane:\n%s", err, out, pane)
 			}
 			if pane = out; want(pane) {
 				return true
 			}
-			if dead, _ := tmux("display-message", "-p", "-t", "pig", "#{pane_dead}"); strings.TrimSpace(dead) == "1" {
-				t.Fatalf("pig exited:\n%s", pane)
+			if dead, _ := tmux("display-message", "-p", "-t", "hiro", "#{pane_dead}"); strings.TrimSpace(dead) == "1" {
+				t.Fatalf("hiro exited:\n%s", pane)
 			}
 			if time.Now().After(deadline) {
 				return false
@@ -135,7 +135,7 @@ def new_extension() -> pig_sdk.Extension:
 	}
 	keys := func(args ...string) {
 		t.Helper()
-		if out, err := tmux(append([]string{"send-keys", "-t", "pig"}, args...)...); err != nil {
+		if out, err := tmux(append([]string{"send-keys", "-t", "hiro"}, args...)...); err != nil {
 			t.Fatalf("tmux send-keys %v: %v: %s", args, err, out)
 		}
 	}

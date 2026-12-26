@@ -5,26 +5,26 @@ import (
 	"testing"
 )
 
-// d2ProductNameTexts maps the fragments of Pi's messages that name the product to PiG's (D2, "Product name in messages",
-// docs/parity/divergences/D2.md). A test that states Pi's text compares with PiG's through d2Text, so the one difference
+// d2ProductNameTexts maps the fragments of Pi's messages that name the product to Hiro's (D2, "Product name in messages",
+// docs/parity/divergences/D2.md). A test that states Pi's text compares with Hiro's through d2Text, so the one difference
 // between the two is this table.
 var d2ProductNameTexts = [][2]string{
-	{"Session file is not a valid pi session: ", "Session file is not a valid pig session: "},
-	{"Pi works best with csi-u", "PiG works best with csi-u"},
-	{"instead of Pi's drawn cursor", "instead of PiG's drawn cursor"},
+	{"Session file is not a valid pi session: ", "Session file is not a valid hiro session: "},
+	{"Pi works best with csi-u", "Hiro works best with csi-u"},
+	{"instead of Pi's drawn cursor", "instead of Hiro's drawn cursor"},
 }
 
-// d2Text is Pi's text with each mapped fragment replaced by PiG's. A text that holds no mapped fragment is a mistake in the
+// d2Text is Pi's text with each mapped fragment replaced by Hiro's. A text that holds no mapped fragment is a mistake in the
 // test: it panics.
 func d2Text(piText string) string {
-	pigText := piText
+	hiroText := piText
 	for _, pair := range d2ProductNameTexts {
-		pigText = strings.ReplaceAll(pigText, pair[0], pair[1])
+		hiroText = strings.ReplaceAll(hiroText, pair[0], pair[1])
 	}
-	if pigText == piText {
+	if hiroText == piText {
 		panic("d2Text: no mapped product-name fragment in " + piText)
 	}
-	return pigText
+	return hiroText
 }
 
 // Pi's tmux warning (interactive-mode.ts checkTmuxKeyboardSetup) says "Pi works best with csi-u".
@@ -49,9 +49,7 @@ func TestShowHardwareCursorDescriptionNamesPiG(t *testing.T) {
 	}
 }
 
-// PIG_TELEMETRY is PiG's name beside Pi's PI_TELEMETRY: it decides alone, with the same truthy spellings, and wins when both are set
-
-// The remediation of an installation that cannot update itself names PiG's variable.
+// The remediation of an installation that cannot update itself names Hiro's variable.
 func TestUnsupportedRemediationNamesPigSelfUpdateCommand(t *testing.T) {
 	if got := UnsupportedRemediation("/opt/pig/bin/pig"); !strings.Contains(got, "set PIG_SELF_UPDATE_COMMAND or the selfUpdateCommand setting.") {
 		t.Fatalf("remediation = %q", got)

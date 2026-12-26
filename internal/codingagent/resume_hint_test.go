@@ -12,7 +12,7 @@ func TestQuoteIfNeeded(t *testing.T) {
 		want string
 	}{
 		{"plain", "plain"},
-		{"/home/user/.pig/sessions", "/home/user/.pig/sessions"},
+		{"/home/user/.hiro/sessions", "/home/user/.hiro/sessions"},
 		{"a-b_c.d~e:f@g", "a-b_c.d~e:f@g"},
 		{"", "''"},
 		{"has space", "'has space'"},
@@ -47,7 +47,7 @@ func TestResumeCommand(t *testing.T) {
 	})
 	t.Run("default dir omits --session-dir", func(t *testing.T) {
 		got := resumeCommand(existing, "abc123", "", false)
-		if want := "pig --session abc123"; got != want {
+		if want := "hiro --session abc123"; got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	})
@@ -61,13 +61,13 @@ func TestResumeCommand(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := resumeCommand(inCustom, "abc123", customDir, true)
-		if want := "pig --session-dir " + quoteIfNeeded(customDir) + " --session abc123"; got != want {
+		if want := "hiro --session-dir " + quoteIfNeeded(customDir) + " --session abc123"; got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	})
 	t.Run("file outside sessionDir resumes by path", func(t *testing.T) {
 		got := resumeCommand(existing, "abc123", "/other/sessions", false)
-		if want := "pig --session " + quoteIfNeeded(existing); got != want {
+		if want := "hiro --session " + quoteIfNeeded(existing); got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	})
