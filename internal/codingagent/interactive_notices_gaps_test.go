@@ -51,8 +51,9 @@ func TestInteractiveNoticesAppendSpacedPaddedBlocksToTheChat(t *testing.T) {
 	idx := func(sub string) int {
 		return slices.IndexFunc(got, func(l string) bool { return strings.Contains(l, sub) })
 	}
-	title, run, list, first, second := idx("Package Updates Available"), idx("update --extensions"), idx("Packages:"), idx("- npm:left-pad"), idx("- git:github.com/u/r")
-	if title <= 1 || run <= title || list <= run || first <= list || second <= first {
+	title, run, flag := idx("Package Updates Available"), idx("hiro update"), idx("--extensions")
+	list, first, second := idx("Packages:"), idx("- npm:left-pad"), idx("- git:github.com/u/r")
+	if title <= 1 || run <= title || flag != run+1 || list <= flag || first <= list || second <= first {
 		t.Errorf("package notice order wrong: %q", got)
 	}
 	if !strings.Contains(got[1], "─") || !strings.Contains(got[len(got)-1], "─") {

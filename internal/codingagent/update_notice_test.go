@@ -25,9 +25,9 @@ func noticeTestTheme() *tui.Theme {
 // SGR 39 and theme.bold (chalk.bold) closes bold with SGR 22; neither resets
 // every attribute.
 func TestBinaryUpdateNoticeBodyMatchesUpstreamLayout(t *testing.T) {
-	got := binaryUpdateNoticeBody(noticeTestTheme(), "1.2.3", "pig update")
+	got := binaryUpdateNoticeBody(noticeTestTheme(), "1.2.3", "hiro update")
 	want := "\x1b[1m<W>Update Available\x1b[39m\x1b[22m" +
-		"\n<M>New version 1.2.3 is available. Run \x1b[39m<A>pig update\x1b[39m"
+		"\n<M>New version 1.2.3 is available. Run \x1b[39m<A>hiro update\x1b[39m"
 	if got != want {
 		t.Fatalf("binary notice body mismatch:\n got: %q\nwant: %q", got, want)
 	}
@@ -38,7 +38,7 @@ func TestBinaryUpdateNoticeBodyMatchesUpstreamLayout(t *testing.T) {
 func TestPackageUpdateNoticeBodyMatchesUpstreamLayout(t *testing.T) {
 	got := packageUpdateNoticeBody(noticeTestTheme(), []string{"alpha", "beta"})
 	want := "\x1b[1m<W>Package Updates Available\x1b[39m\x1b[22m" +
-		"\n<M>Package updates are available. Run \x1b[39m<A>pig update --extensions\x1b[39m" +
+		"\n<M>Package updates are available. Run \x1b[39m<A>hiro update --extensions\x1b[39m" +
 		"\n<M>Packages:\x1b[39m" +
 		"\n- alpha\n- beta"
 	if got != want {
@@ -75,7 +75,7 @@ func TestNewVersionNotificationMatchesPiLayout(t *testing.T) {
 		"",
 		rule,
 		" Update Available",
-		" New version 1.2.3 is available. Run pig update",
+		" New version 1.2.3 is available. Run hiro update",
 		"",
 		" First bold note line",
 		"",
@@ -99,7 +99,8 @@ func TestNewVersionNotificationWithoutNote(t *testing.T) {
 		"",
 		rule,
 		" Update Available",
-		" New version 1.2.3 is available. Run pig update",
+		" New version 1.2.3 is available. Run hiro",
+		" update",
 		" Changelog: https://example.test/c",
 		rule,
 	}
@@ -137,7 +138,8 @@ func TestPackageUpdateNotificationPadsLikePi(t *testing.T) {
 		"",
 		rule,
 		" Package Updates Available",
-		" Package updates are available. Run pig update --extensions",
+		" Package updates are available. Run hiro update",
+		" --extensions",
 		" Packages:",
 		" - alpha",
 		" - beta",
@@ -153,7 +155,7 @@ func TestPackageUpdateNotificationPadsLikePi(t *testing.T) {
 func TestShowPackageUpdateNotificationAddsTheNotice(t *testing.T) {
 	const rule = "────────────────────────────────────────────────────────────"
 	got := noticeLayout(t, func(m *InteractiveMode) { m.ShowPackageUpdateNotification([]string{"gamma"}) }, 60)
-	want := []string{"", rule, " Package Updates Available", " Package updates are available. Run pig update --extensions", " Packages:", " - gamma", rule}
+	want := []string{"", rule, " Package Updates Available", " Package updates are available. Run hiro update", " --extensions", " Packages:", " - gamma", rule}
 	if !slices.Equal(got, want) {
 		t.Fatalf("notice rows:\n got: %q\nwant: %q", got, want)
 	}
@@ -220,11 +222,11 @@ func renderNoticeBytes(t *testing.T, show func(*InteractiveMode), width int) []s
 	return m.chatContainer.Render(width)
 }
 
-// upstream: interactive-mode.ts:4475-4502. The rows are the output of real Pi
-// 0.87.1: pi-tui Container.render(48) of showNewVersionNotification's children
+// upstream: interactive-mode.ts:4475-4502. The rows use the pinned
+// pi-tui Container.render(48) of showNewVersionNotification's children
 // (Spacer, DynamicBorder, Text(..., 1, 0), Text(changelogLine, 1, 0),
 // DynamicBorder) built with initTheme("dark"), FORCE_COLOR=3 and a truecolor
-// terminal without hyperlinks, APP_NAME "pig", version 1.2.3, no note and the
+// terminal without hyperlinks, APP_NAME "hiro", version 1.2.3, no note and the
 // changelog URL https://example.test/c.
 func TestNewVersionNotificationBytesMatchPi(t *testing.T) {
 	got := renderNoticeBytes(t, func(m *InteractiveMode) {
@@ -234,7 +236,8 @@ func TestNewVersionNotificationBytesMatchPi(t *testing.T) {
 		"",
 		"\x1b[38;2;205;154;34m────────────────────────────────────────────────\x1b[39m",
 		" \x1b[1m\x1b[38;2;205;154;34mUpdate Available\x1b[39m\x1b[22m                               ",
-		" \x1b[38;2;157;165;169mNew version 1.2.3 is available. Run \x1b[39m\x1b[38;2;167;152;215mpig update\x1b[39m ",
+		" \x1b[38;2;157;165;169mNew version 1.2.3 is available. Run \x1b[39m\x1b[38;2;167;152;215mhiro       ",
+		" \x1b[38;2;167;152;215mupdate\x1b[39m                                         ",
 		" \x1b[38;2;157;165;169mChangelog: \x1b[39m\x1b[38;2;167;152;215mhttps://example.test/c\x1b[39m              ",
 		"\x1b[38;2;205;154;34m────────────────────────────────────────────────\x1b[39m",
 	}
@@ -243,7 +246,7 @@ func TestNewVersionNotificationBytesMatchPi(t *testing.T) {
 	}
 }
 
-// upstream: interactive-mode.ts:4504-4520. Real upstream 0.99.1 output of
+// upstream: interactive-mode.ts:4504-4520. Pinned pi-tui output of
 // showPackageUpdateNotification(["alpha", "beta"]) at width 60, rendered as
 // above.
 func TestPackageUpdateNotificationBytesMatchPi(t *testing.T) {
@@ -254,7 +257,8 @@ func TestPackageUpdateNotificationBytesMatchPi(t *testing.T) {
 		"",
 		"\x1b[38;2;205;154;34m────────────────────────────────────────────────────────────\x1b[39m",
 		" \x1b[1m\x1b[38;2;205;154;34mPackage Updates Available\x1b[39m\x1b[22m                                  ",
-		" \x1b[38;2;157;165;169mPackage updates are available. Run \x1b[39m\x1b[38;2;167;152;215mpig update --extensions\x1b[39m ",
+		" \x1b[38;2;157;165;169mPackage updates are available. Run \x1b[39m\x1b[38;2;167;152;215mhiro update             ",
+		" \x1b[38;2;167;152;215m--extensions\x1b[39m                                               ",
 		" \x1b[38;2;157;165;169mPackages:\x1b[39m                                                  ",
 		" - alpha                                                    ",
 		" - beta                                                     ",
