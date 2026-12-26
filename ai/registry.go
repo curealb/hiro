@@ -27,6 +27,15 @@ var (
 	registryFQBuilt atomic.Bool
 )
 
+func init() {
+	// DeepSeek /models now lists low for V4 Pro. Correct only the bundled
+	// model, before live capabilities or user overrides are applied.
+	if pro, ok := LookupModelExact("deepseek/deepseek-v4-pro"); ok {
+		pro.ThinkingLevelMap = maps.Clone(pro.ThinkingLevelMap)
+		delete(pro.ThinkingLevelMap, ThinkingLow)
+	}
+}
+
 func initRegistryFQ() {
 	registryByFQ = indexGeneratedModelsByFQ(GeneratedModels)
 	registryFQBuilt.Store(true)
@@ -210,11 +219,6 @@ func (m *GeneratedModel) ToModel() *Model {
 	model := m.catalogView()
 	model.Input = slices.Clone(model.Input)
 	model.ThinkingLevelMap = cloneThinkingLevelMap(model.ThinkingLevelMap)
-	// DeepSeek /models now lists low for V4 Pro. Lift the bundled exclusion
-	// on the runtime copy only, leaving other hosts' mappings intact.
-	if m.Provider == "deepseek" && m.ID == "deepseek-v4-pro" {
-		delete(model.ThinkingLevelMap, ThinkingLow)
-	}
 	model.SamplingParams = maps.Clone(model.SamplingParams)
 	model.PromptCache = maps.Clone(model.PromptCache)
 	model.InputLimits = model.InputLimits.Clone()

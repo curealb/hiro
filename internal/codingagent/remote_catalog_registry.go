@@ -96,7 +96,15 @@ func (r *ModelRegistry) builtinBase(id string, fallback ai.ModelsStreamFunction)
 	if id == openRouterProviderID {
 		return withPersonalizedCatalogOverlay(base, ai.PersonalizeOpenRouterCatalog, baseURL, builtinModelDataGeneratedAt(), overlay)
 	}
-	return withRemoteCatalogOverlay(base, baseURL, builtinModelDataGeneratedAt(), overlay)
+	provider := withRemoteCatalogOverlay(base, baseURL, builtinModelDataGeneratedAt(), overlay)
+	if id == "deepseek" && baseURL == "" {
+		// The official model list needs the API key, unlike the public catalog.
+		provider.RefreshModelsAuth = ""
+		provider.RefreshModels = func(refresh ai.RefreshModelsContext) error {
+			return refreshDeepSeekModels(overlay, refresh)
+		}
+	}
+	return provider
 }
 
 // openRouterProviderID is the built-in provider whose catalog is personalized with the user's key (model-runtime.ts:create).

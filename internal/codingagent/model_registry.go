@@ -56,6 +56,7 @@ type ModelEntry struct {
 	Compat           *ai.OpenAICompat  // compat flags for OpenAI-compatible providers
 	Reasoning        bool              // whether the model supports reasoning/thinking
 	ThinkingLevelMap ai.ThinkingLevelMap
+	DefaultThinking  ai.ModelThinkingLevel
 	SamplingParams   map[string]any
 	// SamplingParamsByThinkingLevel overrides SamplingParams for the effective Pi thinking level.
 	SamplingParamsByThinkingLevel ai.SamplingParamsByThinkingLevel

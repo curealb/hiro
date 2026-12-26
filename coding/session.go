@@ -129,10 +129,11 @@ type Session struct {
 	// executorEnded is set under execMu once the executor stopped and closed events.
 	executorEnded bool
 	// eventsSubscribed is set by Events: a consumer exists, so events are sent on events. Until then, as for a Pi session with no listener, an event reaches nobody and a barrier is acknowledged when it executes. DiscardEvents clears it.
-	eventsSubscribed    atomic.Bool
-	modelChangeMu       sync.Mutex
-	detachModelObserver func()
-	detachAgentEvents   func()
+	eventsSubscribed     atomic.Bool
+	modelChangeMu        sync.Mutex
+	awaitThinkingDefault bool
+	detachModelObserver  func()
+	detachAgentEvents    func()
 	// agentEventHold holds the Agent at its next event while a termination signal's disposal runs; see HoldAgentEvents.
 	agentEventHold agentEventHold
 	// eventRegions reports the tasks of Pi's event loop that a run of the interactive mode executes, as markers on Events; see sessionEventRegions.
@@ -572,8 +573,9 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 			thinkingLevel = perModel
 		}
 	}
-	if opts.ThinkingLevel != "" {
-		thinkingLevel = string(opts.ThinkingLevel)
+	useModelDefault := thinkingLevel == "" && opts.ThinkingLevel == "" && opts.Agent == nil
+	if useModelDefault && opts.Model != nil {
+		thinkingLevel = string(opts.Model.Capabilities.DefaultThinking)
 	}
 	if thinkingLevel == "" {
 		thinkingLevel = icodingagent.DefaultThinkingLevel
@@ -700,6 +702,7 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 				return nil, err
 			}
 		} else {
+			useModelDefault = false
 			fallbackThinking := ai.ModelThinkingLevel(settings.DefaultThinkingLevel)
 			if fallbackThinking == "" {
 				fallbackThinking = ai.ModelThinkingLevel(icodingagent.DefaultThinkingLevel)
@@ -720,8 +723,10 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 			}
 		}
 	case opts.existing != nil:
+		useModelDefault = false
 		inner = opts.existing
 	case opts.ResumePath != "":
+		useModelDefault = false
 		loaded := opts.resumed
 		if loaded == nil {
 			var override []string
@@ -855,9 +860,12 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 	if opts.existing == nil && usesDefaultTools(opts) {
 		sess.applyTranscriptTools(restoredTranscript, opts.DefaultToolModifiers)
 	}
+	// A background catalog refresh can finish between startup model selection
+	// and this subscription. Recheck registry-owned DeepSeek models once.
+	deepSeek := opts.Model != nil && providerID(opts.Model) == "deepseek" && registryOwnsModelBackend(opts.Model.Provider)
+	sess.awaitThinkingDefault = useModelDefault && deepSeek
 	sess.detachModelObserver = sync.OnceFunc(svcs.Registry().ObserveChanges(sess.refreshCurrentModelFromRegistry))
-	// Initial rebinding follows backend ownership; declared metadata alone does not own a caller-supplied transport.
-	if opts.Model != nil && opts.Model.Provider != nil && svcs.Registry().HasRegisteredProvider(opts.Model.Provider.ID()) {
+	if opts.Model != nil && opts.Model.Provider != nil && (deepSeek || svcs.Registry().HasRegisteredProvider(opts.Model.Provider.ID())) {
 		sess.refreshCurrentModelFromRegistry()
 	}
 	// The Session passes a tool_execution_update on to its listeners, its Events consumer and the extensions' tool_execution_update handlers; with none of them, nothing sees it.
@@ -1283,7 +1291,7 @@ func (s *Session) State() agent.AgentState { return s.agent.State() }
 // Model is the active model (agent-session.ts:1442 `this.agent.state.model`).
 func (s *Session) Model() *ai.Model { return s.agent.State().Model() }
 
-// refreshCurrentModelFromRegistry replaces only the active model metadata without resolving credentials, appending a model-change entry, or changing thinking level. Registry updates invoke it outside the registry lock; Model reads delegate to the Agent.
+// Catalog refreshes update the active model without recording a model switch.
 func (s *Session) refreshCurrentModelFromRegistry() {
 	s.modelChangeMu.Lock()
 	defer s.modelChangeMu.Unlock()
@@ -1300,6 +1308,14 @@ func (s *Session) refreshCurrentModelFromRegistry() {
 	}
 	defer s.beginReplicatedChange()()
 	s.agent.SetModel(refreshed)
+	if providerID(refreshed) == "deepseek" {
+		level := s.ThinkingLevel()
+		if s.awaitThinkingDefault && refreshed.Capabilities.DefaultThinking != "" {
+			level = refreshed.Capabilities.DefaultThinking
+			s.awaitThinkingDefault = false
+		}
+		s.agent.SetThinkingLevel(ai.ClampThinkingLevel(refreshed, level))
+	}
 }
 
 // sameBoundModelMetadata retains an unchanged runtime-bound model instead of replacing it with another equivalent adapter. A changed catalog still replaces the model, and concrete caller providers are never treated as runtime adapters.
@@ -1447,6 +1463,7 @@ func (s *Session) beginModelChangeState(ctx context.Context, m *ai.Model, source
 	// The change is reported once the whole synchronous mutation, including the thinking level the model implies, has run, and on the error paths after the agent holds the model.
 	defer s.beginReplicatedChange()()
 	s.modelChangeMu.Lock()
+	s.awaitThinkingDefault = false
 	if s.agent != nil {
 		s.agent.SetModel(m)
 	}
@@ -1490,7 +1507,7 @@ func (s *Session) beginModelChangeState(ctx context.Context, m *ai.Model, source
 
 // thinkingLevelForModelSwitch mirrors upstream _getThinkingLevelForModelSwitch:
 // the target model's modelThinkingLevels entry, else defaultThinkingLevel,
-// else the current level. SetThinkingLevel clamps it to the model.
+// else the provider's default or the current level.
 func (s *Session) thinkingLevelForModelSwitch(target *ai.Model) ai.ModelThinkingLevel {
 	settings := s.SettingsManager()
 	if perModel := settings.GetModelThinkingLevel(providerID(target), target.ID); perModel != "" {
@@ -1498,6 +1515,9 @@ func (s *Session) thinkingLevelForModelSwitch(target *ai.Model) ai.ModelThinking
 	}
 	if level := settings.GetDefaultThinkingLevel(); level != "" {
 		return ai.ModelThinkingLevel(level)
+	}
+	if level := target.Capabilities.DefaultThinking; level != "" {
+		return level
 	}
 	return s.agent.ThinkingLevel()
 }
@@ -2228,10 +2248,13 @@ func (s *Session) SetThinkingLevelOnMain(level ai.ModelThinkingLevel, options Mo
 }
 
 func (s *Session) setThinkingLevelState(level ai.ModelThinkingLevel, options ...ModelMutationOptions) (func(), error) {
+	s.modelChangeMu.Lock()
+	s.awaitThinkingDefault = false
 	model := s.Model()
 	effective := ai.ClampThinkingLevel(model, level)
 	previous := s.agent.ThinkingLevel()
 	s.agent.SetThinkingLevel(effective)
+	s.modelChangeMu.Unlock()
 	s.notifyReplicatedState()
 	if len(options) > 0 && options[0].Persist {
 		// A failed write is recorded by the settings manager, as Pi's setDefaultThinkingLevel queues it.

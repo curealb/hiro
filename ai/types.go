@@ -991,6 +991,7 @@ type Provider interface {
 // ModelCapabilities describes what a model supports.
 type ModelCapabilities struct {
 	MaxThinking     ThinkingLevel
+	DefaultThinking ModelThinkingLevel `json:",omitempty"`
 	SupportsImages  bool
 	SupportsToolUse bool
 	ContextWindow   int
