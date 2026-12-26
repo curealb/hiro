@@ -9,9 +9,10 @@ several packages run the same scenarios.
 ## Preparing a Linux or WSL checkout
 
 Use the Go release in `go.mod`, the Node release in `.node-version` with npm,
-Python 3, Cargo, tmux and SBCL 2.6.9. The Go tests use tools in
-`.upstream/tools/bin` first when that directory exists. The directory is
-ignored by Git. This leaves your normal shell and the installed CLI unchanged.
+Python 3, Cargo, tmux and SBCL 2.6.9. The TUI attachment tests also need
+a version of `fd` that marks directories with a trailing slash. We verified
+fd 10.3.0. The tests prefer tools in `.upstream/tools/bin` when that directory
+exists. Git ignores it, and the installed CLI and normal shell are unchanged.
 
 The preparation script reads the exact Pi commit from `.upstream/pin`. It
 extracts the packages from local Git objects and verifies their contents
@@ -21,12 +22,16 @@ The script leaves a conflicting mirror in place and reports the difference.
 
 Run these commands at the repository root. The first command installs the
 locked npm dependencies under `extensions/sdk-ts` and `ai/testdata/sdk`.
+It links the coding agent's dependencies beside the mirrored Pi packages for
+the AI and TUI source probes. An existing `node_modules` in the mirror is
+checked in place.
 
 ```sh
 automation/dev/prepare-parity.sh
 automation/dev/prepare-parity.sh --check
 GOTOOLCHAIN=local go test -count=1 -timeout=40m ./coding
 GOTOOLCHAIN=local go test -short -count=1 -timeout=50m ./coding/cli ./internal/codingagent
+GOTOOLCHAIN=local go test -race -count=1 -timeout=75m ./ai ./tui
 ```
 
 Use `--mirror-only` to prepare the source without reinstalling npm packages.
@@ -35,6 +40,13 @@ provider directly. The header probe uses the same local Pi installation by
 default and checks its version before comparing results.
 
 ### Optional local toolchains
+
+If `fd` is missing or drops the slash on directories (as in 8.3.1), install
+the verified release for this checkout only. The tests prefer this copy.
+
+```sh
+cargo install --locked --version 10.3.0 --root "$PWD/.upstream/tools" fd-find
+```
 
 With nvm, `nvm install` in the repository reads `.node-version`. To keep
 using a different Node in your shell, link the installed pair into the

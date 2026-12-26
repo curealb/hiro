@@ -62,6 +62,12 @@ if [[ $# == 0 ]]; then
   for package in extensions/sdk-ts ai/testdata/sdk; do
     npm --prefix "$package" ci --ignore-scripts --no-fund --no-audit
   done
+  # The AI and TUI probes import TypeScript directly from the pinned Pi
+  # checkout. Use the same packages as the installed coding agent without
+  # adding files to the verified packages/ tree or replacing an existing link.
+  if [[ ! -e "$mirror/node_modules" && ! -L "$mirror/node_modules" ]]; then
+    ln -s ../../extensions/sdk-ts/node_modules/@earendil-works/pi-coding-agent/node_modules "$mirror/node_modules"
+  fi
 fi
 node - "$(pin package_version)" <<'JS'
 const installed = require('./extensions/sdk-ts/node_modules/@earendil-works/pi-coding-agent/package.json')
@@ -70,6 +76,17 @@ const sdk = './ai/testdata/sdk'
 for (const [name, version] of Object.entries(require(sdk + '/package.json').dependencies)) {
   const actual = require(sdk + '/node_modules/' + name + '/package.json').version
   if (version !== actual) throw new Error(name + ' requires ' + version + ', found ' + actual)
+}
+const mirror = './.upstream/current'
+for (const [pkg, names] of Object.entries({
+  ai: ['@earendil-works/pi-telemetry', 'partial-json'],
+  tui: ['get-east-asian-width', 'marked', 'marked-cjk-friendly'],
+})) {
+  const deps = require(mirror + '/packages/' + pkg + '/package.json').dependencies
+  for (const name of names) {
+    const actual = require(mirror + '/node_modules/' + name + '/package.json').version
+    if (deps[name] !== actual) throw new Error(name + ' requires ' + deps[name] + ', found ' + actual)
+  }
 }
 JS
 printf 'Verified Pi %s at %s with Node %s\n' "$version" "$commit" "$node_pin"
