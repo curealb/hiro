@@ -15,7 +15,7 @@ type TeamTask = {
   id: string; subject: string; description?: string; status: 'pending' | 'in_progress' | 'completed'
   owner?: string; dependsOn?: string[]; result?: string
 }
-export type TeamState = {messages: TeamMessage[]; tasks: TeamTask[]; unread: number}
+export type TeamState = {currentAgentIds?: string[]; messages: TeamMessage[]; tasks: TeamTask[]; unread: number}
 export type Message = {
   role: 'user' | 'assistant' | 'tool'
   text?: string

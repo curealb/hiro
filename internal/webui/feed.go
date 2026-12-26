@@ -194,6 +194,9 @@ func (f *feed) reset(history []message) {
 
 func (f *feed) setAnalysisTeam(team runner.TeamSnapshot) {
 	f.analysisRevision++
+	if team.CurrentAgentIDs == nil {
+		team.CurrentAgentIDs = []string{}
+	}
 	if team.Agents == nil {
 		team.Agents = []runner.MemberInfo{}
 	}

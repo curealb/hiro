@@ -1,10 +1,10 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { ArrowDown, Brain, Check, Copy } from 'lucide-react'
+import { ArrowDown, Brain, Check, ChevronDown, ChevronRight, Copy, UsersRound } from 'lucide-react'
 import type { Call, CodingAgent, Message, Result, TeamState } from './api'
 import { DisclosureRow } from './harness/DisclosureRow'
-import { ToolRow } from './harness/ToolRow'
+import { ToolCalls } from './ToolCalls'
 import { UserMessageBubble } from './harness/UserMessageBubble'
 import css from './harness/MessageItem.module.css'
 
@@ -62,77 +62,128 @@ function recipient(id: string) {
   return id === 'parent' ? '主代理' : id === '*' ? '全体成员' : id
 }
 
-function TeamActivity({team}: {team: TeamState}) {
-  const messages = team.messages ?? []
-  const tasks = team.tasks ?? []
+type Tasks = TeamState['tasks']
+type View = 'current' | 'tasks' | 'messages' | 'history'
+
+function TaskList({tasks}: {tasks: Tasks}) {
   const done = new Set(tasks.filter(t => t.status === 'completed').map(t => t.id))
-  return <>
-    {!!messages.length && <details className="team-section" open>
-      <summary>团队消息 · {messages.length}{!!team.unread && <span className="team-unread">主代理未读 {team.unread}</span>}</summary>
-      <ol className="team-list" aria-label="团队消息，最新在前">
-        {messages.toReversed().map(m => <li key={m.id}>
-          <div className="team-label">
-            <strong>{recipient(m.from)} → {recipient(m.to)}</strong>
-            <span className={m.read ? '' : 'team-unread'}>{m.read ? '已读' : '未读'}</span>
-            <time title={new Date(m.at).toLocaleString()}>{messageTime.format(m.at)}</time>
-          </div>
-          <div className="team-text">{m.text}</div>
-        </li>)}
-      </ol>
-    </details>}
-    {!!tasks.length && <details className="team-section" open>
-      <summary>共享任务 · 已完成 {done.size} / {tasks.length}</summary>
-      <ul className="team-list" aria-label="共享任务">
-        {tasks.map(t => {
-          const blockers = t.dependsOn?.filter(id => !done.has(id))
-          const status = blockers?.length ? '等待依赖' : t.status === 'pending' && t.owner ? '待开始' : taskStatus[t.status]
-          return <li key={t.id}>
-            <div className="team-label">
-              <span data-status={t.status}>{status}</span>
-              <strong>{t.id} · {t.subject}</strong>
-              {t.owner && <span>{recipient(t.owner)}</span>}
-            </div>
-            {!!t.dependsOn?.length && <div className="team-deps">依赖 {t.dependsOn.join('、')}</div>}
-            {t.description && <div className="team-text">{t.description}</div>}
-            {t.result && <div className="team-text">结果 · {t.result}</div>}
-          </li>
-        })}
-      </ul>
-    </details>}
-  </>
+  return <ul className="team-list" aria-label="共享任务">
+    {tasks.map(t => {
+      const blocked = t.dependsOn?.some(id => !done.has(id))
+      const status = blocked ? '等待依赖' : t.status === 'pending' && t.owner ? '待开始' : taskStatus[t.status]
+      return <li key={t.id}>
+        <div className="team-label">
+          <span data-status={t.status}>{status}</span>
+          <strong>{t.id} · {t.subject}</strong>
+          {t.owner && <span>{recipient(t.owner)}</span>}
+        </div>
+        {!!t.dependsOn?.length && <div className="team-deps">依赖 {t.dependsOn.join('、')}</div>}
+        {t.description && <div className="team-text">{t.description}</div>}
+        {t.result && <div className="team-text">结果 · {t.result}</div>}
+      </li>
+    })}
+  </ul>
 }
 
-function Member({agent: a}: {agent: CodingAgent}) {
+function MailList({messages}: {messages: TeamState['messages']}) {
+  return <ol className="team-list" aria-label="团队消息，最新在前">
+    {messages.toReversed().map(m => <li key={m.id}>
+      <div className="team-label">
+        <strong>{recipient(m.from)} → {recipient(m.to)}</strong>
+        <span className={m.read ? '' : 'team-unread'}>{m.read ? '已读' : '未读'}</span>
+        <time title={new Date(m.at).toLocaleString()}>{messageTime.format(m.at)}</time>
+      </div>
+      <div className="team-text">{m.text}</div>
+    </li>)}
+  </ol>
+}
+
+function Member({agent: a, subject}: {agent: CodingAgent; subject?: string}) {
   const [open,setOpen] = useState(false)
-  return <details onToggle={e => setOpen(e.currentTarget.open)}>
+  return <details className="team-member" onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>
-      <span data-status={a.status}>{agentStatus[a.status]}</span>
-      <strong>{a.id}</strong> · {a.role} · {a.turns || 0} 轮{a.tool && ' · ' + a.tool}
+      <ChevronRight size={14} />
+      <strong>{a.id}</strong>
+      <span className="agent-task">{subject || a.task}</span>
       {!!a.unread && <span className="team-unread">未读 {a.unread}</span>}
-      <span className="agent-task">{a.task}</span>
+      <span className="agent-activity">{a.tool && a.tool + ' · '}{a.turns || 0} 轮</span>
+      <span className="agent-status" data-status={a.status}>{agentStatus[a.status]}</span>
     </summary>
-    <div className="agent-detail">
-      {a.parentId && <div>由 {recipient(a.parentId)} 委派{a.depth && ' · 第 ' + a.depth + ' 层'}</div>}
-      <div className="muted">{a.model}</div>
+    {open && <div className="agent-detail">
+      <div className="team-label">
+        <span>{a.role}</span>
+        <span>{a.model}</span>
+        {a.parentId && <span>由 {recipient(a.parentId)} 委派{a.depth && ' · 第 ' + a.depth + ' 层'}</span>}
+      </div>
+      {a.task && <div className="team-text">{a.task}</div>}
       {a.error && <div className="error">{a.error}</div>}
-      {open && a.result && <Body text={a.result} />}
-    </div>
+      {a.result && <Body text={a.result} />}
+    </div>}
   </details>
 }
 
 export const AgentProgress = memo(function AgentProgress({agents = [], team}: {agents?: CodingAgent[]; team?: TeamState}) {
-  if (!agents.length && !team?.messages?.length && !team?.tasks?.length) return null
-  return <details className="coding-agents" open={agents.some(a => a.status === 'running')}>
-    <summary aria-live="polite">{agents.length ? '子代理 · ' + agents.length : '团队协作'}
+  const panel = useRef<HTMLDetailsElement>(null)
+  const [selected,select] = useState<View>()
+  const tasks = team?.tasks ?? []
+  const mail = team?.messages ?? []
+  const active = agents.some(a => a.status === 'running')
+  // Old streams only have status. Prefer running agents until new snapshots
+  // can distinguish completed work in this prompt from previous prompts.
+  const ids = team?.currentAgentIds && new Set(team.currentAgentIds)
+  const current: CodingAgent[] = [], history: CodingAgent[] = []
+  for (const a of agents) {
+    const here = ids ? ids.has(a.id) : !active || a.status === 'running'
+    if (here) current.push(a)
+    else history.push(a)
+  }
+  useLayoutEffect(() => {
+    if (active && panel.current) panel.current.open = true
+  }, [active])
+  useLayoutEffect(() => {
+    if (current.length === 0) {
+      select(undefined)
+      if (panel.current) panel.current.open = false
+    }
+  }, [current.length])
+  if (!agents.length && !mail.length && !tasks.length) return null
+
+  const done = tasks.filter(t => t.status === 'completed').length
+  const tabs: {id:View; label:string; count:string|number}[] = []
+  if (current.length) tabs.push({id:'current',label:'本轮',count:current.length})
+  if (tasks.length) tabs.push({id:'tasks',label:'任务',count:done+'/'+tasks.length})
+  if (mail.length) tabs.push({id:'messages',label:'消息',count:mail.length})
+  if (history.length) tabs.push({id:'history',label:'历史',count:history.length})
+  const view = tabs.find(tab => tab.id === selected)?.id ?? tabs[0].id
+  const members = view === 'history' ? history : current
+  return <details className="coding-agents" ref={panel}>
+    <summary aria-live="polite">
+      <UsersRound size={16} />
+      <strong>{current.length ? '子代理 · ' + current.length : '团队协作'}</strong>
       {Object.entries(agentStatus).map(([status,label]) => {
-        const count = agents.filter(a => a.status === status).length
+        const count = current.filter(a => a.status === status).length
         return count > 0 && <span key={status} data-status={status}>{count} {label}</span>
       })}
-      {!!team?.messages?.length && <span>{team.messages.length} 条消息</span>}
-      {!!team?.tasks?.length && <span>{team.tasks.length} 项任务</span>}
+      {!current.length && !!history.length && <span>历史代理 {history.length}</span>}
+      {!current.length && !!tasks.length && <span>任务 {done}/{tasks.length}</span>}
+      {!!team?.unread && <span className="team-unread">主代理未读 {team.unread}</span>}
+      <ChevronDown size={15} />
     </summary>
-    {team && <TeamActivity team={team} />}
-    {!!agents.length && <div className="agent-members">{agents.map(a => <Member key={a.id} agent={a} />)}</div>}
+    {tabs.length > 1 && <div className="team-switch" role="group" aria-label="团队视图">
+      {tabs.map(tab => <button key={tab.id} type="button" aria-pressed={view === tab.id} onClick={() => select(tab.id)}>
+        {tab.label}<span>{tab.count}</span>
+      </button>)}
+    </div>}
+    {view === 'messages' ? <MailList messages={mail} /> : view === 'tasks' ? <TaskList tasks={tasks} /> :
+      <div className="agent-members" key={view}>
+        {members.map(a => {
+          const mentioned = a.task?.match(/\btask-\d+\b/)?.[0]
+          const task = tasks.find(t => t.owner === a.id && t.status === 'in_progress')
+            ?? tasks.find(t => t.owner === a.id && t.status === 'pending')
+            ?? tasks.find(t => t.id === mentioned && (!t.owner || t.owner === a.id))
+          return <Member key={a.id} agent={a} subject={task?.subject} />
+        })}
+      </div>}
   </details>
 })
 
@@ -232,11 +283,8 @@ export function Chat({ messages, tools, agents, team, partial, busy, waiting, sh
           return <div key={start + i} className="assistant">
             {showThinking && m.thinking && <Thinking active={m === partial && !m.text}>{m.thinking}</Thinking>}
             {m.text && <Body text={m.text} />}
-            {m.calls?.map(call => {
-              const active = pending.get(call.id) === call
-              return <ToolRow key={call.id + String(expandTools)} initialOpen={expandTools} call={call} result={active ? tools?.[call.id] : results.get(call)}
-                busy={active && busy} waiting={active && call.id === waiting} />
-            })}
+            {m.calls && <ToolCalls calls={m.calls} pending={pending} results={results}
+              tools={tools} waiting={waiting} busy={busy} expandTools={expandTools} />}
             {m.aborted ? <span className="muted">已停止</span> : m.error && <div className="error">{m.error}</div>}
             {m.text && m !== partial && <div className="actions">
               <CopyButton text={m.text} />{m.tokens ? <span>{m.tokens.toLocaleString()} tokens</span> : null}

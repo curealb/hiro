@@ -43,6 +43,7 @@ type teamMember struct {
 	cancel         context.CancelFunc
 	ctx            context.Context
 	wake           bool
+	current        bool // Launched during this parent prompt, including resumed work.
 	pendingResults []MemberInfo
 	readOnly       bool
 	received       bool
@@ -81,6 +82,18 @@ func (s *Session) beginAgents(ctx context.Context) {
 	if t.members == nil {
 		t.members = make(map[string]*teamMember)
 		t.changed = make(chan struct{})
+	}
+	// Retain completed workers and their results, but move them out of the
+	// current group even when this prompt never delegates.
+	changed := false
+	for _, m := range t.members {
+		if m.current {
+			m.current = false
+			changed = true
+		}
+	}
+	if changed && t.observer != nil {
+		t.observer.TeamProgress(t.snapshot(t.sessionID))
 	}
 }
 
@@ -272,6 +285,7 @@ func (t *agentTeam) launch(m *teamMember, message string) {
 		m.pendingResults = append(m.pendingResults, m.info)
 	}
 	t.running++
+	m.current = true
 	m.ctx = ctx
 	m.cancel, m.received, m.turns = cancel, false, 0
 	m.info.Status, m.info.Result, m.info.Error = "running", "", ""
