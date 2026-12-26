@@ -208,9 +208,8 @@ func settingsOracleBase() settingsOracleConfig {
 // settings-selector.ts against pinned Pi: the whole /settings screen (every row, its cycling values, submenus for theme, warnings
 // and per-model thinking, search typing, cancel) driven by seeded key sequences; every callback with its arguments and every frame
 // must agree. Pi has no "Mask secret input" row (D80), so the oracle driver inserts that one row into its own copy of the module, and
-// PiG has no "Session share destination" row (D64; TestSettingsSelectorOmitsShareDestination), so the copy drops Pi's. The hardware
-// cursor row's description names PiG (D2, "Product name in messages"), one cell longer than Pi's: the copy states PiG's sentence, the
-// d2ProductNameTexts pair, so Pi lays out and wraps the sentence PiG ships.
+// Hiro has no "Session share destination" row (D64; TestSettingsSelectorOmitsShareDestination), so the copy drops Pi's. The hardware
+// cursor description uses the d2ProductNameTexts mapping so Pi wraps the same sentence as Hiro.
 func TestSettingsSelectorMatchesPi(t *testing.T) {
 	restoreStartupTheme(t)
 	base := settingsOracleBase()

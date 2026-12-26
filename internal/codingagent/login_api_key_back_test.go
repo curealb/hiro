@@ -26,7 +26,7 @@ func TestAPIKeyLoginCancelReturnsToTheProviderList(t *testing.T) {
 				return ai.Credential{}, err
 			},
 		},
-		{name: "closed ambient setup note", id: "ambient-probe", providerName: "Ambient Probe", prompt: "Ambient token is configured outside pig."},
+		{name: "closed ambient setup note", id: "ambient-probe", providerName: "Ambient Probe", prompt: "Ambient token is configured outside hiro."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := newPostLoginTestMode(t)

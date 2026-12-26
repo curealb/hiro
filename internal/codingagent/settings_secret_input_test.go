@@ -18,7 +18,7 @@ import (
 
 func TestMaskSecretInputSettingsRoundTrip(t *testing.T) {
 	item := settingsSelectorRow(t, SettingsConfig{MaskSecretInput: true}, "mask-secret-input")
-	if item.Label != "Mask secret input" || item.CurrentValue != "true" || !strings.Contains(item.Description, "Pi") || !strings.Contains(item.Description, "false") {
+	if item.Label != "Mask secret input" || item.CurrentValue != "true" || item.Description != "Hiro default: hide secret input with a count and last four characters. False restores plain-text behavior." {
 		t.Fatalf("setting metadata = %+v", item)
 	}
 	for _, value := range []string{"false", "true"} {

@@ -85,7 +85,7 @@ func TestOAuthInteractionSecretPromptHonorsMaskSecretInput(t *testing.T) {
 	deliverModalInput(t, m, []byte(token))
 	deliverModalInput(t, m, []byte(""))
 	frame := plainRender(m.editorContainer)
-	if strings.Contains(frame, token) || !strings.Contains(frame, "Input hidden (PiG default)") || !strings.Contains(frame, "9876") {
+	if strings.Contains(frame, token) || !strings.Contains(frame, "Input hidden (Hiro default)") || !strings.Contains(frame, "9876") {
 		t.Fatalf("secret prompt is not masked:\n%s", frame)
 	}
 	deliverModalInput(t, m, []byte("\r"))
