@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpLeft, Blocks, RefreshCw, Search, Terminal, Wrench } from 'lucide-react'
+import { ArrowUpLeft, Blocks, Puzzle, RefreshCw, Search, Terminal, Wrench } from 'lucide-react'
 import { request, type Frame, type Post } from './api'
 import { Panel } from './Panel'
 import { Switch } from './Settings'
@@ -24,7 +24,13 @@ export function useCatalog(revision: number, enabled = true) {
 
 const tabs = [['all', '全部', Blocks], ['tools', '工具', Wrench], ['commands', '指令与技能', Terminal]] as const
 const sections = [['extensions','已加载的扩展'], ['commands','指令与技能'], ['tools','会话工具']] as const
-const sources: Record<string,string> = { extension:'指令', prompt:'模板', skill:'技能', project:'项目', user:'用户', temporary:'临时' }
+const sources: Record<string,string> = { prompt:'模板', skill:'技能', project:'项目', user:'用户', temporary:'临时' }
+
+export function PluginChip({label, draft = false}: {label:string; draft?:boolean}) {
+  return <span className="plugin-chip" aria-hidden={draft || undefined}>
+    <Puzzle size={14} aria-label="插件" /><span>{label}</span>
+  </span>
+}
 
 export function PluginsPanel({state, post, locked, close, insert}: {
   state: Frame; post: Post; locked: boolean; close: () => void; insert: (name: string) => void
@@ -62,7 +68,9 @@ export function PluginsPanel({state, post, locked, close, insert}: {
         {tab === 'all' && <h3 className="setting-caption">{label} · {items.length}</h3>}
         {items.map((item,i) => <div className="resource" key={i}>
           <div className="resource-text">
-            <div>{key === 'commands' ? '/' : ''}{item.name}
+            <div>{key === 'commands' && item.source === 'extension'
+              ? <PluginChip label={'/'+item.name} />
+              : (key === 'commands' ? '/' : '') + item.name}
               {item.source && sources[item.source] && <span className="source-label">{sources[item.source]}</span>}
             </div>
             {item.description && <div className="panel-note" title={item.description}>{item.description}</div>}

@@ -82,6 +82,7 @@
    left pad tightened to 14, and the right pad is 8 here plus .scroll's 4px
    bar inset. */
 .input {
+  position: relative;
   box-sizing: border-box;
   /* Docked floor: one 24px line + 4px top pad = 28 content height; 36 leaves
      an 8px breath below the line (the hero keeps its own 52px floor below). */
@@ -112,11 +113,37 @@
   pointer-events: none;
   user-select: none;
   color: var(--muted);
-  white-space: pre;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
   overflow: hidden;
 }
 
 .completion > :first-child { visibility: hidden; }
+/* The suffix follows the wrapped prefix without affecting its line breaks. */
+.completion > :last-child { position: absolute; text-indent: 0; white-space: pre; }
+
+/* The actual command stays plain, editable text. The chip behind it measures
+   the same word in the same font, leaving the arguments outside its border. */
+.grow > :global(.plugin-chip) {
+  position: absolute;
+  top: 4px;
+  left: 10px;
+  height: 1lh;
+  max-width: calc(100% - 18px);
+  font: inherit;
+  padding-inline: 5px 2px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.grow > :global(.plugin-chip) > span { visibility: hidden; }
+
+.grow > :global(.plugin-chip) ~ .input p:first-child,
+.grow > :global(.plugin-chip) ~ .completion {
+  text-indent: 20px;
+  word-spacing: 3px;
+}
 
 /* figma 34:10434: #ADB2B8 light / #81858C dark — the caption pair exactly.
    Insets mirror .input's pads (the other right 4px sits on .scroll). One

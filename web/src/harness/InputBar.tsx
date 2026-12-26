@@ -6,6 +6,7 @@ import { createEmptyHistoryState, registerHistory } from '@lexical/history'
 import { registerPlainText } from '@lexical/plain-text'
 import { ArrowUp, Square } from 'lucide-react'
 import { useSuggestions, type View } from '../Suggestions'
+import { PluginChip } from '../Plugins'
 import { useAttachments } from '../Attachments'
 import { ModelControls, PermissionPicker } from '../Controls'
 import type { Frame, Model, Post, Summary } from '../api'
@@ -126,6 +127,7 @@ export function InputBar({ ref, sessions, settings, open, pluginRevision, mode, 
       {conflict && <div className="attachment-note error" role="alert">{conflict}</div>}
       <div className={css.scroll}>
         <div className={css.grow}>
+          {suggestions.pluginLabel && <PluginChip label={suggestions.pluginLabel} draft />}
           <ComposerContentEditable editor={editor} editable={!sending} aria-label="消息" spellCheck={false} className={css.input}
             aria-autocomplete="both" aria-controls={suggestions.menu ? 'suggestions' : undefined}
             aria-activedescendant={suggestions.activeId} />
