@@ -238,3 +238,4 @@ header .mode-picker + .new { margin-left: 0; }
 .suggestions span { max-width: 65%; flex-shrink: 0; }
 .suggestions small, .suggestions svg { color: var(--muted); font-size: 13px; }
 .suggestions small { flex: 1; }
+.suggestion-note { padding: 8px 10px; font-size: 13px; color: var(--muted); }

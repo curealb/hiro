@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
-import { FileText, Image, Plus, X } from 'lucide-react'
+import { FileText, Image, MessageSquare, Plus, X } from 'lucide-react'
+
+export type Reference = { kind:'file' | 'session'; value:string; name:string }
 
 const isImage = (file: File) => /^image\/(png|gif|jpeg|webp|bmp)$/i.test(file.type)
 
@@ -14,20 +16,33 @@ function upload(file: File) {
 
 export function useAttachments(sending: boolean) {
   const [files, setFiles] = useState<File[]>([])
+  const [references, setReferences] = useState<Reference[]>([])
+  const count = files.length + references.length
   const [error, setError] = useState('')
   const picker = useRef<HTMLInputElement>(null)
   const [drag, setDrag] = useState(false)
   function add(input: FileList | null) {
     if (!input?.length || sending) return
     const next = files.concat(Array.from(input))
-    if (next.length > 8 || next.reduce((n,f) => n + f.size,0) > 8 * 1024 * 1024) {
+    if (next.length + references.length > 8 || next.reduce((n,f) => n + f.size,0) > 8 * 1024 * 1024) {
       setError('一次最多添加 8 个附件，总大小不能超过 8 MiB')
       return
     }
     setError('')
     setFiles(next)
   }
-  function clear() { setFiles([]); setError('') }
+  function addReference(ref: Reference) {
+    if (sending) return false
+    if (references.some(r => ref.kind === r.kind && ref.value === r.value)) return true
+    if (count >= 8) {
+      setError('附件和引用合计不能超过 8 个')
+      return false
+    }
+    setError('')
+    setReferences([...references, ref])
+    return true
+  }
+  function clear() { setFiles([]); setReferences([]); setError('') }
   const button = <>
     <input ref={picker} type="file" aria-label="选择附件" hidden multiple onChange={e => {
       add(e.target.files)
@@ -39,19 +54,25 @@ export function useAttachments(sending: boolean) {
     </button>
   </>
   const preview = <>
-    {!!files.length && <div className="attachment-list">
-      {files.map((file,i) => <div key={i} className="attachment" title={file.name}>
-        {isImage(file) ? <Image size={16} /> : <FileText size={16} />}
+    {count > 0 && <div className="attachment-list">
+      {[...files, ...references].map((file,i) => <div key={i} className="attachment" title={file.name}>
+        {file instanceof File && isImage(file) ? <Image size={16} /> :
+          'kind' in file && file.kind === 'session' ? <MessageSquare size={16} /> : <FileText size={16} />}
         <span>{file.name}</span>
         <button type="button" className="icon" aria-label={'移除 ' + file.name} disabled={sending}
-          onClick={() => {setFiles(files.filter((_,k) => k !== i)); setError('')}}><X size={14} /></button>
+          onClick={() => {
+            if ('kind' in file) setReferences(references.filter(r => r !== file))
+            else setFiles(files.filter((_,k) => k !== i))
+            setError('')
+          }}><X size={14} /></button>
       </div>)}
     </div>}
     {error && <div className="attachment-note error" role="alert">{error}
       <button className="icon" aria-label="关闭附件提示" onClick={() => setError('')}><X size={14} /></button></div>}
   </>
   return {
-    files, clear, drag, setDrag, button, preview, add, setError,
+    count, clear, drag, setDrag, button, preview, add, addReference, setError,
+    references: references.map(({kind,value}) => ({kind,value})),
     hasImage:files.some(isImage), read: () => Promise.all(files.map(upload)),
   }
 }

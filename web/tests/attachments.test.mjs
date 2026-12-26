@@ -38,3 +38,34 @@ test('file attachments reach a vision model, binary and invalid requests fail be
   assert.ok(content.some(c=>c.type==='image_url' && c.image_url.url.startsWith('data:image/png;base64,')))
   assert.match(content.find(c=>c.type==='text').text,/文档.txt[\s\S]*from Windows/)
 })
+
+test('references read files and previous conversations only inside the active workspace', async t => {
+  const {writeFile,symlink,mkdir} = await import('node:fs/promises')
+  const {join,dirname}=await import('node:path')
+  const {request,cwd,wait}=await launch(t)
+  await mkdir(join(cwd,'sub'))
+  await writeFile(join(cwd,'sub','one note.md'),'reference content')
+  await writeFile(join(dirname(cwd),'private.txt'),'not for this request')
+  await symlink('../private.txt',join(cwd,'out.txt'))
+  await symlink('..',join(cwd,'other'))
+  assert.deepEqual(await request('files?q=note'),['sub/one note.md'])
+  const initial=await wait()
+  await request('prompt',{message:'What is 20+22?'})
+  await wait()
+  await request('sessions',{})
+  const next=await wait()
+  const send=references=>request('prompt',{message:'compare',references})
+  for(const value of ['../private.txt','/etc/hostname','out.txt','other/private.txt','sub','missing']) {
+    await assert.rejects(send([{kind:'file',value}]),/400/)
+  }
+  for(const value of [next.sessionId, '../foo', 'missing']) {
+    await assert.rejects(send([{kind:'session',value}]),/400/)
+  }
+  assert.equal((await wait()).messages.length,0)
+  await send([{kind:'file',value:'sub/one note.md'},{kind:'session',value:initial.sessionId}])
+  const sent=await wait()
+  const text=sent.messages[0].attached
+  assert.match(text,/reference content/)
+  assert.match(text,/What is 20\+22\?[\s\S]*42/)
+  assert.doesNotMatch(text,/not for this request/)
+})

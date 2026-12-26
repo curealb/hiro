@@ -175,3 +175,27 @@ func historyPrefix(text string, n int) string {
 	}
 	return text[:n]
 }
+
+// WalkConversation visits redacted user and assistant text from the visible
+// branch of a saved conversation. It never opens a caller-supplied path.
+func (h *HistoryService) WalkConversation(ctx context.Context, id string, visit func(HistoryRecord)) error {
+	sources, _, err := h.sources(ctx)
+	if err != nil {
+		return err
+	}
+	for _, source := range sources {
+		if source.id != id || source.id == h.current.ID() {
+			continue
+		}
+		s, err := h.open(ctx, source)
+		if err != nil {
+			return historyReadError(ctx)
+		}
+		return walkHistory(ctx, s, "", func(r HistoryRecord) {
+			if r.Role == "user" || r.Role == "assistant" {
+				visit(r)
+			}
+		})
+	}
+	return errHistoryUnavailable
+}

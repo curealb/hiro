@@ -83,3 +83,24 @@ func TestHistoryReadBounded(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryConversationScopeAndRedaction(t *testing.T) {
+	sm := tempSessionMgr(t)
+	old := historyFixture(t, sm, "old")
+	historyCall(t, old, "c", "private command")
+	historyResult(t, old, "bash", "c", "private output")
+	mustAppendContextMessage(t, old, mkUserMsg("answer token=plain-secret"))
+	h := NewHistoryService(historyFixture(t, sm, "live"), sm.CWD())
+	var got []string
+	err := h.WalkConversation(t.Context(), "old", func(r HistoryRecord) { got = append(got, r.Content) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(got, "\n")
+	if !strings.Contains(all, "answer token=[redacted]") || strings.Contains(all, "private") || strings.Contains(all, "plain-secret") {
+		t.Fatal(all)
+	}
+	if err := h.WalkConversation(t.Context(), "../old", func(HistoryRecord) {}); !errors.Is(err, errHistoryUnavailable) {
+		t.Fatalf("bad session: %v", err)
+	}
+}

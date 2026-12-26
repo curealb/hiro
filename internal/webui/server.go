@@ -89,6 +89,7 @@ func (a *app) handler(token string) http.Handler {
 		}
 		writeJSON(w, list)
 	})
+	api.HandleFunc("GET /api/files", a.files)
 	api.HandleFunc("GET /api/directories", a.directories)
 	api.HandleFunc("POST /api/workspaces", a.changeWorkspace)
 	api.HandleFunc("POST /api/sessions", a.changeSession)

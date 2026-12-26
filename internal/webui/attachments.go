@@ -28,13 +28,15 @@ func splitAttachments(text string) (string, string) {
 }
 
 type upload struct {
-	Name string `json:"name"`
-	Data []byte `json:"data"` // base64 on the wire
+	relative string // Set only by readWorkspaceFile, never decoded from browser input.
+	Name     string `json:"name"`
+	Data     []byte `json:"data"` // base64 on the wire
 }
 
 type promptInput struct {
-	Message     string   `json:"message"`
-	Attachments []upload `json:"attachments"`
+	References  []reference `json:"references"`
+	Message     string      `json:"message"`
+	Attachments []upload    `json:"attachments"`
 }
 
 // Keep the CLI's <file> convention without staging browser uploads on disk.
@@ -70,6 +72,9 @@ func (in promptInput) prepare(vision, plan bool) (string, []ai.ImageContent, err
 		if file.Name == "" || strings.ContainsAny(file.Name, "\\/\x00\r\n") || len(file.Name) > 1024 {
 			return "", nil, errors.New("附件名称无效")
 		}
+		if file.relative != "" {
+			file.Name = file.relative
+		}
 		fmt.Fprintf(&files, "<file name=\"%s\">", html.EscapeString(file.Name))
 		if mime := imageprocessing.DetectSupportedImageMimeType(file.Data); mime != "" {
 			if !vision {
@@ -102,6 +107,10 @@ func (a *app) prompt(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	vision, plan := a.Model.Images, a.Mode == "plan"
 	a.mu.Unlock()
+	if err := a.resolveReferences(r.Context(), &in); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	text, images, err := in.prepare(vision, plan)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)

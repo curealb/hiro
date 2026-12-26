@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { $getRoot, type LexicalEditor } from 'lexical'
-import { CornerDownLeft, Terminal } from 'lucide-react'
+import { $getRoot, $getSelection, $isRangeSelection, type LexicalEditor } from 'lexical'
+import { CornerDownLeft, FileText, MessageSquare, Terminal } from 'lucide-react'
+import { request, type Summary } from './api'
+import type { Reference } from './Attachments'
 import { useCatalog } from './Plugins'
 import type { MoreView } from './More'
 
@@ -11,10 +13,11 @@ const local: Record<string, string> = {
   info:'会话详情与导出', shortcuts:'查看快捷键',
 }
 
-type Choice = {label: string; description?: string; view?: View}
+type Choice = {label: string; description?: string; view?: View; reference?: Reference}
 
-function Suggestions({editor, choices, active, choose}: {
+function Suggestions({editor, choices, active, choose, mentions, note}: {
   editor: LexicalEditor; choices: Choice[]; active: number; choose: (item: Choice) => void
+  mentions:boolean; note?:string
 }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -38,23 +41,57 @@ function Suggestions({editor, choices, active, choose}: {
   useLayoutEffect(() => {
     ref.current?.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest'})
   }, [active, choices[0]?.label])
-  return createPortal(<div ref={ref} className="suggestions" role="listbox" aria-label="指令建议">
-    {choices.map((item,idx) => <button type="button" role="option" aria-selected={active === idx} key={item.label}
-      title={item.description} onMouseDown={e => e.preventDefault()} onClick={() => choose(item)}>
-      <Terminal size={15} /><span>{item.label}</span><small>{item.description}</small>
+  return createPortal(<div ref={ref} className="suggestions" role="listbox" aria-label={mentions ? '文件和对话' : '指令建议'}>
+    {choices.map((item,idx) => <button type="button" role="option" aria-selected={active === idx}
+      key={item.reference ? item.reference.kind+item.reference.value : item.label}
+      title={item.reference?.name ?? item.description} onMouseDown={e => e.preventDefault()} onClick={() => choose(item)}>
+      {!item.reference ? <Terminal size={15} /> : item.reference.kind === 'file' ? <FileText size={15} /> : <MessageSquare size={15} />}
+      <span>{item.label}</span><small>{item.description}</small>
       {active===idx && <CornerDownLeft size={14} />}
     </button>)}
+    {note && <div className="suggestion-note" role="status">{note}</div>}
   </div>,document.body)
 }
 
-export function useSuggestions(editor: LexicalEditor, revision: number, open: (view:View) => void, disabled: boolean) {
+function currentToken() {
+  const text = $getRoot().getTextContent()
+  if (text.startsWith('/')) return /^\/[^\s/]*$/.test(text) ? text : ''
+  const selection = $getSelection()
+  if (!$isRangeSelection(selection) || !selection.isCollapsed() || selection.anchor.type !== 'text') return ''
+  const {anchor} = selection
+  const before = anchor.getNode().getTextContent().slice(0,anchor.offset)
+  return before.match(/(?:^|\s|[\u4e00-\u9fff])(@[^@\s]*)$/u)?.[1] ?? ''
+}
+
+function useFileNames(token:string) {
+  const [result,setResult] = useState<{token:string; files:string[]; error?:string}>()
+  useEffect(() => {
+    if (!token) return
+    const controller = new AbortController()
+    const handle = setTimeout(async () => {
+      try {
+        const response = await request('files?q='+encodeURIComponent(token.slice(1)), controller.signal)
+        const files:string[] = await response.json()
+        if (!controller.signal.aborted) setResult({token,files})
+      } catch (e) {
+        if (!controller.signal.aborted) setResult({token, files:[], error: e instanceof Error ? e.message : String(e)})
+      }
+    },100)
+    return () => {clearTimeout(handle); controller.abort()}
+  },[token])
+  return result?.token === token ? result : undefined
+}
+
+export function useSuggestions(editor: LexicalEditor, revision: number, open: (view:View) => void, disabled: boolean,
+  sessions:Summary[], attach:(ref:Reference) => boolean) {
   const [token, setToken] = useState('')
   const [index, setIndex] = useState(0)
   const {catalog} = useCatalog(revision, token.startsWith('/'))
+  const mentions = token.startsWith('@') && !disabled
+  const result = useFileNames(mentions ? token : '')
   const hide = () => setToken('')
   useEffect(() => editor.registerUpdateListener(({editorState}) => {
-    const value = editorState.read(() => $getRoot().getTextContent())
-    setToken(/^\/[^\s/]*$/.test(value) ? value : '')
+    setToken(editorState.read(currentToken))
     setIndex(0)
   }),[editor])
   useEffect(() => {
@@ -70,14 +107,32 @@ export function useSuggestions(editor: LexicalEditor, revision: number, open: (v
   const commands = catalog?.commands ?? []
   const localView = (name:string) => Object.hasOwn(local,name) && !commands.some(c => c.name === name) ? name as View : undefined
   const needle = token.slice(1).toLowerCase()
-  const choices: Choice[] = !token || disabled ? [] : [
+  const choices: Choice[] = !token || disabled ? [] : mentions ? [
+    ...sessions.filter(s => s.name.toLowerCase().includes(needle)).slice(0,6).map(({name,id}) => ({
+      label:name, description:'对话 · 最近 20 条', reference:{kind:'session' as const,value:id,name},
+    })),
+    ...(result?.files ?? []).map(name => ({
+      label:name, description:'工作区文件', reference:{kind:'file' as const,value:name,name},
+    })),
+  ] : [
     ...Object.entries(local).filter(([name]) => localView(name)).map(([name,description]) => ({label:'/'+name, description, view:name as View})),
     ...commands.map(c => ({label:'/'+c.name, description:c.description})),
   ].filter(c => c.label.slice(1).toLowerCase().startsWith(needle)).slice(0,80)
   const active = Math.min(index, choices.length-1)
+  const note = !mentions ? undefined : !result ? '正在查找文件…' : result.error || (!choices.length ? '未找到匹配的文件或对话' : undefined)
 
   function choose(item: Choice) {
+    if (item.reference && !attach(item.reference)) return
     editor.update(() => {
+      if (item.reference) {
+        const selection = $getSelection()
+        if ($isRangeSelection(selection) && currentToken() === token) {
+          const {key,offset} = selection.anchor
+          selection.anchor.set(key,offset-token.length,'text')
+          selection.removeText()
+        }
+        return
+      }
       const root = $getRoot().clear()
       if (!item.view) root.selectStart().insertText(item.label+' ')
     }, {discrete:true})
@@ -92,10 +147,13 @@ export function useSuggestions(editor: LexicalEditor, revision: number, open: (v
       if (e.key === 'Enter' || e.key === 'Escape') e.stopPropagation()
       return
     }
-    if (!choices.length || e.shiftKey || e.ctrlKey || e.metaKey) return
+    if ((!choices.length && !mentions) || e.shiftKey || e.ctrlKey || e.metaKey) return
     const selected = choices[active]
-    if (e.key === 'Enter' && token === selected.label && !selected.view) return
-    if (e.key === 'Escape') hide()
+    if (!mentions && e.key === 'Enter' && token === selected.label && !selected.view) return
+    if (e.key === 'Escape' || (!selected && e.key === 'Enter' && result)) hide()
+    else if (!selected) {
+      if (e.key !== 'Enter') return
+    }
     else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') setIndex((active + (e.key === 'ArrowUp' ? -1 : 1) + choices.length) % choices.length)
     else if (e.key === 'Tab' || e.key === 'Enter') choose(selected)
     else return
@@ -108,5 +166,6 @@ export function useSuggestions(editor: LexicalEditor, revision: number, open: (v
     choose({label:message,view})
     return true
   }
-  return {onKeyDown, localCommand, menu: choices.length > 0 && <Suggestions editor={editor} choices={choices} active={active} choose={choose} />}
+  return {onKeyDown, localCommand, menu: (choices.length > 0 || mentions) &&
+    <Suggestions editor={editor} choices={choices} active={active} choose={choose} mentions={mentions} note={note} />}
 }
