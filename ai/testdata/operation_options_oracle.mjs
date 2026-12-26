@@ -4,17 +4,9 @@
 //   signal: none | aborted (already aborted, default reason) | abortedWithReason (already aborted with Error("why")) | abortsWhileBlocked / abortsWhileBlockedWithReason (abort, with the default reason or Error("why"), while the provider's auth check is blocked)
 //   blocked: the provider's auth check waits for the abort (only with abortsWhileBlocked)
 // Answers {outcome: "value", value, credentialAfter, storeAfter} or {outcome: "rejected", name, message, credentialAfter, storeAfter}.
-// usage: node operation_options_oracle.mjs <packages dir>   (PI_INTEROP_DIR: a directory whose node_modules holds @earendil-works/pi-ai deps)
-import module from "node:module";
+// usage: node operation_options_oracle.mjs <packages dir>
 import { pathToFileURL } from "node:url";
 const packages = process.argv[2].replace(/\/?$/, "/");
-module.registerHooks({
-	resolve(specifier, context, next) {
-		if (!specifier.startsWith(".") && !specifier.startsWith("node:") && !specifier.startsWith("file:") && !specifier.startsWith("/"))
-			return next(specifier, { ...context, parentURL: pathToFileURL(process.env.PI_INTEROP_DIR).href });
-		return next(specifier, context);
-	},
-});
 const load = (path) => import(pathToFileURL(`${packages}ai/src/${path}`).href);
 const { createModels } = await load("models.ts");
 const { InMemoryCredentialStore } = await load("auth/credential-store.ts");

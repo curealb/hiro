@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
@@ -72,13 +71,6 @@ func TestOperationOptionsMatchPiOnAMatrix(t *testing.T) {
 	}
 	root := testenv.ModuleRoot(t)
 	cmd := exec.CommandContext(t.Context(), "node", "--disable-warning=ExperimentalWarning", "testdata/operation_options_oracle.mjs", filepath.Join(root, ".upstream", "current", "packages"))
-	interop := filepath.Join(root, "durable", "interop")
-	// The coding-agent SDK also carries the pinned pi-ai dependencies.
-	// A parity checkout need not install the durable benchmark separately.
-	if _, err := os.Stat(filepath.Join(interop, "node_modules", "@earendil-works", "pi-telemetry")); os.IsNotExist(err) {
-		interop = filepath.Join(root, "extensions", "sdk-ts", "node_modules", "@earendil-works", "pi-coding-agent")
-	}
-	cmd.Env = append(cmd.Environ(), "PI_INTEROP_DIR="+interop+"/")
 	cmd.Stdin = bytes.NewReader(payload)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
