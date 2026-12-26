@@ -7,48 +7,16 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os/exec"
-	"reflect"
-	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/Pi-in-Go/PiG/internal/coding/pigversion"
-	"github.com/Pi-in-Go/PiG/tui/widthx"
 )
 
 type configContractProbe struct {
 	configOracleProbe
 	Theme     string `json:"theme"`
 	TrueColor bool   `json:"trueColor"`
-}
-
-// newConfigContractSelector builds Hiro's selector for a probe the way coding/cli newScopedConfigSelector builds `hiro config`: the project list carries each
-// item's inheritance from the global list (the same type and path means inherited, a user-scope item inherits by scope, a project-scope item the
-// project list alone has inherits as enabled) and every project item starts with no override.
-func newConfigContractSelector(probe configContractProbe) *ConfigSelectorComponent {
-	global := configOracleItems(probe.Resolved["global"])
-	projectItems := configOracleItems(probe.Resolved["project"])
-	globalEnabled := map[string]bool{}
-	for _, item := range global {
-		globalEnabled[string(item.ResourceType)+":"+item.Path] = item.Enabled
-	}
-	for j := range projectItems {
-		inherited, found := globalEnabled[string(projectItems[j].ResourceType)+":"+projectItems[j].Path]
-		projectItems[j].Inherited = found || projectItems[j].Scope == "user"
-		if !found && projectItems[j].Scope == "project" {
-			inherited = true
-		}
-		projectItems[j].InheritedEnabled = inherited
-		projectItems[j].Override = "inherit"
-	}
-	rows := probe.Height
-	if rows == 0 {
-		rows = 24
-	}
-	selector := NewScopedConfigSelector(BuildResourceGroups(global), BuildResourceGroups(projectItems), rows, probe.WriteScope, probe.ProjectModeAvailable)
-	selector.OnOverride = func(*ResourceItem, string) error { return nil }
-	return selector
 }
 
 func runConfigContractOracle(t *testing.T, probes []configContractProbe) []configOracleResult {
@@ -83,66 +51,14 @@ func runConfigContractOracle(t *testing.T, probes []configContractProbe) []confi
 func compareConfigContractProbes(t *testing.T, probes []configContractProbe) {
 	t.Helper()
 	expected := runConfigContractOracle(t, probes)
-	previousCaps, previousKitty, previousBindings, previousTheme := GetCapabilities(), IsKittyProtocolActive(), GetKeybindings(), ActiveTheme()
-	SetKittyProtocolActive(false)
-	t.Cleanup(func() {
-		SetCapabilities(previousCaps)
-		SetKittyProtocolActive(previousKitty)
-		SetKeybindings(previousBindings)
-		storeActiveTheme(previousTheme)
-	})
+	prepareConfigProbes(t)
 	failures := 0
 	for i, probe := range probes {
 		SetCapabilities(TerminalCapabilities{TrueColor: probe.TrueColor})
 		SetTheme(probe.Theme)
-		userBindings := map[string][]KeyID{}
-		for action, keys := range probe.Bindings {
-			userBindings[action] = []KeyID{} // an action bound to no key stays unbound
-			for _, key := range keys {
-				userBindings[action] = append(userBindings[action], KeyID(key))
-			}
-		}
-		restoreKeybindingsAfterTest(t)
-		SetKeybindings(NewKeybindingsManager(TUIKeybindingDefinitionsFor(HostKeybindingPlatform()), userBindings))
-		selector := newConfigContractSelector(probe)
-		cancelled, exited := 0, 0
-		selector.OnCancel = func() { cancelled++ }
-		selector.OnExit = func() { exited++ }
-		want := expected[i]
-		got := configOracleResult{Steps: []configOracleStep{{}}, Frames: [][]string{slices.Clone(selector.Render(probe.Width))}}
-		for k := range probe.Keys {
-			if want.Crash != nil && k >= len(want.Steps)-1 {
-				break
-			}
-			selector.HandleInput(probe.Keys[k])
-			got.Steps = append(got.Steps, configOracleStep{Cancelled: cancelled, Exited: exited})
-			got.Frames = append(got.Frames, slices.Clone(selector.Render(probe.Width)))
-		}
-		wantFrames := make([][]string, len(want.Frames))
-		for k, f := range want.Frames {
-			wantFrames[k] = make([]string, len(f))
-			for l, line := range f {
-				wantFrames[k][l] = strings.ReplaceAll(line, ".pi/", ".hiro/")
-				// The scope hint row names the settings file: Pi's `.pi/` is two cells shorter than Hiro's `.hiro/` (D2), so a width that truncates the
-				// row cuts them at different characters. Below that width the row is compared for fitting the width, not for its characters.
-				if l == configScopeHintRow && probe.Width < configScopeHintCells {
-					wantFrames[k][l] = ""
-					if k < len(got.Frames) && l < len(got.Frames[k]) {
-						if widthx.VisibleWidth(got.Frames[k][l]) > probe.Width {
-							t.Errorf("probe %d frame %d row %d is wider than %d: %q", i, k, l, probe.Width, got.Frames[k][l])
-						}
-						got.Frames[k][l] = ""
-					}
-				}
-			}
-		}
-		if !reflect.DeepEqual(got.Steps, want.Steps) || !reflect.DeepEqual(got.Frames, wantFrames) {
+		if _, diff := checkConfigProbe(probe.configOracleProbe, expected[i]); diff != "" {
 			if failures++; failures <= 3 {
-				at := 0
-				for at < len(got.Frames) && at < len(wantFrames) && reflect.DeepEqual(got.Frames[at], wantFrames[at]) {
-					at++
-				}
-				t.Errorf("probe %d scope=%s avail=%v w=%d h=%d theme=%s trueColor=%v bindings=%v keys=%q\nsteps differ=%v; first frame difference at %d\nHiro:\n%s\nPi:\n%s", i, probe.WriteScope, probe.ProjectModeAvailable, probe.Width, probe.Height, probe.Theme, probe.TrueColor, probe.Bindings, probe.Keys, !reflect.DeepEqual(got.Steps, want.Steps), at, joinFrame(got.Frames, at), joinFrame(wantFrames, at))
+				t.Errorf("probe %d scope=%s avail=%v w=%d h=%d theme=%s trueColor=%v bindings=%v keys=%q\n%s", i, probe.WriteScope, probe.ProjectModeAvailable, probe.Width, probe.Height, probe.Theme, probe.TrueColor, probe.Bindings, probe.Keys, diff)
 			}
 		}
 	}
@@ -150,12 +66,6 @@ func compareConfigContractProbes(t *testing.T, probes []configContractProbe) {
 		t.Errorf("%d of %d probes differ from Pi", failures, len(probes))
 	}
 }
-
-// configScopeHintCells is the width of the widest scope hint row (the project scope's), in Hiro's wording.
-const configScopeHintCells = 70
-
-// configScopeHintRow is the scope hint's row in a frame: the spacer, the border, a spacer, the title row, then the hint.
-const configScopeHintRow = 4
 
 func configContractResolved() map[string]map[string]configOracleResolved {
 	user := func(path string, enabled bool) configOracleResource {

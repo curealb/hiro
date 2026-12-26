@@ -7,14 +7,13 @@ import (
 	"fmt"
 	"math/rand"
 	"os/exec"
-	"reflect"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/Pi-in-Go/PiG/internal/coding/pigversion"
+	"github.com/Pi-in-Go/PiG/tui/widthx"
 )
 
 type configOracleResource struct {
@@ -198,88 +197,25 @@ func TestConfigSelectorMatchesPi(t *testing.T) {
 	if err := json.Unmarshal(output, &expected); err != nil {
 		t.Fatal(err)
 	}
-	previousCaps, previousKitty, previousBindings, previousTheme := GetCapabilities(), IsKittyProtocolActive(), GetKeybindings(), ActiveTheme()
+	prepareConfigProbes(t)
 	SetCapabilities(TerminalCapabilities{TrueColor: true})
 	SetTheme("dark") // the Pi fixture renders with the dark theme
-	SetKittyProtocolActive(false)
-	t.Cleanup(func() {
-		SetCapabilities(previousCaps)
-		SetKittyProtocolActive(previousKitty)
-		SetKeybindings(previousBindings)
-		storeActiveTheme(previousTheme)
-	})
 	failures, crashes := 0, 0
 	reached := map[string]int{}
 	for i, probe := range probes {
-		userBindings := map[string][]KeyID{}
-		for action, keys := range probe.Bindings {
-			for _, key := range keys {
-				userBindings[action] = append(userBindings[action], KeyID(key))
-			}
-		}
-		restoreKeybindingsAfterTest(t)
-		SetKeybindings(NewKeybindingsManager(TUIKeybindingDefinitionsFor(HostKeybindingPlatform()), userBindings))
-		global := BuildResourceGroups(configOracleItems(probe.Resolved["global"]))
-		projectItems := configOracleItems(probe.Resolved["project"])
-		globalEnabled := map[string]bool{}
-		for _, item := range configOracleItems(probe.Resolved["global"]) {
-			globalEnabled[string(item.ResourceType)+":"+item.Path] = item.Enabled
-		}
-		for j := range projectItems {
-			inherited, found := globalEnabled[string(projectItems[j].ResourceType)+":"+projectItems[j].Path]
-			projectItems[j].Inherited = found || projectItems[j].Scope == "user"
-			if !found && projectItems[j].Scope == "project" {
-				inherited = true
-			}
-			projectItems[j].InheritedEnabled = inherited
-			projectItems[j].Override = "inherit"
-		}
-		selector := NewScopedConfigSelector(global, BuildResourceGroups(projectItems), probe.Height, probe.WriteScope, probe.ProjectModeAvailable)
-		if probe.Height == 0 {
-			selector = NewScopedConfigSelector(global, BuildResourceGroups(projectItems), 24, probe.WriteScope, probe.ProjectModeAvailable)
-		}
-		cancelled, exited := 0, 0
-		selector.OnCancel = func() { cancelled++ }
-		selector.OnExit = func() { exited++ }
-		frame := func() []string {
-			lines := selector.Render(probe.Width)
-			return slices.Clone(lines)
-		}
-		want := expected[i]
-		got := configOracleResult{Steps: []configOracleStep{{}}, Frames: [][]string{frame()}}
-		for k := range probe.Keys {
-			if want.Crash != nil && k >= len(want.Steps)-1 {
-				break
-			}
-			selector.HandleInput(probe.Keys[k])
-			got.Steps = append(got.Steps, configOracleStep{Cancelled: cancelled, Exited: exited})
-			got.Frames = append(got.Frames, frame())
-		}
-		if want.Crash != nil {
+		step, diff := checkConfigProbe(probe, expected[i])
+		if expected[i].Crash != nil {
 			crashes++
 		}
-		if cancelled > 0 {
+		if step.Cancelled > 0 {
 			reached["cancel"]++
 		}
-		if exited > 0 {
+		if step.Exited > 0 {
 			reached["exit"]++
 		}
-		wantFrames := make([][]string, len(want.Frames))
-		for k, f := range want.Frames {
-			wantFrames[k] = make([]string, len(f))
-			for l, line := range f {
-				// pig divergence (D80-family brand): Hiro's config directory is .hiro, Pi's is .pi (D1 brand rename).
-				wantFrames[k][l] = strings.ReplaceAll(line, ".pi/", ".hiro/")
-			}
-		}
-		if !reflect.DeepEqual(got.Steps, want.Steps) || !reflect.DeepEqual(got.Frames, wantFrames) {
-			failures++
-			if failures <= 3 {
-				at := 0
-				for at < len(got.Frames) && at < len(wantFrames) && reflect.DeepEqual(got.Frames[at], wantFrames[at]) {
-					at++
-				}
-				t.Errorf("probe %d scope=%s avail=%v h=%d keys=%q\nsteps differ=%v; first frame difference at %d\nHiro:\n%s\nPi:\n%s", i, probe.WriteScope, probe.ProjectModeAvailable, probe.Height, probe.Keys, !reflect.DeepEqual(got.Steps, want.Steps), at, joinFrame(got.Frames, at), joinFrame(wantFrames, at))
+		if diff != "" {
+			if failures++; failures <= 3 {
+				t.Errorf("probe %d scope=%s avail=%v h=%d keys=%q\n%s", i, probe.WriteScope, probe.ProjectModeAvailable, probe.Height, probe.Keys, diff)
 			}
 		}
 	}
@@ -289,11 +225,89 @@ func TestConfigSelectorMatchesPi(t *testing.T) {
 	t.Logf("%d probes, %d failures, %d Pi crashes, reached %v", len(probes), failures, crashes, reached)
 }
 
-func joinFrame(frames [][]string, at int) string {
-	if at >= len(frames) {
-		return "(none)"
+func prepareConfigProbes(t *testing.T) {
+	restoreKeybindingsAfterTest(t)
+	previousCaps, previousKitty, previousTheme := GetCapabilities(), IsKittyProtocolActive(), ActiveTheme()
+	SetKittyProtocolActive(false)
+	t.Cleanup(func() {
+		SetCapabilities(previousCaps)
+		SetKittyProtocolActive(previousKitty)
+		storeActiveTheme(previousTheme)
+	})
+}
+
+// Mirror how hiro config initializes project items from global settings.
+func newConfigOracleSelector(probe configOracleProbe) *ConfigSelectorComponent {
+	global := configOracleItems(probe.Resolved["global"])
+	projectItems := configOracleItems(probe.Resolved["project"])
+	globalEnabled := map[string]bool{}
+	for _, item := range global {
+		globalEnabled[string(item.ResourceType)+":"+item.Path] = item.Enabled
 	}
-	return strings.Join(frames[at], "\n")
+	for j := range projectItems {
+		inherited, found := globalEnabled[string(projectItems[j].ResourceType)+":"+projectItems[j].Path]
+		projectItems[j].Inherited = found || projectItems[j].Scope == "user"
+		if !found && projectItems[j].Scope == "project" {
+			inherited = true
+		}
+		projectItems[j].InheritedEnabled = inherited
+		projectItems[j].Override = "inherit"
+	}
+	rows := probe.Height
+	if rows == 0 {
+		rows = 24
+	}
+	selector := NewScopedConfigSelector(BuildResourceGroups(global), BuildResourceGroups(projectItems), rows, probe.WriteScope, probe.ProjectModeAvailable)
+	selector.OnOverride = func(*ResourceItem, string) error { return nil }
+	return selector
+}
+
+// configScopeHintCells is the width of the widest scope hint row (the project scope's), in Hiro's wording.
+const configScopeHintCells = 70
+
+// configScopeHintRow is the scope hint's row in a frame: the spacer, the border, a spacer, the title row, then the hint.
+const configScopeHintRow = 4
+
+// Compare each frame before the next key can change the selector's render buffer.
+func checkConfigProbe(probe configOracleProbe, want configOracleResult) (configOracleStep, string) {
+	SetKeybindings(NewKeybindingsManager(TUIKeybindingDefinitionsFor(HostKeybindingPlatform()), probe.Bindings))
+	selector := newConfigOracleSelector(probe)
+	var step configOracleStep
+	selector.OnCancel = func() { step.Cancelled++ }
+	selector.OnExit = func() { step.Exited++ }
+
+	frames := len(probe.Keys) + 1
+	if want.Crash != nil && len(want.Steps) > 0 {
+		frames = min(frames, len(want.Steps))
+	}
+	if len(want.Steps) != frames || len(want.Frames) != frames {
+		return step, fmt.Sprintf("expected %d frames, Pi returned %d steps and %d frames", frames, len(want.Steps), len(want.Frames))
+	}
+	for k, frame := range want.Frames {
+		if k > 0 {
+			selector.HandleInput(probe.Keys[k-1])
+		}
+		if step != want.Steps[k] {
+			return step, fmt.Sprintf("step %d: Hiro %+v, Pi %+v", k, step, want.Steps[k])
+		}
+		got := selector.Render(probe.Width)
+		if len(got) != len(frame) {
+			return step, fmt.Sprintf("frame %d: Hiro has %d rows, Pi has %d", k, len(got), len(frame))
+		}
+		for row, line := range got {
+			// The longer .hiro/ path changes where the scope hint is truncated.
+			if row == configScopeHintRow && probe.Width < configScopeHintCells {
+				if widthx.VisibleWidth(line) > probe.Width {
+					return step, fmt.Sprintf("frame %d row %d is wider than %d: %q", k, row, probe.Width, line)
+				}
+				continue
+			}
+			if line != strings.ReplaceAll(frame[row], ".pi/", ".hiro/") {
+				return step, fmt.Sprintf("frame %d row %d\nHiro: %q\nPi:   %q", k, row, line, frame[row])
+			}
+		}
+	}
+	return step, ""
 }
 
 // oracleStages keeps the oracle's stderr for the failure message and signals each write as progress.
