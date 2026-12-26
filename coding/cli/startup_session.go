@@ -357,7 +357,7 @@ func readSessionCWD(path string) (string, error) {
 		return session.CWD(), nil
 	}
 	// pig divergence (D2): the message names pig where Pi's names pi ("Product name in messages").
-	return "", fmt.Errorf("Session file is not a valid pig session: %s", path)
+	return "", fmt.Errorf("Session file is not a valid %s session: %s", codingagent.AppName, path)
 }
 
 // sessionNotFoundError is the shared unmatched ID/prefix result for --session and --fork. Unlike other startup failures, Pi prints it without an Error: prefix.
