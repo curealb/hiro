@@ -48,6 +48,28 @@ func TestAnalysisCommand(t *testing.T) {
 			t.Fatalf("wrote to samples: %v", err)
 		}
 	})
+	t.Run("temporary IDs require a session and named reports survive", func(t *testing.T) {
+		agentDir := filepath.Join(t.TempDir(), "agent")
+		t.Setenv(codingagent.AgentDirEnvName(), agentDir)
+		for _, tool := range []string{"cache_result", "read_artifact"} {
+			code, out, diag := run("", "--tool", tool, "--args", `{"content":"temporary"}`, root)
+			if code != 2 || out != "" || !strings.Contains(diag, "save_report") {
+				t.Fatalf("%s: %d, %q, %q", tool, code, out, diag)
+			}
+		}
+		if _, err := os.Stat(agentDir); !os.IsNotExist(err) {
+			t.Fatalf("offline cache attempt touched settings or reports: %v", err)
+		}
+		code, out, diag := run("", "--tool", "save_report", "--args", `{"name":"summary.md","content":"retained"}`, root)
+		if code != 0 || !strings.Contains(out, "summary.md") {
+			t.Fatalf("save_report: %d, %q, %q", code, out, diag)
+		}
+		reportDir := strings.TrimPrefix(strings.TrimSpace(diag), "报告目录 ")
+		body, err := os.ReadFile(filepath.Join(reportDir, "summary.md"))
+		if err != nil || string(body) != "retained" {
+			t.Fatalf("report: %q, %v", body, err)
+		}
+	})
 	t.Run("tools are offline scoped and terminal safe", func(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(root, "log"), []byte("start\x1b]52;c;xyz\x07\u009b2J\r\u202eend"), 0600); err != nil {
 			t.Fatal(err)

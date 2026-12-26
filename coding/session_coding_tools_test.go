@@ -51,6 +51,31 @@ func TestCodingToolOwnershipAndReload(t *testing.T) {
 	}
 }
 
+func TestCodingToolCacheRequiresArtifactReader(t *testing.T) {
+	cfg := analysis.DefaultCodingConfig()
+	cfg.Tools = []string{"cache_result"}
+	if cfg.Validate() == nil {
+		t.Fatal("accepted a cache without an artifact reader")
+	}
+	cfg.Tools = append(cfg.Tools, "read_artifact")
+	for _, excluded := range []map[string]struct{}{nil, {"read_artifact": {}}} {
+		s, err := NewSession(newTestServices(t), SessionOptions{Model: fakeModel(), ExcludedTools: excluded})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		if err := s.ConfigureCodingTools(cfg, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range cfg.Tools {
+			_, registered := s.GetToolDefinition(name)
+			if registered != (excluded == nil) {
+				t.Errorf("excluded %v: %s registered=%t", excluded, name, registered)
+			}
+		}
+	}
+}
+
 func TestCodingToolApprovalUsesActualImplementation(t *testing.T) {
 	s, err := NewSession(newTestServices(t), SessionOptions{Model: fakeModel()})
 	if err != nil {

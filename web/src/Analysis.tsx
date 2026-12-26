@@ -70,6 +70,7 @@ function selectTools(current: string[], names: string[], enabled: boolean) {
   if (!selected.has('save_report')) selected.delete('apply_patch')
   if (enabled && names.includes('spawn_agent')) selected.add('wait_agent')
   if (enabled && names.includes('cache_result')) selected.add('read_artifact')
+  if (!selected.has('read_artifact')) selected.delete('cache_result')
   return [...selected]
 }
 

@@ -115,6 +115,9 @@ func (s *Session) ConfigureCodingToolsWithSearch(cfg analysis.CodingConfig, ui r
 	if !slices.Contains(c.cfg.Tools, "save_report") {
 		c.cfg.Tools = slices.DeleteFunc(c.cfg.Tools, func(n string) bool { return n == "apply_patch" })
 	}
+	if !slices.Contains(c.cfg.Tools, "read_artifact") {
+		c.cfg.Tools = slices.DeleteFunc(c.cfg.Tools, func(n string) bool { return n == "cache_result" })
+	}
 
 	if !r.allowsCodingSearch() {
 		c.match = nil

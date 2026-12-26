@@ -207,6 +207,9 @@ func (c Config) Validate() error {
 	if slices.Contains(c.Tools, "apply_patch") && !slices.Contains(c.Tools, "save_report") {
 		return fmt.Errorf("apply_patch requires save_report")
 	}
+	if slices.Contains(c.Tools, "cache_result") && !slices.Contains(c.Tools, "read_artifact") {
+		return fmt.Errorf("cache_result requires read_artifact")
+	}
 	if err := c.External.Validate(); err != nil {
 		return err
 	}

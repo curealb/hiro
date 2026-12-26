@@ -32,6 +32,7 @@ hiro analysis [--tools LIST] --tool NAME [--args JSON] ROOT
 ROOT 是只读样本目录。工具路径相对于 ROOT，不提供 Shell。
 --tools 以逗号分隔，仅替换本次会话的工具列表。
 --tool 仅调用一次本地工具，不启动模型。省略 --args 时使用 {}。
+缓存和产物 ID 仅在同一会话内可用。单次调用需保留结果时请使用 save_report。
 --skill 手动调用已启用的 Skill。模型首次接收片段前会请求确认。
 省略问题进入交互模式。可用 /tools、/skills、/skill 来源:名称 [问题]、/exit。
 
@@ -86,6 +87,9 @@ func (a *analysisArgs) parse(args []string) error {
 	if a.tool != "" {
 		if a.question != "" || a.skill != "" || a.model != "" {
 			return errors.New("--tool 仅限离线工具调用，请移除问题、--skill 和 --model")
+		}
+		if a.tool == "cache_result" || a.tool == "read_artifact" {
+			return fmt.Errorf("%s 需要同一会话内的产物 ID。请在交互分析中使用缓存，或用 --tool save_report 保存具名报告", a.tool)
 		}
 		if a.params == "" {
 			a.params = "{}"
