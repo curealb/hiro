@@ -74,3 +74,119 @@ func TestPostTurnMemoryHooksUpdateSessionAndProjectMemoryInMultiTierMode(t *test
 		t.Fatalf("expected project MEMORY.md updated with hook_fact.md, got ok=%v err=%v content=%q", ok, err, ep.Content)
 	}
 }
+
+func TestMemoryOwnerReplacement(t *testing.T) {
+	s, err := NewSession(newTestServicesSmallKeep(t), SessionOptions{Model: fakeModel(), NoSession: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.SetSessionMemoryConfig(memory.SessionMemoryConfig{InitTokens: 1})
+	s.SetAutoMemoryHooks(true)
+	old := s.SessionMemoryStore()
+	first := s.Inner()
+	stop := &agent.AssistantMessage{Role: agent.RoleAssistant, StopReason: ai.StopReasonStop}
+	run := func(marker string) {
+		t.Helper()
+		appendUser(t, s, marker)
+		appendAsst(t, s, "done")
+		s.SetMemoryCompleter(memory.ExtractCompleterFunc(func(_ context.Context, system, prompt string) (string, error) {
+			if !strings.Contains(prompt, marker) {
+				t.Errorf("missing current marker %s in %s", marker, prompt)
+			}
+			if strings.Contains(system, "rolling session-memory") {
+				if marker == "new-session" && strings.Contains(prompt, "previous-session") {
+					t.Error("old notes leaked")
+				}
+				return "# Session Title\n" + marker, nil
+			}
+			return `{"memories":[{"filename":"` + marker + `.md","body":"saved"}]}`, nil
+		}))
+		if !s.TriggerPostTurnMemoryJobs(stop) {
+			t.Fatal("no job")
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		defer cancel()
+		if err := s.WaitPostTurnMemoryJobs(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if notes, ok, err := s.ReadSessionMemory(); err != nil || !ok || !strings.Contains(notes, marker) {
+			t.Fatalf("notes = %q, %v", notes, err)
+		}
+		if ep, ok, err := s.ProjectMemoryStore().ReadEntrypoint(); err != nil || !ok || !strings.Contains(ep.Content, marker+".md") {
+			t.Fatalf("project index = %v, %v", ep, err)
+		}
+	}
+	run("previous-session")
+	before, _, _ := old.Read()
+	if err := s.NewSession(""); err != nil {
+		t.Fatal(err)
+	}
+	run("new-session")
+	s.ReplaceInner(first)
+	if after, _, err := s.ReadSessionMemory(); err != nil || before != after {
+		t.Fatalf("old notes changed: %q, %v", after, err)
+	}
+}
+
+func TestMemoryReplacementDrainsCancelledPass(t *testing.T) {
+	for _, block := range []string{"session", "project"} {
+		t.Run(block, func(t *testing.T) {
+			s, err := NewSession(newTestServicesSmallKeep(t), SessionOptions{Model: fakeModel(), NoSession: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			s.SetAutoMemoryHooks(true)
+			s.SetSessionMemoryConfig(memory.SessionMemoryConfig{InitTokens: 1})
+			appendUser(t, s, "data")
+			appendAsst(t, s, "done")
+			old := s.SessionMemoryStore()
+			started := make(chan struct{})
+			done := make(chan struct{})
+			s.SetMemoryCompleter(memory.ExtractCompleterFunc(func(ctx context.Context, system, _ string) (string, error) {
+				session := strings.Contains(system, "rolling session-memory")
+				if session && block == "project" {
+					return "", nil
+				}
+				close(started)
+				defer close(done)
+				select {
+				case <-ctx.Done():
+				case <-time.After(3 * time.Second):
+					t.Error("old pass not cancelled")
+				}
+				if session {
+					return "# Session Title\nlate notes", nil
+				}
+				return `{"memories":[{"filename":"late.md","body":"late topic"}]}`, nil
+			}))
+			stop := &agent.AssistantMessage{Role: agent.RoleAssistant, StopReason: ai.StopReasonStop}
+			if !s.TriggerPostTurnMemoryJobs(stop) {
+				t.Fatal("no job")
+			}
+			select {
+			case <-started:
+			case <-time.After(3 * time.Second):
+				t.Fatal("job did not start")
+			}
+			if err := s.NewSession(""); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-done:
+			default:
+				t.Fatal("old job still running")
+			}
+			if _, ok, err := old.Read(); err != nil || ok {
+				t.Fatalf("old notes were changed: %v", err)
+			}
+			if _, ok, err := s.ReadSessionMemory(); err != nil || ok {
+				t.Fatalf("new notes were changed: %v", err)
+			}
+			if _, ok, err := s.ProjectMemoryStore().ReadEntrypoint(); err != nil || ok {
+				t.Fatalf("project memory was changed: %v", err)
+			}
+		})
+	}
+}

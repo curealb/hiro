@@ -193,6 +193,9 @@ func (u *SessionMemoryUpdater) Update(
 	}
 	updated = TruncateSessionMemory(updated, MaxSessionMemoryBytes)
 
+	if err := ctx.Err(); err != nil {
+		return SessionMemoryUpdateResult{}, err
+	}
 	if err := u.Store.Write(updated + "\n"); err != nil {
 		return SessionMemoryUpdateResult{}, err
 	}

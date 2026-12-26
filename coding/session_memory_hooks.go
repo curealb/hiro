@@ -8,14 +8,12 @@ import (
 
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
-	"github.com/Pi-in-Go/PiG/coding/extension"
 	icodingagent "github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/memory"
 )
 
 // sessionStreamCompleter adapts the Session's active model and provider streamFn
-// to memory.ExtractCompleter and records background memory token usage onto the
-// parent session via AppendUsage.
+// to memory.ExtractCompleter and records usage on the owning log.
 type sessionStreamCompleter struct {
 	session  *Session
 	streamFn agent.StreamFn
@@ -54,14 +52,16 @@ func (c sessionStreamCompleter) CompleteExtraction(ctx context.Context, systemPr
 	if final.StopReason == ai.StopReasonError {
 		return "", errors.New(strings.TrimSpace(final.ErrorMessage))
 	}
-	if final.Usage.TotalTokens > 0 && c.session.inner.Load() != nil {
-		_, _ = c.session.AppendUsage(extension.UsageRecord{
-			Kind:     "memory",
-			Provider: final.Provider,
-			Model:    final.Model,
-			Usage:    final.Usage,
-			Note:     c.note,
-		})
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if in := c.session.inner.Load(); final.Usage.TotalTokens > 0 && in != nil {
+		// A session switch can cancel a producer waiting on a full event queue.
+		if entry, err := in.AppendUsage("memory", final.Provider, final.Model, final.Usage, c.note); err == nil {
+			if stored, ok := in.GetEntry(entry.ID); ok {
+				c.session.enqueueEvent(&synchronousSessionEvent{AgentEvent: agent.EntryAppendedEvent{Entry: stored.Raw()}}, ctx.Done())
+			}
+		}
 	}
 	var out strings.Builder
 	for _, block := range final.Content {
@@ -94,13 +94,13 @@ func (s *Session) SetSessionMemoryConfig(cfg memory.SessionMemoryConfig) {
 	s.compactMu.Unlock()
 }
 
-func (s *Session) ensureSessionMemoryUpdater() *memory.SessionMemoryUpdater {
+func (s *Session) ensureSessionMemoryUpdater() (*icodingagent.Session, *memory.SessionMemoryUpdater) {
 	s.compactMu.Lock()
 	defer s.compactMu.Unlock()
 	if s.sessionMemoryUpdater == nil {
 		s.sessionMemoryUpdater = memory.NewSessionMemoryUpdater(s.SessionMemoryStore(), memory.DefaultSessionMemoryConfig())
 	}
-	return s.sessionMemoryUpdater
+	return s.inner.Load(), s.sessionMemoryUpdater
 }
 
 func (s *Session) resolveMemoryCompleter(note string) memory.ExtractCompleter {
@@ -116,7 +116,7 @@ func (s *Session) resolveMemoryCompleter(note string) memory.ExtractCompleter {
 // UpdateSessionMemoryAuto checks rolling SessionMemory thresholds on the current
 // branch projection and updates <sessionID>.md when due.
 func (s *Session) UpdateSessionMemoryAuto(ctx context.Context, completer memory.ExtractCompleter) (memory.SessionMemoryUpdateResult, error) {
-	in := s.inner.Load()
+	in, updater := s.ensureSessionMemoryUpdater()
 	if in == nil {
 		return memory.SessionMemoryUpdateResult{Skipped: true, SkipReason: "no_session"}, nil
 	}
@@ -125,7 +125,7 @@ func (s *Session) UpdateSessionMemoryAuto(ctx context.Context, completer memory.
 	}
 	proj := in.BuildSessionProjection()
 	currentTokens := estimateMessagesTokens(proj.Messages)
-	return s.ensureSessionMemoryUpdater().Update(ctx, proj.Messages, currentTokens, completer)
+	return updater.Update(ctx, proj.Messages, currentTokens, completer)
 }
 
 // TriggerPostTurnMemoryJobs schedules non-blocking background SessionMemory
@@ -139,33 +139,29 @@ func (s *Session) TriggerPostTurnMemoryJobs(message *agent.AssistantMessage) boo
 	if !s.autoMemoryHooks.Load() && s.CompactionStrategy() != icodingagent.CompactionStrategyMultiTier {
 		return false
 	}
-	if s.inner.Load() == nil {
+	s.compactMu.Lock()
+	if s.memoryPauses != 0 || s.inner.Load() == nil {
+		s.compactMu.Unlock()
 		return false
 	}
-	// Single-flight guard: if a previous post-turn memory pass is still running,
-	// skip spawning a duplicate goroutine.
-	if !s.memoryBgRunning.CompareAndSwap(false, true) {
+	if s.memoryBgDone != nil {
+		s.compactMu.Unlock()
 		s.observeMaintenance(s.memoryCheckpoint("memory_busy"))
 		return false
 	}
-
-	s.compactMu.Lock()
-	if s.memoryBgCtx == nil {
-		s.memoryBgCtx, s.memoryBgCancel = context.WithCancel(context.Background())
-	}
-	bgCtx := s.memoryBgCtx
+	bgCtx, cancel := context.WithCancel(context.Background())
+	s.memoryBgCancel, s.memoryBgDone = cancel, make(chan struct{})
 	s.compactMu.Unlock()
 
-	if bgCtx.Err() != nil {
-		s.memoryBgRunning.Store(false)
-		return false
-	}
-
 	checkpoint := s.memoryCheckpoint("session_memory")
-	s.memoryBgWG.Add(1)
 	go func() {
-		defer s.memoryBgWG.Done()
-		defer s.memoryBgRunning.Store(false)
+		defer func() {
+			cancel()
+			s.compactMu.Lock()
+			close(s.memoryBgDone)
+			s.memoryBgDone, s.memoryBgCancel = nil, nil
+			s.compactMu.Unlock()
+		}()
 
 		start := time.Now()
 		notes, err := s.UpdateSessionMemoryAuto(bgCtx, s.resolveMemoryCompleter("session-memory"))
@@ -187,11 +183,12 @@ func (s *Session) TriggerPostTurnMemoryJobs(message *agent.AssistantMessage) boo
 // WaitPostTurnMemoryJobs waits for any in-flight background memory jobs to
 // finish or for ctx to be cancelled.
 func (s *Session) WaitPostTurnMemoryJobs(ctx context.Context) error {
-	done := make(chan struct{})
-	go func() {
-		s.memoryBgWG.Wait()
-		close(done)
-	}()
+	s.compactMu.Lock()
+	done := s.memoryBgDone
+	s.compactMu.Unlock()
+	if done == nil {
+		return nil
+	}
 	select {
 	case <-done:
 		return nil
@@ -200,11 +197,33 @@ func (s *Session) WaitPostTurnMemoryJobs(ctx context.Context) error {
 	}
 }
 
-func (s *Session) cancelMemoryJobs() {
+// Prevent admission before cancelling and joining the old log's work. Never
+// hold the session or compaction lock while waiting for a provider.
+func (s *Session) pauseMemoryJobs() {
 	s.compactMu.Lock()
-	cancel := s.memoryBgCancel
+	s.memoryPauses++
+	cancel, done := s.memoryBgCancel, s.memoryBgDone
 	s.compactMu.Unlock()
 	if cancel != nil {
 		cancel()
+		<-done
+	}
+}
+
+func (s *Session) resumeMemoryJobs() {
+	s.compactMu.Lock()
+	s.memoryPauses--
+	s.compactMu.Unlock()
+}
+
+// Bind the log and both incremental cursors together, preserving only the
+// user's thresholds. A new log can have the same ID or length as the old one.
+func (s *Session) replaceMemoryOwner(in *icodingagent.Session) {
+	s.compactMu.Lock()
+	defer s.compactMu.Unlock()
+	s.inner.Store(in)
+	s.memoryExtractor = nil
+	if old := s.sessionMemoryUpdater; old != nil {
+		s.sessionMemoryUpdater = memory.NewSessionMemoryUpdater(s.SessionMemoryStore(), old.Config)
 	}
 }

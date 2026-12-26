@@ -289,6 +289,9 @@ func (e *Extractor) Extract(ctx context.Context, messages []agent.AgentMessage, 
 	if err != nil {
 		return ExtractResult{Examined: len(delta)}, err
 	}
+	if err := ctx.Err(); err != nil {
+		return ExtractResult{Examined: len(delta)}, err
+	}
 	written, err := ApplyExtractedMemories(e.store, items)
 	if err != nil {
 		return ExtractResult{Examined: len(delta), WrittenFiles: written}, err

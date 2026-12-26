@@ -208,10 +208,9 @@ type Session struct {
 	sessionMemoryUpdater    *memory.SessionMemoryUpdater  // rolling per-session memory updater (lazy init)
 	memoryCompleter         memory.ExtractCompleter       // optional completer override for background memory jobs
 	autoMemoryHooks         atomic.Bool                   // explicitly enable post-turn background memory jobs
-	memoryBgCtx             context.Context               // session-scoped background context for memory jobs
-	memoryBgCancel          context.CancelFunc            // cancels background memory jobs on Session.Close
-	memoryBgRunning         atomic.Bool                   // single-flight guard for post-turn memory goroutine
-	memoryBgWG              sync.WaitGroup                // tracks in-flight background memory goroutines
+	memoryBgCancel          context.CancelFunc            // active post-turn job, protected by compactMu
+	memoryBgDone            chan struct{}                 // nil while idle
+	memoryPauses            int                           // block admission during replacement or shutdown
 	subagentTasks           *subagent.TaskManager         // background subagent task manager (lazy init)
 	sandboxManager          *sandbox.Manager              // local lightweight bwrap/proxy sandbox manager
 	permissionApprover      *permissions.Approver         // tool-call permission & approval gate
@@ -1581,13 +1580,15 @@ func (s *Session) ReplaceInner(sess *icodingagent.Session) {
 	// to the startup project.
 	s.AbortCompaction()
 	s.AbortBranchSummary()
+	s.pauseMemoryJobs()
+	defer s.resumeMemoryJobs()
 	s.installCacheWarmer(sess, nil)
 	// Loadout hooks may call back into the session. Rebind after unlocking.
 	defer func() { _ = s.refreshCodingSearch(true) }()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	defer s.beginReplicatedChange()()
-	s.inner.Store(sess)
+	s.replaceMemoryOwner(sess)
 	// The messages of the session left are no message of the one installed: the numbering does not hold them.
 	s.messageSeqs.reset()
 	// upstream: runner.ts:889-891. Extensions see the log the Session now owns, and nothing keeps the replaced one alive.
@@ -1673,6 +1674,7 @@ func (s *Session) EmitSessionShutdownTransition(reason, targetSessionFile string
 // a partial dispose. The Agent runs on its own goroutine here, so the Session
 // disconnects and invalidates before it aborts the Agent.
 func (s *Session) Dispose() {
+	s.pauseMemoryJobs()
 	s.historyBuilder.Close()
 	if s.detachAgentEvents != nil {
 		s.detachAgentEvents()
@@ -1717,7 +1719,7 @@ func (s *Session) Close() error {
 	s.AbortCompaction()
 	s.AbortBranchSummary()
 	s.cancelSubagentTasks()
-	s.cancelMemoryJobs()
+	s.pauseMemoryJobs()
 	s.closeCacheWarming()
 	s.closeOnce.Do(func() {
 		if s.detachModelObserver != nil {
