@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Pi-in-Go/PiG/ai"
 )
@@ -22,7 +23,7 @@ type deepSeekModel struct {
 	} `json:"effort"`
 }
 
-func (info deepSeekModel) apply(model *ai.Model) {
+func (info deepSeekModel) apply(model *ai.Model) bool {
 	if info.ContextWindow > 0 {
 		model.Capabilities.ContextWindow = info.ContextWindow
 	}
@@ -44,18 +45,57 @@ func (info deepSeekModel) apply(model *ai.Model) {
 	if highest != "" {
 		model.ThinkingLevelMap = levels
 		model.Capabilities.MaxThinking = ai.ThinkingLevel(highest)
+		model.Capabilities.DefaultThinking = ""
 		if levels[info.Effort.Default] != nil {
 			model.Capabilities.DefaultThinking = info.Effort.Default
 		}
 	}
+	return highest != "" || info.ContextWindow > 0 || info.MaxOutputTokens > 0
+}
+
+// Restore only the four capability fields on today's built-ins. Entries
+// from the old public catalog carry LastModified and are not API responses.
+func cachedDeepSeekModels(stored *ai.ModelsStoreEntry) []ai.AnyModel {
+	if stored == nil || stored.LastModified != nil {
+		return nil
+	}
+	var cached []ai.AnyModel
+	for _, item := range stored.Models {
+		m, ok := item.(*ai.Model)
+		if !ok || m.ProviderID() != "deepseek" {
+			continue
+		}
+		generated, ok := ai.LookupModelExact("deepseek/" + m.ID)
+		if !ok {
+			continue
+		}
+		model := generated.ToModel()
+		info := deepSeekModel{ContextWindow: m.Capabilities.ContextWindow, MaxOutputTokens: m.Capabilities.MaxOutputTokens}
+		info.Effort.Levels, info.Effort.Default = ai.GetSupportedThinkingLevels(m), m.Capabilities.DefaultThinking
+		if info.apply(model) {
+			cached = append(cached, model)
+		}
+	}
+	return cached
 }
 
 func refreshDeepSeekModels(overlay *remoteCatalogOverlay, refresh ai.RefreshModelsContext) error {
 	base := strings.TrimRight(refresh.BaseURL, "/")
 	if base != "https://api.deepseek.com" && base != "https://api.deepseek.com/v1" {
-		return nil
+		_, err := refresh.Publish(ai.ModelsPublication{Update: func() { overlay.set(nil) }})
+		return err
+	}
+	stored := refresh.Stored
+	cached := cachedDeepSeekModels(stored)
+	published, err := refresh.Publish(ai.ModelsPublication{Update: func() { overlay.set(cached) }})
+	if err != nil || !published {
+		return err
 	}
 	if !refresh.AllowNetwork || refresh.Credential == nil || refresh.Credential.Key == "" {
+		return nil
+	}
+	if len(cached) > 0 && stored.CheckedAt != nil && (refresh.Force == nil || !*refresh.Force) &&
+		time.Since(time.UnixMilli(int64(*stored.CheckedAt))) < RemoteCatalogRefreshInterval {
 		return nil
 	}
 	req, err := http.NewRequestWithContext(refresh.Signal, http.MethodGet, base+"/models", nil)
@@ -81,17 +121,19 @@ func refreshDeepSeekModels(overlay *remoteCatalogOverlay, refresh ai.RefreshMode
 		return err
 	}
 	var models []ai.AnyModel
-	for _, model := range builtinChatModels("deepseek") {
+	for _, item := range mergeRemoteCatalogModels(ai.AnyModels(builtinChatModels("deepseek")), cached) {
+		model := *item.(*ai.Model)
 		for _, info := range list.Data {
-			if info.ID == model.ID {
-				info.apply(model)
-				models = append(models, model)
+			if info.ID == model.ID && info.apply(&model) {
+				models = append(models, &model)
 				break
 			}
 		}
 	}
 	if len(models) > 0 {
-		_, err = refresh.Publish(ai.ModelsPublication{Update: func() { overlay.set(models) }})
+		models = mergeRemoteCatalogModels(cached, models)
+		entry := &ai.ModelsStoreEntry{Models: models, CheckedAt: new(float64(time.Now().UnixMilli()))}
+		_, err = refresh.Publish(ai.ModelsPublication{Persist: entry, Update: func() { overlay.set(models) }})
 	}
 	return err
 }
