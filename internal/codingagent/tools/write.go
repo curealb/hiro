@@ -10,6 +10,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/editguard"
 	"github.com/Pi-in-Go/PiG/internal/nodefs"
 )
 
@@ -23,8 +24,9 @@ type writeParams struct {
 // WriteOperations delegates file creation. Each callback completes before the mutation queue advances.
 // Ports packages/coding-agent/src/core/tools/write.ts.
 type WriteOperations struct {
-	WriteFile func(string, string) error
-	Mkdir     func(string) error
+	OpenGuarded editguard.OpenGuarded
+	WriteFile   func(string, string) error
+	Mkdir       func(string) error
 }
 
 // WriteTool creates or overwrites files.
@@ -38,7 +40,7 @@ func (t *WriteTool) operations() WriteOperations {
 	if t.Operations != nil {
 		return *t.Operations
 	}
-	return WriteOperations{WriteFile: writeFileString, Mkdir: func(path string) error { return os.MkdirAll(path, 0o755) }}
+	return WriteOperations{WriteFile: writeFileString, OpenGuarded: openLocalGuarded, Mkdir: func(path string) error { return os.MkdirAll(path, 0o755) }}
 }
 
 // writeFileString is os.WriteFile(path, []byte(content), 0o644) without copying content: File.WriteString writes the string's bytes.
@@ -158,7 +160,7 @@ func (t *WriteTool) Execute(ctx context.Context, _ string, rawParams json.RawMes
 			failure = "Operation aborted"
 			return nil
 		}
-		if err := writeGuarded(ctx, path, p.Content, true, ops.WriteFile); err != nil {
+		if err := writeGuarded(ctx, path, p.Content, true, nil, ops.WriteFile, ops.OpenGuarded); err != nil {
 			failure = NodeFSError(err, "open", path)
 			return nil
 		}

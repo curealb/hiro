@@ -335,20 +335,25 @@ func (t *ReadTool) Execute(ctx context.Context, _ string, rawParams json.RawMess
 		return result, nil
 	}
 	var result agent.AgentToolResult
+	g := guardFrom(ctx)
 	if src.stream != nil {
-		result, err = readStreamedTextResult(ctx, p, src.stream)
+		var stream io.Reader = src.stream
+		var commit func()
+		if g != nil {
+			stream, commit = g.cache.ObserveStream(path, stream)
+		}
+		result, err = readStreamedTextResult(ctx, p, stream)
+		if commit != nil && err == nil && !result.IsError {
+			commit()
+		}
 	} else {
 		result, err = readTextResult(p, data)
+		if g != nil && err == nil && !result.IsError {
+			g.cache.Observe(path, data)
+		}
 	}
 	if err != nil {
 		return agent.AgentToolResult{Content: []ai.ToolResultMessageContent{ai.TextContent{Text: err.Error()}}, Details: map[string]any{}, IsError: true, Thrown: true}, nil
-	}
-	if g := guardFrom(ctx); g != nil && !result.IsError {
-		if src.stream == nil {
-			g.cache.Observe(path, data)
-		} else {
-			_, _ = g.cache.RecordRead(path)
-		}
 	}
 	result.StructuredContent = readStructuredContent(result.Content)
 	return result, nil

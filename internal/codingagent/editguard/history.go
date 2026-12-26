@@ -46,6 +46,9 @@ type FileHistory struct {
 	versionByPath  map[string]int
 	checkpoints    []Checkpoint
 	live           bool
+	root           *os.Root
+	rootErr        error
+	liveCache      *FileStateCache
 	closed         bool
 }
 

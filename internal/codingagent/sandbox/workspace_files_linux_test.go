@@ -99,3 +99,63 @@ func TestWorkspaceFile(t *testing.T) {
 		t.Fatal("followed parent symlink to protected directory")
 	}
 }
+
+func TestWorkspaceGuardedFile(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "sub")
+	path := filepath.Join(sub, "file")
+	if err := os.MkdirAll(sub, 0700); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	ops, err := NewWorkspaceFile(root, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := ops.OpenGuarded(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("initial"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ops.OpenGuarded(path, true); !os.IsExist(err) {
+		t.Fatal("ignored exclusive create", err)
+	}
+	parent, err := OpenRewindParent(root, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer parent.Close()
+	if err := os.Link(path, filepath.Join(dir, "hardlink")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadRewindTarget(root, parent, path); err == nil {
+		t.Fatal("accepted hardlink")
+	}
+	if err := os.Remove(filepath.Join(dir, "hardlink")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(sub, filepath.Join(dir, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(".git", sub); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenRewindParent(root, path); err == nil {
+		t.Fatal("accepted protected parent link")
+	}
+	if _, err := ReadRewindTarget(root, parent, path); err == nil {
+		t.Fatal("mutated a moved directory")
+	}
+	if _, err := ops.OpenGuarded(path, false); err == nil {
+		t.Fatal("followed protected parent link")
+	}
+}

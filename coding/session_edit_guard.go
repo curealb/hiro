@@ -77,7 +77,10 @@ func (s *Session) RewindFiles(checkpointID string) ([]string, error) {
 		return nil, errors.New("rewind: read-only mode")
 	}
 	restored, err := hist.Rewind(checkpointID)
-	if cache := s.EditStateCache(); cache != nil {
+	// Live rewind updates its cache from the exact backup bytes while the
+	// history lock is still held. Reopening the path can race another edit.
+	if _, live := s.liveEditGuard(); live == nil {
+		cache := s.EditStateCache()
 		for _, p := range restored {
 			if _, e := cache.RecordWrite(p); errors.Is(e, os.ErrNotExist) {
 				cache.Forget(p)

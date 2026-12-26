@@ -53,6 +53,9 @@ func (w *WorkspaceFileOps) open(path string, flags int) (*os.File, error) {
 		if !before.Mode().IsRegular() {
 			return nil, os.ErrPermission
 		}
+		if flags&os.O_EXCL != 0 {
+			return nil, os.ErrExist
+		}
 		flags &^= os.O_CREATE
 	case !errors.Is(err, os.ErrNotExist):
 		return nil, err
@@ -98,4 +101,48 @@ func (w *WorkspaceFileOps) Mkdir(path string) error {
 		dir = next
 	}
 	return nil
+}
+
+// OpenRewindParent pins a directory for staging a replacement and renaming
+// or deleting a single leaf. Check the pinned directory by identity against
+// the same no-symlink, no-mount resolver used for normal workspace writes.
+func OpenRewindParent(root *os.Root, absolute string) (*os.Root, error) {
+	w, err := NewWorkspaceFile(root, absolute)
+	if err != nil {
+		return nil, err
+	}
+	dir := filepath.Dir(w.rel)
+	base, err := root.Open(".")
+	if err != nil {
+		return nil, err
+	}
+	defer base.Close()
+	pinned, err := openWorkspaceAt(base, dir, unix.O_PATH|unix.O_DIRECTORY)
+	if err != nil {
+		return nil, err
+	}
+	defer pinned.Close()
+	expected, err := pinned.Stat()
+	if err != nil {
+		return nil, err
+	}
+	parent, err := root.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	actual, err := parent.Stat(".")
+	if err != nil || !os.SameFile(expected, actual) {
+		parent.Close()
+		return nil, os.ErrPermission
+	}
+	return parent, nil
+}
+
+// readRewindTarget enforces the link count and type on the actual descriptor.
+func readRewindTarget(parent *os.Root, absolute string) ([]byte, error) {
+	w, err := NewWorkspaceFile(parent, absolute)
+	if err != nil || filepath.Base(w.rel) != w.rel {
+		return nil, os.ErrPermission
+	}
+	return w.ReadFile(absolute)
 }

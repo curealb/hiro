@@ -25,18 +25,26 @@ func WorkspaceFile(root *os.Root, absolute string) bool {
 	return err == nil
 }
 
-func NewWorkspaceFile(root *os.Root, absolute string) (*WorkspaceFileOps, error) {
+func workspacePath(root *os.Root, absolute string) (string, error) {
 	if root == nil || !filepath.IsAbs(absolute) || absolute != filepath.Clean(absolute) {
-		return nil, os.ErrPermission
+		return "", os.ErrPermission
 	}
 	rel, err := filepath.Rel(root.Name(), absolute)
 	if err != nil || rel == "." || !filepath.IsLocal(rel) {
-		return nil, os.ErrPermission
+		return "", os.ErrPermission
 	}
 	for part := range strings.SplitSeq(rel, string(filepath.Separator)) {
 		if slices.Contains(protectedNames, part) {
-			return nil, os.ErrPermission
+			return "", os.ErrPermission
 		}
+	}
+	return rel, nil
+}
+
+func NewWorkspaceFile(root *os.Root, absolute string) (*WorkspaceFileOps, error) {
+	rel, err := workspacePath(root, absolute)
+	if err != nil {
+		return nil, err
 	}
 	ops := &WorkspaceFileOps{root: root, path: absolute, rel: rel}
 	if err := ops.check(); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -62,6 +70,15 @@ func (w *WorkspaceFileOps) ReadFile(path string) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
+// OpenGuarded keeps the authorized descriptor open across validation and write.
+func (w *WorkspaceFileOps) OpenGuarded(path string, create bool) (*os.File, error) {
+	flags := os.O_RDWR
+	if create {
+		flags |= os.O_CREATE | os.O_EXCL
+	}
+	return w.open(path, flags)
+}
+
 func (w *WorkspaceFileOps) WriteFile(path, content string) error {
 	f, err := w.open(path, os.O_WRONLY|os.O_CREATE)
 	if err != nil {
@@ -72,4 +89,23 @@ func (w *WorkspaceFileOps) WriteFile(path, content string) error {
 		_, err = f.WriteString(content)
 	}
 	return errors.Join(err, f.Close())
+}
+
+// ReadRewindTarget also rejects a parent directory moved away while a
+// replacement was staged. Only the pinned parent can perform the mutation.
+func ReadRewindTarget(root, parent *os.Root, absolute string) ([]byte, error) {
+	now, err := OpenRewindParent(root, absolute)
+	if err != nil {
+		return nil, err
+	}
+	defer now.Close()
+	current, err := now.Stat(".")
+	if err != nil {
+		return nil, err
+	}
+	pinned, err := parent.Stat(".")
+	if err != nil || !os.SameFile(current, pinned) {
+		return nil, os.ErrPermission
+	}
+	return readRewindTarget(parent, absolute)
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/editguard"
 	"github.com/Pi-in-Go/PiG/internal/jsonstringify"
 	"github.com/Pi-in-Go/PiG/internal/nodefs"
 	"github.com/Pi-in-Go/PiG/internal/orderedjson"
@@ -30,9 +31,10 @@ type editParams struct {
 // EditOperations delegates file editing. Each callback completes before the mutation queue advances.
 // Ports packages/coding-agent/src/core/tools/edit.ts.
 type EditOperations struct {
-	ReadFile  func(string) ([]byte, error)
-	WriteFile func(string, string) error
-	Access    func(string) error
+	OpenGuarded editguard.OpenGuarded
+	ReadFile    func(string) ([]byte, error)
+	WriteFile   func(string, string) error
+	Access      func(string) error
 }
 
 // EditTool performs exact-text-replacement edits on files.
@@ -50,7 +52,7 @@ func (t *EditTool) operations() EditOperations {
 	if t.Operations != nil {
 		return *t.Operations
 	}
-	return EditOperations{ReadFile: nodefs.ReadFile, WriteFile: writeFileString, Access: accessReadWrite}
+	return EditOperations{ReadFile: nodefs.ReadFile, WriteFile: writeFileString, OpenGuarded: openLocalGuarded, Access: accessReadWrite}
 }
 
 func (t *EditTool) Name() string  { return "edit" }
@@ -291,8 +293,8 @@ func (t *EditTool) editLocked(ctx context.Context, absPath string, p editParams)
 		return editError("Operation aborted")
 	}
 	if g := guardFrom(ctx); g != nil {
-		if err := g.cache.ValidateBeforeEdit(absPath, false); err != nil {
-			return editError(err.Error())
+		if _, seen := g.cache.Get(absPath); !seen {
+			return editError(editguard.ErrNotReadBeforeEdit.Error())
 		}
 	}
 	ops := t.operations()
@@ -312,6 +314,9 @@ func (t *EditTool) editLocked(ctx context.Context, absPath string, p editParams)
 	data, err := ops.ReadFile(absPath)
 	if err != nil {
 		return editError(NodeFSError(err, "read", ""))
+	}
+	if g := guardFrom(ctx); g != nil && !g.cache.Matches(absPath, data) {
+		return editError(editguard.ErrFileModifiedExternally.Error())
 	}
 	if aborted() {
 		return editError("Operation aborted")
@@ -334,7 +339,7 @@ func (t *EditTool) editLocked(ctx context.Context, absPath string, p editParams)
 	if content != normalized {
 		final = bom + applyReplacementsToOriginal(content, applied.replacements)
 	}
-	if err := writeGuarded(ctx, absPath, final, false, ops.WriteFile); err != nil {
+	if err := writeGuarded(ctx, absPath, final, false, data, ops.WriteFile, ops.OpenGuarded); err != nil {
 		return editError(NodeFSError(err, "open", absPath))
 	}
 	if aborted() {
