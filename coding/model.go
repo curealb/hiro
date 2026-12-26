@@ -211,6 +211,7 @@ func modelFromEntry(entry icodingagent.ModelEntry, provider ai.Provider) *ai.Mod
 	model.Provider = provider
 	model.Capabilities = ai.ModelCapabilities{
 		MaxThinking:          thinkingMaxLevelForEntry(entry),
+		DefaultThinking:      entry.DefaultThinking,
 		SupportsImages:       slices.Contains(entry.Input, "image"),
 		SupportsToolUse:      true,
 		ContextWindow:        entry.ContextWindow,

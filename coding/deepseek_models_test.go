@@ -54,7 +54,10 @@ func TestDeepSeekModelRefresh(t *testing.T) {
 	}
 	t.Cleanup(reopened.Close)
 	restored := reopened.ModelRuntime()
-	cached := restored.GetModel("deepseek", model.ID)
+	cached, err := BuildModel("deepseek/"+model.ID, reopened)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if cached.Capabilities.DefaultThinking != ai.ThinkingMedium || !slices.Equal(ai.GetSupportedThinkingLevels(cached), want) {
 		t.Fatal("offline startup lost the cached effort metadata")
 	}
