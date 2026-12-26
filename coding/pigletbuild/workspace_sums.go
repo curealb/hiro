@@ -75,7 +75,7 @@ func completeWorkspaceSums(ctx context.Context, source pigSource, goToolchain to
 	if len(tags) > 0 {
 		args = append(args, "-tags", strings.Join(tags, ","))
 	}
-	cmd := source.goCommand(ctx, goToolchain, append(args, "./cmd/pig")...)
+	cmd := source.goCommand(ctx, goToolchain, append(args, source.mainPackage())...)
 	cmd.Env = append(cmd.Env, "GOWORK="+scratchWorkPath)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

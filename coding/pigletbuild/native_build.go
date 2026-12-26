@@ -175,7 +175,7 @@ func buildNativeArtifact(ctx context.Context, source pigSource, p *piglet.Piglet
 	if len(stripTags) > 0 && !buildprogress.Enabled(ctx) {
 		_, _ = fmt.Fprintf(stdout, "compiling out stripped built-ins: %s\n", strings.Join(stripTags, ","))
 	}
-	buildArgs := buildprogress.ToolArgs(ctx, "go", pigletBinaryBuildArgs(abary, opts.Version, overlayPath, stripTags))
+	buildArgs := buildprogress.ToolArgs(ctx, "go", source.pigletBinaryBuildArgs(abary, opts.Version, overlayPath, stripTags))
 	cmd := source.goCommand(ctx, goToolchain, buildArgs...)
 	// A Piglet Binary links statically unless the user chose CGO_ENABLED or the build has cgo sources.
 	cmd.Env = staticPigletBuildEnv(ctx, source, goToolchain, cmd, overlayPath, stripTags, host)
@@ -282,7 +282,7 @@ func writeBuildOverlay(dir, sourceRoot string, built []stagedCell, fused []fused
 // drop the symbol table and DWARF (Go stack traces come from pclntab, so panics
 // stay legible and only debugger attachment is given up), and -trimpath keeps
 // absolute build paths out of a redistributable artifact.
-func pigletBinaryBuildArgs(outPath, version, overlayPath string, stripTags []string) []string {
+func (source pigSource) pigletBinaryBuildArgs(outPath, version, overlayPath string, stripTags []string) []string {
 	ld := []string{"-s", "-w"}
 	if v := strings.TrimSpace(version); v != "" {
 		ld = append(ld, "-X github.com/Pi-in-Go/PiG/coding/cli.PigletBinaryVersion="+v)
@@ -294,7 +294,7 @@ func pigletBinaryBuildArgs(outPath, version, overlayPath string, stripTags []str
 	if len(stripTags) > 0 {
 		args = append(args, "-tags", strings.Join(stripTags, ","))
 	}
-	return append(args, "-o", outPath, "./cmd/pig")
+	return append(args, "-o", outPath, source.mainPackage())
 }
 
 type stagedCell struct {

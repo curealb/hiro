@@ -262,14 +262,15 @@ func Frontend() frontend.Frontend { return member{} }
 
 func TestPigletBinaryBuildArgsBakesReleaseVersionOnly(t *testing.T) {
 	t.Parallel()
-	bare := pigletBinaryBuildArgs("/tmp/pig-x", "", "", nil)
+	source := pigSource{Root: t.TempDir()}
+	bare := source.pigletBinaryBuildArgs("/tmp/pig-x", "", "", nil)
 	if strings.Contains(strings.Join(bare, " "), "github.com/Pi-in-Go/PiG/coding/cli.PigletBinaryVersion") {
 		t.Fatalf("no release version should bake no version: %v", bare)
 	}
 	if bare[0] != "build" || bare[len(bare)-1] != "./cmd/pig" {
 		t.Fatalf("unexpected build args: %v", bare)
 	}
-	baked := pigletBinaryBuildArgs("/tmp/pig-x", "1.2.3", "/tmp/overlay.json", nil)
+	baked := source.pigletBinaryBuildArgs("/tmp/pig-x", "1.2.3", "/tmp/overlay.json", nil)
 	joined := strings.Join(baked, " ")
 	if strings.Contains(joined, "DefaultUpdateURL") {
 		t.Fatalf("build baked a publication endpoint: %v", baked)
@@ -281,8 +282,9 @@ func TestPigletBinaryBuildArgsBakesReleaseVersionOnly(t *testing.T) {
 
 func TestPigletBinaryBuildArgsDisablesAutomaticVCSStamping(t *testing.T) {
 	t.Parallel()
+	source := pigSource{Root: t.TempDir()}
 	for _, version := range []string{"", "1.2.3"} {
-		args := pigletBinaryBuildArgs("/tmp/pig-x", version, "", nil)
+		args := source.pigletBinaryBuildArgs("/tmp/pig-x", version, "", nil)
 		if !slices.Contains(args, "-buildvcs=false") {
 			t.Fatalf("version %q: build did not disable automatic VCS stamping: %v", version, args)
 		}
@@ -293,8 +295,9 @@ func TestPigletBinaryBuildArgsDisablesAutomaticVCSStamping(t *testing.T) {
 // symbols or absolute build paths regardless of whether a release version is set.
 func TestPigletBinaryBuildArgsStripsAndTrims(t *testing.T) {
 	t.Parallel()
+	source := pigSource{Root: t.TempDir()}
 	for _, version := range []string{"", "1.2.3"} {
-		joined := strings.Join(pigletBinaryBuildArgs("/tmp/pig-x", version, "", nil), " ")
+		joined := strings.Join(source.pigletBinaryBuildArgs("/tmp/pig-x", version, "", nil), " ")
 		if !strings.Contains(joined, "-trimpath") {
 			t.Fatalf("version %q: build did not trim paths: %s", version, joined)
 		}

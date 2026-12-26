@@ -71,7 +71,7 @@ func buildNeedsCgo(ctx context.Context, source pigSource, goToolchain toolchain.
 	if len(tags) > 0 {
 		args = append(args, "-tags", strings.Join(tags, ","))
 	}
-	cmd := source.goCommand(ctx, goToolchain, append(args, "./cmd/pig")...)
+	cmd := source.goCommand(ctx, goToolchain, append(args, source.mainPackage())...)
 	cmd.Env = append(cmd.Env, "CGO_ENABLED=1")
 	out, err := goOutput(cmd)
 	if err != nil {

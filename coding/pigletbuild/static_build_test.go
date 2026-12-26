@@ -110,8 +110,9 @@ func TestBuildNeedsCgoListsNonStandardCgoPackages(t *testing.T) {
 		want  bool
 	}{
 		{"pure Go with net and os/user", map[string]string{"cmd/pig/main.go": "package main\nimport (_ \"net\"; _ \"os/user\")\nfunc main() {}\n"}, false},
-		{"cgo dependency", map[string]string{
-			"cmd/pig/main.go":  "package main\nimport _ \"example.com/m/dep\"\nfunc main() {}\n",
+		{"Hiro entry point with cgo dependency", map[string]string{
+			"cmd/pig/main.go":  "package main\nfunc main() {}\n",
+			"cmd/hiro/main.go": "package main\nimport _ \"example.com/m/dep\"\nfunc main() {}\n",
 			"dep/dep.go":       "package dep\n// int one(void) { return 1; }\nimport \"C\"\nfunc One() int { return int(C.one()) }\n",
 			"dep/dep_other.go": "package dep\n",
 		}, true},

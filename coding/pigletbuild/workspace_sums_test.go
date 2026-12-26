@@ -181,7 +181,7 @@ func TestBuildNativeArtifactCompletesWorkspaceChecksumsOffline(t *testing.T) {
 	}
 	source := pigSource{Root: w.root}
 	goToolchain := toolchain.GoToolchain{Command: "go"}
-	plain := source.goCommand(context.Background(), goToolchain, pigletBinaryBuildArgs(filepath.Join(t.TempDir(), "pig"), "", overlayPath, nil)...)
+	plain := source.goCommand(context.Background(), goToolchain, source.pigletBinaryBuildArgs(filepath.Join(t.TempDir(), "pig"), "", overlayPath, nil)...)
 	if output, err := plain.CombinedOutput(); err == nil || !strings.Contains(string(output), "updates to go.sum needed") {
 		t.Fatalf("fixture does not need a workspace-only checksum: err=%v\n%s", err, output)
 	}

@@ -56,6 +56,7 @@ func TestBakePigletKeepsStrip(t *testing.T) {
 // the effective strip list's build tags to go build, and none without one.
 func TestPigletBinaryBuildArgsPassStripTags(t *testing.T) {
 	t.Parallel()
+	source := pigSource{Root: t.TempDir()}
 	p, err := piglet.ParseBytes([]byte("name: lean\nstrip:\n  tools: [grep]\n  extensions: [mcp, llama.cpp]\n  apis: [bedrock-converse-stream]\n  features: [themes, node-extensions]\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -65,11 +66,11 @@ func TestPigletBinaryBuildArgsPassStripTags(t *testing.T) {
 	if !slices.Equal(tags, want) {
 		t.Fatalf("BuildTags = %v, want %v", tags, want)
 	}
-	args := pigletBinaryBuildArgs("/tmp/pig-x", "", "", tags)
+	args := source.pigletBinaryBuildArgs("/tmp/pig-x", "", "", tags)
 	if i := slices.Index(args, "-tags"); i < 0 || args[i+1] != strings.Join(want, ",") || args[len(args)-1] != "./cmd/pig" {
 		t.Fatalf("build args = %v, want -tags %s before the package", args, strings.Join(want, ","))
 	}
-	if slices.Contains(pigletBinaryBuildArgs("/tmp/pig-x", "", "", (&piglet.Piglet{}).Strip.BuildTags()), "-tags") {
+	if slices.Contains(source.pigletBinaryBuildArgs("/tmp/pig-x", "", "", (&piglet.Piglet{}).Strip.BuildTags()), "-tags") {
 		t.Fatal("a Piglet without a strip list builds with tags")
 	}
 }

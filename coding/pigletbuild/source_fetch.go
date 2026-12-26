@@ -259,6 +259,15 @@ func (s pigSource) buildEnv(env []string) []string {
 	return sourceBuildEnv(s.Root, env)
 }
 
+// mainPackage selects the same entry point for dependency probes and the
+// final build. Upstream PiG releases still use cmd/pig.
+func (s pigSource) mainPackage() string {
+	if info, err := os.Stat(filepath.Join(s.Root, "cmd", "hiro")); err == nil && info.IsDir() {
+		return "./cmd/hiro"
+	}
+	return "./cmd/pig"
+}
+
 // goCommand runs the go command in this source tree with its build environment.
 func (s pigSource) goCommand(ctx context.Context, goToolchain toolchain.GoToolchain, args ...string) *exec.Cmd {
 	cmd := linkerexec.CommandContext(ctx, goToolchain.Command, args...)
