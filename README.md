@@ -82,6 +82,8 @@ GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
 
 在「设置 → 账号」中登录提供商或填写 API Key。使用 ChatGPT 账号时，选择「OpenAI Codex → 登录」。通过 SSH 或 VS Code 转发端口时，推荐「设备码登录」。授权期间保持设置面板打开，切换设置页或关闭面板会取消登录。凭据保存在运行 Hiro 的主机上，登录完成后模型列表自动更新。
 
+如果运行 Hiro 的用户已在本机 Codex 中用 ChatGPT 登录，可选择「OpenAI Codex → 复用本机 Codex 登录」。Hiro 按请求只读使用 `$CODEX_HOME/auth.json`（默认 `~/.codex/auth.json`），只保存复用开关。登录过期时请先在 Codex 中刷新登录。点击「取消复用」可恢复 Hiro 原有的配置。如果登录只保存在系统钥匙串或另一台电脑上，请使用独立登录。
+
 在「设置 → 模型」中搜索并勾选要显示的模型，也可按提供商整组隐藏。这个选择只影响当前浏览器的模型菜单，已选模型和全局默认值保持不变。「关闭思考」关闭模型的额外推理，对话仍可正常使用。「通用 → 显示思考过程」只影响页面显示。
 
 加载内置 `/purge` 扩展后，在输入框发送 `/purge help` 可查看指令说明，`/purge status` 显示启用状态和模板路径，`/purge deepseek list` 标出当前模板。也可以在「设置 → DeepSeek」切换模板。将 Markdown 模板放进面板显示的目录后点刷新。

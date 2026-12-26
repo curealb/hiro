@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Check, ExternalLink, KeyRound, LogIn, Search } from 'lucide-react'
+import { Check, ExternalLink, KeyRound, Link2, LogIn, Search, Unlink } from 'lucide-react'
 import { readEvents, request } from './api'
 
-type Account = { id: string; name: string; oauth: boolean; apiKey: boolean; configured: boolean }
-type Login = { account: Account; kind: 'oauth' | 'api_key' }
+type Account = { id: string; name: string; oauth: boolean; apiKey: boolean; configured: boolean; localCodex?: boolean }
+type Login = { account: Account; kind: 'oauth' | 'api_key' | 'codex_local' | 'codex_unlink' }
 type Prompt = { type: 'select' | 'text' | 'secret' | 'manual_code'; message: string; placeholder?: string
   options?: {id: string; label: string; description?: string}[] }
 type AuthEvent =
@@ -42,10 +42,17 @@ export function Accounts({session,locked,showModels}: {session:string; locked:bo
       <div className="panel-note">{matches ? '没有匹配的提供商' : '正在加载…'}</div>}
     {matches?.map(account => <div className="account-row" key={account.id}>
       <div><strong>{nameOf(account)}</strong>
-        <div className="panel-note">{account.id}{account.configured && <span><Check size={12} />已配置</span>}</div>
+        <div className="panel-note">{account.id}{account.configured
+          ? <span><Check size={12} />{account.localCodex ? '复用本机登录' : '已配置'}</span>
+          : account.localCodex && <span>请刷新本机登录</span>}</div>
       </div>
       <div className="account-actions">
-        {account.oauth && <button className="secondary" disabled={locked} aria-label={'登录 ' + account.id}
+        {account.id === 'openai-codex' && account.oauth && (!account.localCodex || !account.configured) &&
+          <button className="secondary" disabled={locked} title="只读使用运行 Hiro 的主机上的 Codex 登录，由 Codex 负责刷新"
+            onClick={() => setLogin({account,kind:'codex_local'})}><Link2 size={14} />{account.localCodex ? '重新读取' : '复用本机 Codex 登录'}</button>}
+        {account.localCodex ? <button className="secondary" disabled={locked} title="恢复 Hiro 原有的账号配置"
+          onClick={() => setLogin({account,kind:'codex_unlink'})}><Unlink size={14} />取消复用</button> :
+          account.oauth && <button className="secondary" disabled={locked} aria-label={'登录 ' + account.id}
           onClick={() => setLogin({account,kind:'oauth'})}><LogIn size={14} />登录</button>}
         {account.apiKey && <button className="secondary" disabled={locked} aria-label={'配置 ' + account.id + ' API Key'}
           onClick={() => setLogin({account,kind:'api_key'})}><KeyRound size={14} />API Key</button>}
@@ -62,6 +69,7 @@ function AuthLink({url,label}: {url: string; label: string}) {
 function LoginForm({session,login,back,showModels}: {session:string; login:Login; back:()=>void; showModels:()=>void}) {
   const {account,kind} = login
   const provider = account.id
+  const local = kind === 'codex_local' || kind === 'codex_unlink'
   const [step,setStep] = useState<Step>({})
   const [event,setEvent] = useState<AuthEvent>()
   const [progress,setProgress] = useState('')
@@ -98,7 +106,10 @@ function LoginForm({session,login,back,showModels}: {session:string; login:Login
   return <section className="login-form">
     <strong>{nameOf(account)}</strong>
     {step.done ? step.error ? <div className="error" role="alert">{step.error}</div> :
-      <div role="status">{kind === 'oauth' ? '登录成功' : '配置已保存'}，可在模型设置中选择可用模型。</div> : <>
+      <div role="status">{kind === 'codex_local' ? '已复用本机 Codex 登录。凭据由 Codex 刷新，Hiro 保留原有账号配置。'
+        : kind === 'codex_unlink' ? '已取消复用，恢复 Hiro 原有的账号配置。'
+        : kind === 'oauth' ? '登录成功，可在模型设置中选择可用模型。' : '配置已保存，可在模型设置中选择可用模型。'}</div>
+      : local ? <div className="panel-note" role="status">正在更新登录设置…</div> : <>
       {account.configured && <div className="panel-note">完成后会更新此提供商已保存的凭据。</div>}
       {event?.type === 'device_code' && <>
         <div>在授权页面输入以下设备码，完成后此处会自动更新。</div>

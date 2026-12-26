@@ -10,6 +10,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding"
+	"github.com/Pi-in-Go/PiG/internal/codingagent"
 )
 
 type account struct {
@@ -18,6 +19,7 @@ type account struct {
 	OAuth      bool   `json:"oauth"`
 	APIKey     bool   `json:"apiKey"`
 	Configured bool   `json:"configured"`
+	LocalCodex bool   `json:"localCodex,omitempty"`
 }
 
 func (a *app) accounts(w http.ResponseWriter, r *http.Request) {
@@ -29,7 +31,16 @@ func (a *app) accounts(w http.ResponseWriter, r *http.Request) {
 		oauth := p.Auth.OAuth != nil && p.Auth.OAuth.Login != nil
 		key := p.Auth.APIKey != nil && p.Auth.APIKey.Login != nil
 		if oauth || key {
-			list = append(list, account{ID: p.ID, Name: p.Name, OAuth: oauth, APIKey: key, Configured: runtime.HasConfiguredAuth(p.ID)})
+			local := p.ID == "openai-codex" && codingagent.LocalCodexEnabled(a.agentDir)
+			configured := runtime.HasConfiguredAuth(p.ID)
+			if local && configured {
+				// The CLI can log out or rotate its token between model refreshes.
+				check, err := runtime.CheckAuth(r.Context(), p.ID)
+				configured = err == nil && check != nil
+			}
+			list = append(list, account{
+				ID: p.ID, Name: p.Name, OAuth: oauth, APIKey: key, Configured: configured, LocalCodex: local,
+			})
 		}
 	}
 	writeJSON(w, list)
@@ -53,7 +64,8 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	if in.Provider == "" || (in.Kind != ai.CredentialOAuth && in.Kind != ai.CredentialAPIKey) {
+	local := in.Provider == "openai-codex" && (in.Kind == "codex_local" || in.Kind == "codex_unlink")
+	if in.Provider == "" || (!local && in.Kind != ai.CredentialOAuth && in.Kind != ai.CredentialAPIKey) {
 		http.Error(w, "不支持的登录方式", http.StatusBadRequest)
 		return
 	}
@@ -67,6 +79,19 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	err := a.start(r.Header.Get("X-Hiro-Session"), "login", func(_ context.Context, s *coding.Session) error {
+		if local {
+			step := loginStep{Done: true}
+			if err := codingagent.SetLocalCodexEnabled(a.agentDir, in.Kind == "codex_local"); err != nil {
+				step.Error = err.Error()
+			} else {
+				result := s.ModelRuntime().Refresh(ctx, ai.ModelsRefreshOptions{Providers: []string{in.Provider}, AllowNetwork: new(false)})
+				if result.Aborted || result.Errors[in.Provider] != nil {
+					step.Error = "登录选择已保存，模型列表同步失败。请重启 Hiro。"
+				}
+			}
+			send(step)
+			return nil
+		}
 		interaction := ai.AuthInteraction{
 			Notify: func(event ai.AuthEvent) { send(loginStep{Event: event}) },
 			Prompt: func(promptCtx context.Context, prompt ai.AuthPrompt) (string, error) {

@@ -1265,7 +1265,11 @@ func (r *ModelRegistry) runtimeCredentialsLocked() *ai.RuntimeCredentials {
 	if credentials := r.runtimeCredentials.Load(); credentials != nil {
 		return credentials
 	}
-	credentials := ai.NewRuntimeCredentials(r.credentialStore)
+	store := r.credentialStore
+	if auth, ok := store.(*ai.AuthStorage); ok && filepath.Base(auth.Path()) == "auth.json" {
+		store = codexLoginStore{CredentialStore: auth, dir: filepath.Dir(auth.Path())}
+	}
+	credentials := ai.NewRuntimeCredentials(store)
 	r.runtimeCredentials.Store(credentials)
 	return credentials
 }
