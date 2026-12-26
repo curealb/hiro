@@ -92,7 +92,8 @@ GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
 ./bin/hiro analysis --tools ls,read,grep,save_report ./samples
 ```
 
-* `--model provider/id` 指定模型。`--tools` **替换**本次工具列表，`--tools ""` 禁用全部工具。
+* `--model provider/id` 指定模型。分析 CLI 依次采用模型单独设置、全局设置、供应商默认思考档位，均未指定时使用 `medium`，最终限制在模型支持的档位内。
+* `--tools` **替换**本次工具列表，`--tools ""` 禁用全部工具。
 
 * 交互时用 `/tools`、`/skills` 查看列表，用 `/skill builtin:analysis-report 整理已核实的结论` 调用技能，用 `/exit` 结束会话。手动调用技能需要启用 `load_skill`。
 
@@ -103,6 +104,8 @@ GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
 3. 输入问题。需要指定 Skill 时，在「手动调用技能」中选择一项再发送。
 
 各标签页共享当前分析会话。结束分析、切换主会话或停止服务会清除分析对话和临时选择。
+
+如果用户设置文件可解析但分析配置无效，「设置 → 分析」会显示警告和可编辑的默认值，点击保存后才覆盖旧配置。分析请求断线或报错时，页面会重新读取对应会话的状态，不自动重发任务。
 
 要为新建的 CLI 和 Web 分析会话**设置全局默认值**，在「设置 → 分析」选择工具和 Skills，调整读取限制、子代理配额和外部服务地址，点击「保存全局默认值」。配置写入用户 `settings.json` 的 `analysis` 字段，项目配置无法覆盖。
 
@@ -126,6 +129,8 @@ GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
 </details>
 
 **样本和报告分开存放。** `save_report` 在 `<AgentDir>/analysis/<随机目录>/` 下新建 `.md` 或 `.txt`。报告和临时片段可用 `read_artifact` 按本次会话的 ID 分段回读。正常关闭时清理自动暂存的片段，保留显式保存的报告。
+
+`cache_result` 需要同时启用 `read_artifact`。单次 `analysis --tool` 调用结束就会关闭会话，不能使用这两个工具。需要分段回读时请在同一分析会话内操作，跨会话保留结果请用 `save_report`。
 
 <details>
 <summary>读取范围、上下文与原生分析器</summary>
@@ -202,7 +207,7 @@ GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
 | 插件 → 编程工具 → 手动调用技能 | 将明确选择的 Skill 正文和任务发到当前聊天并记入历史。模型自行请求 `load_skill` 时另行确认 |
 | 插件 → 工具 | 开关原有的 `read`、`grep`、`find`、`ls`、`write`、`edit`、`bash` 等工具 |
 
-普通会话复用[工具清单](#工具清单)里的 37 个额外工具，另外 4 个同名文件工具沿用原生实现。默认开启 12 个协作工具和 `update_plan`、`request_user_input`、`load_skill`。只需在已有的普通会话中启用所需工具，无需启动分析会话。
+普通编程会话可选 39 个额外工具，其中 37 个来自[工具清单](#工具清单)，另外两个用于[计划审批](#计划审批)。4 个同名文件工具沿用原生实现。新配置默认开启 12 个协作工具、`update_plan`、`request_user_input`、`load_skill` 和计划审批工具对。已有工具白名单保持原样。
 
 ### 工具按需加载
 
@@ -269,6 +274,7 @@ ENABLE_TOOL_SEARCH=auto:5 ./bin/hiro
 </details>
 
 - 默认跟随父模型。自选模型会收到分派内容、发送给该成员的消息、读取的共享任务和工具结果。嵌套和自动唤醒会产生额外模型用量。
+- 每个成员独立计算单条和同批协作结果预算。较长的邮箱、任务和等待结果按页返回，模型使用同一工具和返回的 `cursor` 继续读取，按顺序拼接 `chunk`。翻页不会再次消费消息或完成通知。
 - 子代理默认只能使用父会话已启用的原生文件工具 `read`、`grep`、`find`、`ls` 及允许的协作工具。`general`、`worker` 可额外勾选 `edit`、`write`、`bash`，继续接受父会话的权限检查和沙箱限制。`explore`、`plan` 及其后代始终只读。
 - 文件分析使用工作区相对路径。`exec_command` 和 `write_stdin` 只运行和轮询固定分析器，`apply_patch` 只修订独立报告。执行项目命令用 `bash`，修改源码用 `edit` 或 `write`。联网检索、读取 MCP 资源和发送图片预览需确认。
 
@@ -289,7 +295,21 @@ ENABLE_TOOL_SEARCH=auto:5 ./bin/hiro
 | 工作区内修改 | 自动允许工作区内的普通文件编辑，在断网沙箱中运行内置 Bash。沙箱外执行需单独确认 |
 | 完全访问 | 当前会话可直接执行命令、修改工作区内外的文件，无需逐次审批。仅在可信环境中使用 |
 
-**计划模式**会附加规划指令并限制为只读工具，返回标准模式后恢复原权限选择。如需只读检查样本并禁用任意 Shell，请使用[本地只读分析](#本地只读分析)。
+### 计划审批
+
+1. 在 Web 选择「计划模式」，或在交互终端输入 `/plan`。模型也可调用 `enter_plan_mode`。升级后若原有白名单缺少这对工具，在「设置 → 编程工具 → 计划审批」开启，当前会话可在「插件 → 编程工具」临时开启。终端已安装的同名扩展命令优先。
+2. 规划期间禁止修改项目文件、执行 Bash 和回滚。模型用 `exit_plan_mode` 的 `plan` 参数提交完整 Markdown。hiro 先写入 `<AgentDir>/plans/<sessionID>.md` 再展示全文供审批。Unix 下计划目录须为当前用户私有。终端用 PgUp / PgDn 翻页，方向键选择，回车确认。
+3. 拒绝后仍在计划模式，模型可以修订再提交。批准后恢复原权限，后续写入仍按原策略检查。没有交互审批时不会自动批准。手动切回「标准模式」或输入 `/plan cancel` 会放弃审批，磁盘保留最后提交的草稿。
+
+`update_plan` 仅展示步骤进度。已设为「只读」的会话不能借计划审批提升权限。如需只读检查样本并禁用任意 Shell，请使用[本地只读分析](#本地只读分析)。
+
+### 编辑保护和文件回滚
+
+普通 CLI 与 Web 会话默认启用先读后改。内置 `edit`、`write` 修改已有文件前需要先用 `read` 读取。磁盘内容变化后需要重新读取，新建文件可直接写入。子代理使用相同检查。原有写入授权仍然生效。
+
+在「插件 → 编程工具 → 文件回滚」预览受影响的文件，或在交互终端输入 `/rewind`，再执行列表中对应的 `/rewind <标识>`。选择的修改及其后的修改都会撤销，新建文件会被删除，聊天记录保留。检查点只覆盖当前运行会话最近 100 次原生文件修改，切换或关闭会话后清除。Bash 和外部程序的写入不在回滚范围内。
+
+回滚前会检查整组文件，发现外部修改、工作区外路径或受保护路径时拒绝执行。多文件回滚期间若发生 I/O 错误，部分文件可能已恢复。
 
 ### 工作区沙箱
 
@@ -466,7 +486,7 @@ ssh -N -L 3080:127.0.0.1:3080 user@host
 <details>
 <summary>内核机制与源码索引</summary>
 
-下表中的 SDK 子代理工具和沙箱管理器是独立接口。编辑保护和计划文件审批也需要宿主显式装配。Web 的计划模式使用只读权限策略。排查 `spawn_agent` 请看[团队调度](internal/analysis/runner/team.go)，排查 Web「工作区内修改」请看[工作区权限绑定](coding/session_workspace.go)。
+下表中的 SDK 子代理工具和沙箱管理器是独立接口。排查 `spawn_agent` 请看[团队调度](internal/analysis/runner/team.go)，排查 Web「工作区内修改」请看[工作区权限绑定](coding/session_workspace.go)。
 
 | 模块 | 关键行为 | 源码 |
 | --- | --- | --- |
@@ -477,8 +497,8 @@ ssh -N -L 3080:127.0.0.1:3080 user@host
 | SDK 子代理工具 | 内置 `general-purpose`、`explore`、`plan`。支持用户和项目级 Markdown 角色、工具访问控制、递归限制、异步通知和独立用量统计 | [角色](internal/codingagent/subagent/) · [调度](coding/session_subagent.go) |
 | SDK 沙箱管理器 | Linux bubblewrap 隔离命名空间，只读根目录、可写工作区、敏感目录遮蔽、域名白名单代理和违规日志 | [沙箱](internal/codingagent/sandbox/) · [会话接入](coding/session_sandbox.go) |
 | 权限审批 | `Tool` 和 `Tool(pattern)` 规则按 Deny → Ask → Allow 判定，支持会话白名单和沙箱联动 | [规则](internal/codingagent/permissions/) · [审批](coding/session_permissions.go) |
-| SDK 计划模式 | `enter_plan_mode` 和 `exit_plan_mode` 管理切换，计划写入 `<AgentDir>/plans/<sessionID>.md`，退出需审批 | [状态](internal/codingagent/planmode/) · [工具](internal/codingagent/tools/plan_mode.go) |
-| SDK 编辑保护 | `FileStateCache` 校验先读后改和外部修改，`FileHistory` 保存编辑前快照并支持按检查点回滚 | [文件状态](internal/codingagent/editguard/) · [会话接入](coding/session_edit_guard.go) |
+| 计划审批 | 普通编程会话按权限进入只读规划，审批绑定当前会话和具体草稿 | [控制器](internal/codingagent/planmode/) · [会话接入](coding/session_coding_plan.go) |
+| 编辑保护 | `FileStateCache` 校验先读后改和外部修改，`FileHistory` 保存编辑前快照并支持按检查点回滚 | [文件状态](internal/codingagent/editguard/) · [会话接入](coding/session_edit_guard.go) · [回滚](coding/session_rewind.go) |
 | 扩展与 MCP | 内置扩展、子进程扩展宿主、MCP 客户端和基于 wazero 的 QuickJS 执行环境 | [扩展](coding/extension/) · [MCP](mcp/) · [适配](coding/mcpext/) · [Code Mode](codemode/) |
 | 只读分析 | 独立配置、样本读取、固定分析器、按需加载技能和报告修订 | [配置](internal/analysis/config.go) · [分析器](internal/analysis/inspect/) · [Skills](internal/analysis/skills.go) · [报告](internal/analysis/runner/report_patch.go) |
 

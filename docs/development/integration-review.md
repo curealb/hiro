@@ -2,11 +2,36 @@
 
 审查基线为 `69e2d8b059`，以本地 `pig` 分支的 `1af518d5ef` 为对照。测评部分另读了工作区原有的 `bench/agentre` 未提交改动和配套报告。本轮按需加载与 Skill 发现的改动单列。文中的行号按审查时的文件定位，后续版本可按符号检索。
 
-本次静态审查从 CLI、Web、SDK 和测评入口追踪到工具注册、声明、审批、执行、结果回读与会话切换。重点检查 hiro 新增代码、已有测试的调用方式和用户可见的承诺。未逐行审计全部上游代码。按需加载改动另按[验收规范](acceptance.md)运行了本地、浏览器和真实模型验证。未修复项以静态证据为主，时序推断单列。
+本次静态审查从 CLI、Web、SDK 和测评入口追踪到工具注册、声明、审批、执行、结果回读与会话切换。重点检查 hiro 新增代码、已有测试的调用方式和用户可见的承诺。未逐行审计全部上游代码。下文按[验收规范](acceptance.md)分别记录按需加载和后续接入的验证结果。
 
 子目录开发说明引用的 `docs/project/CONTEXT.md`、`docs/typescript-to-go-porting.md`、`docs/extension-api-parity.md` 和 `docs/extension-runtime-cells.md` 在此检出中缺失。对照依据为现有 Go 代码、测试、本地 Pi 源码和 Claude Code v2.1.88 源码。
 
-## 仍需处理的接入问题
+## P1 和 P2 接入结果
+
+以下结果截至 `a1ef34bee4`。用户操作见 [README 的计划审批和文件回滚](../../README.md#计划审批)。旧配置保留原白名单，需在「编程工具 → 计划审批」启用新工具对。
+
+| 优先级 | 已接入的行为与验证位置 | 提交 |
+| --- | --- | --- |
+| P1 | 普通编程会话的原生文件工具[检查读取版本](../../coding/session_coding_guard_test.go)，在最终写入句柄上复核。终端和 Web 可[预览及回滚](../../coding/session_rewind.go)，外部修改会阻止回滚 | `6cff2d985f`、`c89914d8b2`、`35b4593be6`、`9eecc93459` |
+| P1 | [计划控制器](../../internal/codingagent/planmode/managed.go)审批完整草稿。[宿主](../../coding/session_coding_plan.go)绑定当前权限和会话，拦截过期授权。拒绝可修订，取消不视为批准 | `18be27c811`、`f8d9b433f0`、`a1ef34bee4` |
+| P1 | [成员协作结果](../../internal/analysis/runner/team_budget.go)受单条及批次预算约束，每个成员独立计量。大结果可按游标分段读取，过期游标被拒绝 | `02ed95c6dc` |
+| P1 | [原地更换会话](../../coding/session_memory_hooks_test.go)先取消并等待旧记忆任务结束，再重建更新器和提取游标 | `aec75cd913` |
+| P1 | [分析配置](../../internal/analysis/config.go)和[编程工具筛选](../../coding/session_coding_tools.go)约束缓存与回读依赖。单次 CLI 调用提前拒绝无法复用的缓存操作 | `b0964fd3a8` |
+| P2 | [Web 分析设置](../../internal/webui/analysis.go)在分析子配置无效时仍返回活动会话，保留磁盘原值直到用户保存 | `2e71b8364d` |
+| P2 | [Web 分析页面](../../web/src/Analysis.tsx)在提交失败或重连后按会话重新读取快照。丢弃已执行请求的响应时，浏览器能恢复结果，没有重复 POST | `0e2c5d95d7` |
+| P2 | [分析 CLI](../../coding/cli/analysis_mode.go)在模型级和全局思考档位均未指定时采用供应商默认值 | `ac3140fc13` |
+| P2 | [后台记忆调度](../../coding/session_memory_hooks.go)优先遵循 SDK 的显式开关。未设置时跟随压缩策略。关闭仅影响后续调度 | `8596295fa7` |
+
+### 后续接入验证
+
+- Go 定向测试和竞态测试覆盖权限、原地替换、记忆任务、成员结果分页、编辑冲突和审批失效。SDK 同 ID 换日志后，直接加载和按需加载的旧计划工具均不能向新会话提交。
+- 真实 90×24 终端配合本地模拟供应商，60 项计划可在 5 页内完整查看。拒绝后尝试写入，实际文件未创建。修订并批准后恢复原权限。手动进入、取消无需模型请求。
+- 真实 Chromium 和独立 Web 服务验证[计划审批](../../web/tests/plan-mode.test.mjs)、[回滚、配置修复和丢失响应](../../web/tests/panels.test.mjs)。最终 10 项 Web 定向回归还包含工具筛选、嵌套子代理和工作区沙箱。模型响应由本机模拟。
+- 此阶段没有调用远端模型或重跑测评。仅在 Linux 验证。回滚范围仅限当前运行会话的原生文件工具。外部进程未受文件锁约束，多文件回滚遇到 I/O 错误可能部分完成。
+
+## 审查基线中的问题（修复前）
+
+以下保留初次审查证据，对应修复见上表。可用 `git show 2f5f2147b2:docs/development/integration-review.md` 查看原始报告。
 
 ### 中 · SDK 原地换会话时，滚动记忆可能继续写入旧文件
 
@@ -51,7 +76,7 @@
 
 **仅为时序推断。** [服务端分析操作](../../internal/webui/analysis.go#L96)在返回错误前也会更新快照。若浏览器先收到结束忙碌的事件，而本地 POST 仍处于 `pending`，[`Analysis` 的刷新逻辑](../../web/src/Analysis.tsx#L378)会跳过 GET。随后 POST 报错或断开，`finally` 清空 `pending`，但它没有列入刷新依赖。页面可能需要手动刷新才能看到最新结果。若忙碌状态稍后变化，自动刷新仍可能成功。没有证据表明结果已丢失。
 
-## 本轮单独处理的发现与加载问题
+## 工具发现与按需加载（`2f5f2147b2`）
 
 | 基线现象 | 本轮改动的核对位置 | 验收时应观察的事实 |
 | --- | --- | --- |
@@ -68,7 +93,9 @@ hiro 复用 PiG 的 BM25 索引和会话工具变更记录。模型先看到常�
 
 自动模式按当前代理可延迟的 hiro 工具估算，普通会话切换模型时重新判断。MCP 保留 PiG 的独立曝光策略和异步连接时序，工具清单未返回前无法提前知道服务端的常驻提示。SDK 的原有 `ConfigureCodingTools` 保持直接声明。产品入口显式传入 [`builtin.ToolMatcher()`](../../coding/extension/builtin/tool_search_on.go)，避免轻量 SDK 强制链接搜索引擎。
 
-### 本轮验证
+### 按需加载验证
+
+以下数据采集于接入计划审批之前，普通编程当时有 37 个额外工具。增加两个计划工具后的 39 项配置未重新测量请求大小。
 
 - **本地 CLI 对照**。相同的 8 个原生工具和 37 个 hiro 工具，允许搜索入口，使用 `test-faux/faux-1`、`--no-extensions` 和隔离设置。全部加载首轮有 45 个工具，按需模式有 11 个，含 8 个原生工具、派发、等待和搜索。首个系统事件的 `toolsAdded` 数组按紧凑 UTF-8 JSON 重新编码，从 19,661 字节降至 8,559 字节，约减少 56.5%。该值只覆盖工具定义，不能据此推算总费用、答题率或速度。搜索会增加模型往返。
 - **模拟供应商和内存 MCP**。[CLI 回环测试](../../coding/cli/coding_search_test.go)核对打印、JSON、交互终端实际发送的工具。[编程请求与恢复](../../coding/session_coding_search_test.go)、[混合 MCP 目录](../../coding/session_coding_search_mcp_test.go)和[分析与子代理](../../internal/analysis/runner/search_test.go)覆盖搜索后执行、并发合并、重配、拒绝、旧记录恢复和父子隔离。MCP 使用内存服务器。已验证新会话仅保留常驻工具、切回旧会话恢复已发现工具。将 hiro 切到全部加载后，要求延迟加载的 MCP 服务仍保留 PiG 搜索入口。旧版 MCP 搜索记录不会被误认作所有 hiro 工具都已被搜索过。
@@ -82,11 +109,3 @@ hiro 复用 PiG 的 BM25 索引和会话工具变更记录。模型先看到常�
 - **MCP 与扩展裁剪。** [CLI 扩展工厂](../../coding/cli/builtin_extensions.go#L21)通过 [`builtin.All`](../../coding/extension/builtin/builtin.go#L44)组装扩展。[`pig_strip_mcp`](../../coding/extension/builtin/mcp_off.go)与[`pig_strip_tool_search`](../../coding/extension/builtin/tool_search_off.go)可在构建时移除注册项。[`--no-mcp` 和 `--no-skills`](../../coding/cli/cli_runtime_build.go#L657)还会过滤额外工具。未实际构建各标签组合。
 - **历史和记忆。** [跨会话检索](../../coding/session_history.go#L22)需要显式选择，注册表在[初始创建](../../coding/session_tool_registry.go#L369)和[重载新增默认工具](../../coding/session_tool_registry.go#L628)时检查持久化条件。[`search_history`](../../internal/analysis/runner/context.go#L75)只检索当前对话。分层压缩可以从 [TUI](../../internal/codingagent/interactive_commands.go#L509)和 [Web](../../internal/webui/settings.go#L67)切换，[正常回合结束](../../coding/session_recovery.go#L306)有后台记忆任务入口。
 - **测评复现范围。** 工作区的[测评程序](../../bench/agentre/run.py#L164)接入无系统提示对照，并在[请求检查](../../bench/agentre/main.go#L134)后比较两组首轮摘要。工作区的普通 CLI 配对报告 `agentre-coding-pair.md`说明临时测评程序未随报告分发。[测评说明](../../bench/agentre/README.md)区分完整 CLI 与 PiG SDK 对照。现有脚本不可直接复现所有历史 CLI 实验，本次未重新跑分。
-
-## 建议与最小回归范围
-
-1. 原地换会话时停止旧记忆任务并按新 ID 重建更新器。用两份不同标记的会话检查笔记、游标和延迟完成的写入。明确显式关闭与跟随策略的区别。
-2. 为成员协作结果接入独立输出预算。验证长邮箱、任务列表和短消息，保留结构化结果的可解析性，避免成员消耗父代理的批次余额。
-3. 在配置校验和最终工具筛选两处处理缓存依赖。单次 CLI 对不可复用的临时缓存给出明确提示，继续保留具名报告。无效分析配置允许用户在 Web 编辑安全默认值，仅在保存时覆盖。
-4. 对失败或断线的 Web 操作先按会话 ID 重新读取快照，再决定是否重试。覆盖 POST 与忙碌事件的两种到达顺序，检查是否重复执行。
-5. 在文档中标明 SDK 可选能力与产品默认值。若日后接入编辑保护或完整计划审批，应先覆盖授权、拒绝和切换会话。统一思考档位回退时保留用户显式配置优先级。
