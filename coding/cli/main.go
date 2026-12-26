@@ -1263,6 +1263,7 @@ func Main(cliArgs []string, options *MainOptions) {
 	// The builder is Pi's createRuntime closure: every mode builds its first Session
 	// and every replacement Session from the same process-fixed inputs.
 	builder := &cliRuntimeBuilder{
+		web:  web != nil,
 		mode: processAppMode(flags), packages: newPackageRun(processAppMode(flags)), flags: flags, agentDir: agentDir, launchCWD: initialCWD,
 		activePiglet: activePiglet, activePigletBaked: activePigletBaked, activePigletOpen: activePigletOpen,
 		shadowedPiglet:  piglet.ShadowedWorkspacePiglet(requestedPigletName(flags.UnknownFlags), flags.ProjectTrustOverride),

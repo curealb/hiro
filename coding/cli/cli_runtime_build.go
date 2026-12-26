@@ -65,6 +65,7 @@ func (b *cliRuntimeBuilder) ambientScopes(projectTrusted bool) (extensions, skil
 // cliRuntimeBuilder holds the process-fixed inputs of Pi's createRuntime closure and builds the cwd-bound state of one Session runtime: services, resources, extension host, model, tools and system prompt.
 type cliRuntimeBuilder struct {
 	mode appMode
+	web  bool
 	// packages is how this process's package installs run (main.ts packageCommandOutput, onPackageProgress); nil outside interactive mode.
 	packages          *packageRun
 	flags             Args
@@ -648,6 +649,10 @@ func (b *cliRuntimeBuilder) buildSession(ctx context.Context, build *cliBuild, i
 	}
 	trace.Mark("model-resolved")
 
+	// Apply Web defaults before CLI selection, leaving explicit settings and restored tool choices intact.
+	if b.web && settings.DefaultTools == nil {
+		settings.DefaultTools = []string{"+grep", "+find", "+ls"}
+	}
 	selection := resolveToolSelection(flags, settings.GetDefaultTools(), tools.BuiltinToolNames())
 	agentToolNames, allowed, activeBuiltin, initialActive := selection.agentToolNames, selection.allowed, selection.activeBuiltin, selection.initialActive
 	excludedTools, skipBuiltinTools := selection.excluded, selection.skipBuiltin

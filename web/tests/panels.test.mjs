@@ -229,7 +229,9 @@ test('the default plugin overview shows built-in tools and searchable commands',
   const {page,button,wait,shot}=await openUI(t,{extensions:true})
   await button('插件').click()
   const panel=page.getByRole('dialog',{name:'插件'})
-  await panel.getByRole('switch',{name:'read',exact:true}).waitFor()
+  for (const name of ['read','grep','find','ls']) {
+    assert.equal(await panel.getByRole('switch',{name,exact:true}).getAttribute('aria-checked'),'true',name)
+  }
   await button('插入 /purge').waitFor()
   await shot('plugins-overview')
   await page.getByRole('searchbox',{name:'搜索插件'}).fill('/purge')
