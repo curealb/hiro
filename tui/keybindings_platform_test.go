@@ -9,8 +9,20 @@ func fakeEnv(values map[string]string) func(string) string {
 	return func(name string) string { return values[name] }
 }
 
+// A simulated Linux environment must not inherit the host's WSL kernel.
+// The WSL fallback has its own cases in keybindings_wsl_test.go.
+func usePlainLinuxKernel(t *testing.T) {
+	t.Helper()
+	original := wslProcVersionRead
+	t.Cleanup(func() { wslProcVersionRead = original })
+	wslProcVersionRead = func(string) ([]byte, error) {
+		return []byte("Linux version 6.6.87"), nil
+	}
+}
+
 // Ports "Windows keybinding defaults" (coding-agent test/keybindings.test.ts).
 func TestUseWindowsKeybindings(t *testing.T) {
+	usePlainLinuxKernel(t)
 	for _, c := range []struct {
 		name string
 		goos string
@@ -32,6 +44,7 @@ func TestUseWindowsKeybindings(t *testing.T) {
 }
 
 func TestKeybindingPlatformFor(t *testing.T) {
+	usePlainLinuxKernel(t)
 	for _, c := range []struct {
 		goos string
 		env  map[string]string
