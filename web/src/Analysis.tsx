@@ -375,19 +375,22 @@ export function Analysis({state, locked, global}: {state: Frame; locked: boolean
   const [error, setError] = useState('')
   const [pending, setPending] = useState('')
   const [refresh, setRefresh] = useState(0)
+  const reading = useRef<AbortController | null>(null)
   const busy = state.busy === 'analysis'
   useEffect(() => {
-    // A prompt may be running in another tab, or while this panel is closed.
-    // A local POST already returns the refreshed snapshot.
-    if (busy || pending) return
+    // Read on reconnect or when another tab finishes. A successful local
+    // POST supplies its own snapshot. A failed POST requests a fresh read.
+    if (locked || pending) return
     const controller = new AbortController()
+    reading.current = controller
     request('analysis', controller.signal, undefined, state.sessionId).then(r => r.json()).then(result => {
       if (!controller.signal.aborted) setData(result)
     }).catch(e => { if (!controller.signal.aborted) setError(e.message) })
     return () => controller.abort()
-  }, [busy, refresh, state.sessionId])
+  }, [locked, refresh, state.sessionId])
 
   async function send(body: Change) {
+    reading.current?.abort()
     setPending(body.action)
     setError('')
     try {
@@ -395,7 +398,11 @@ export function Analysis({state, locked, global}: {state: Frame; locked: boolean
       setData(await response.json())
       return true
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      // The server owns an admitted operation, even if its response is
+      // lost. Reconcile by session once idle. Never replay the submission.
+      setError(e instanceof TypeError ? '连接中断，操作未重试。请核对最新会话记录。'
+        : e instanceof Error ? e.message : String(e))
+      setRefresh(n => n+1)
       return false
     } finally { setPending('') }
   }

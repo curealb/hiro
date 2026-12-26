@@ -388,6 +388,41 @@ test('analysis settings repair invalid defaults only on explicit save', async t 
   assert.deepEqual(saved.analysis.tools,(await request('analysis')).defaults.tools)
 })
 
+test('analysis reconciles a dropped prompt response without replaying it', async t => {
+  const {page,button,request,wait}=await openUI(t)
+  await button('插件').click()
+  await button('分析').click()
+  await button('当前工作区').click()
+  await button('开始分析').click()
+  const editor=page.getByRole('textbox',{name:'分析问题'})
+  await editor.fill('What is 20+22?')
+  const session=(await wait()).sessionId
+  let posts=0
+  const reads=[]
+  await page.route('**/api/analysis',async route=>{
+    const req=route.request()
+    if (req.method()==='GET') {
+      reads.push(req.headers()['x-hiro-session'])
+      return route.continue()
+    }
+    posts++
+    // The real server commits the turn and publishes its idle event before
+    // the browser learns that the HTTP response was lost.
+    const result=await route.fetch()
+    assert.ok(result.ok())
+    await page.locator('button:enabled').filter({hasText:'新建会话'}).first().waitFor({state:'attached'})
+    await route.abort('failed')
+  })
+  await page.getByRole('dialog',{name:'插件'}).getByRole('button',{name:'发送',exact:true}).click()
+  await page.getByText('允许向分析模型发送片段？').waitFor()
+  await button('确认').click()
+  await page.getByText(/操作未重试/).waitFor()
+  await page.getByRole('log',{name:'分析记录'}).getByText('42',{exact:true}).waitFor()
+  assert.equal(posts,1)
+  assert.ok(reads.length>0 && reads.every(id=>id===session))
+  assert.deepEqual((await request('analysis')).active.messages.map(m=>m.text),['What is 20+22?','42'])
+})
+
 test('analysis defaults, isolated session settings, explicit skills and model consent', async t => {
   const {page,button,request,cwd,shot}=await openUI(t)
   const local = join(cwd,'.agents','skills','demo')
