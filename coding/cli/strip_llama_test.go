@@ -12,14 +12,14 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/pigstrip"
 )
 
-// A pig_strip_llama_cpp build of cmd/pig compiles coding/cli's llama.go out, so it does not link internal/codingagent/llama; stock links it.
+// A pig_strip_llama_cpp build of cmd/hiro compiles coding/cli's llama.go out, so it does not link internal/codingagent/llama; stock links it.
 func TestStripLlamaBuildOmitsTheLlamaPackage(t *testing.T) {
 	if testing.Short() {
-		t.Skip("go list of cmd/pig in -short mode")
+		t.Skip("go list of cmd/hiro in -short mode")
 	}
 	const pkg = "github.com/Pi-in-Go/PiG/internal/codingagent/llama"
 	deps := func(tags ...string) []string {
-		args := append(append([]string{"list"}, tags...), "-deps", "github.com/Pi-in-Go/PiG/cmd/pig")
+		args := append(append([]string{"list"}, tags...), "-deps", "github.com/Pi-in-Go/PiG/cmd/hiro")
 		out, err := exec.Command("go", args...).Output()
 		if err != nil {
 			t.Fatalf("go %s: %v", strings.Join(args, " "), err)
@@ -31,10 +31,10 @@ func TestStripLlamaBuildOmitsTheLlamaPackage(t *testing.T) {
 		t.Fatalf("pigstrip.Tag(%q) = %q", llamaBuiltinName, tag)
 	}
 	if !slices.Contains(deps(), pkg) {
-		t.Errorf("the stock cmd/pig does not link %s", pkg)
+		t.Errorf("the stock cmd/hiro does not link %s", pkg)
 	}
 	if slices.Contains(deps("-tags", tag), pkg) {
-		t.Errorf("a %s build of cmd/pig links %s", tag, pkg)
+		t.Errorf("a %s build of cmd/hiro links %s", tag, pkg)
 	}
 }
 

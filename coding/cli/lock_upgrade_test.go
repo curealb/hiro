@@ -15,7 +15,7 @@ import (
 
 func TestCLIUpgradeFromV020(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "pig.exe")
-	build := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "../../cmd/pig")
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "../../cmd/hiro")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}

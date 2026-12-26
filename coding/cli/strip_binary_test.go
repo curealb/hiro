@@ -17,7 +17,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/testbudget"
 )
 
-// strippedTestBinary is cmd/pig built with every Piglet strip build tag, the
+// strippedTestBinary is cmd/hiro built with every Piglet strip build tag, the
 // most a Piglet Binary can compile out (D92).
 var strippedTestBinary = sync.OnceValues(func() (string, error) {
 	binDir := filepath.Join(fixtureRoot, "bin")
@@ -28,7 +28,7 @@ var strippedTestBinary = sync.OnceValues(func() (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "go", "build", "-tags", strings.Join(piglet.StripBuildTags(), ","), "-o", out, ".")
-	cmd.Dir = filepath.Join(fixtureSourceRoot, "cmd", "pig")
+	cmd.Dir = filepath.Join(fixtureSourceRoot, "cmd", "hiro")
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if data, err := cmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("build pig-stripped: %w\n%s", err, data)
@@ -41,7 +41,7 @@ var strippedTestBinary = sync.OnceValues(func() (string, error) {
 func runStrippedPig(t *testing.T, cwd string, args ...string) (string, string, int) {
 	t.Helper()
 	if testing.Short() {
-		t.Skip("builds a stripped cmd/pig")
+		t.Skip("builds a stripped cmd/hiro")
 	}
 	binary, err := strippedTestBinary()
 	if err != nil {
@@ -73,10 +73,10 @@ func runStrippedPig(t *testing.T, cwd string, args ...string) (string, string, i
 	return stdout.String(), stderr.String(), code
 }
 
-// goListCmdPig runs `go list [-tags tag] <format args> cmd/pig` and returns its output fields.
+// goListCmdPig runs `go list [-tags tag] <format args> cmd/hiro` and returns its output fields.
 func goListCmdPig(t *testing.T, tag string, format ...string) []string {
 	t.Helper()
-	return goListPackage(t, "github.com/Pi-in-Go/PiG/cmd/pig", tag, format...)
+	return goListPackage(t, "github.com/Pi-in-Go/PiG/cmd/hiro", tag, format...)
 }
 
 // goListPackage is `go list` of one package, with tag as its build tags when tag is not empty.

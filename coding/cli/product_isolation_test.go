@@ -22,7 +22,7 @@ import (
 
 func TestStockPigDependencyGraphExcludesProductResources(t *testing.T) {
 	root := testenv.ModuleRoot(t)
-	cmd := exec.Command("go", "list", "-deps", "./cmd/pig")
+	cmd := exec.Command("go", "list", "-deps", "./cmd/hiro")
 	cmd.Dir = root
 	output, err := cmd.CombinedOutput()
 	if err != nil {
@@ -106,6 +106,16 @@ func TestStockPigDoesNotRegisterStandardCommands(t *testing.T) {
 	}
 }
 
+// Benchmark runs contain checkouts of other projects. Keep the benchmark
+// runner itself in both production scans.
+func nonSourceDir(root, path string, entry fs.DirEntry) bool {
+	switch entry.Name() {
+	case ".upstream", "testdata", "tmp", "node_modules":
+		return true
+	}
+	return path == filepath.Join(root, "test", "compactionbench", "runs")
+}
+
 func TestRawPigContainsNoUnnamespacedAdditiveState(t *testing.T) {
 	root := testenv.ModuleRoot(t)
 	forbidden := []string{
@@ -120,7 +130,7 @@ func TestRawPigContainsNoUnnamespacedAdditiveState(t *testing.T) {
 			return walkErr
 		}
 		if entry.IsDir() {
-			if entry.Name() == ".upstream" || entry.Name() == "testdata" || entry.Name() == "tmp" {
+			if nonSourceDir(root, path, entry) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -160,7 +170,7 @@ func TestRawPigContainsNoPlatformAPIPaths(t *testing.T) {
 			return walkErr
 		}
 		if entry.IsDir() {
-			if entry.Name() == ".upstream" || entry.Name() == "testdata" || entry.Name() == "tmp" {
+			if nonSourceDir(root, path, entry) {
 				return filepath.SkipDir
 			}
 			// The Kubernetes benchmark runner is not part of the Pig binary and talks to the Kubernetes API
