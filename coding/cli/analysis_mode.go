@@ -235,6 +235,9 @@ func setAnalysisModel(opts *runner.Options, services *coding.AgentSessionService
 		level = settings.DefaultThinkingLevel
 	}
 	if level == "" {
+		level = string(opts.Model.Capabilities.DefaultThinking)
+	}
+	if level == "" {
 		level = codingagent.DefaultThinkingLevel
 	}
 	opts.Thinking = ai.ClampThinkingLevel(opts.Model, ai.ModelThinkingLevel(level))

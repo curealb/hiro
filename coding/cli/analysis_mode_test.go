@@ -7,8 +7,41 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/internal/analysis/runner"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
 )
+
+func TestAnalysisModelThinking(t *testing.T) {
+	t.Setenv("PIG_OFFLINE", "1")
+	services := testServices(t, t.TempDir())
+	defer services.Close()
+	model := &ai.Model{
+		ID: "test", ProviderMeta: ai.ProviderMetadata{ProviderID: "local", API: ai.APIOpenAICompletions, Reasoning: true},
+		Capabilities: ai.ModelCapabilities{DefaultThinking: ai.ThinkingHigh, MaxThinking: ai.ThinkingLevelHigh, ContextWindow: 1024, MaxOutputTokens: 128},
+	}
+	if err := services.ModelRuntime().RegisterNativeProvider(&ai.ModelsProvider{
+		ID: "local", Name: "local", GetModels: func() ([]*ai.Model, error) { return []*ai.Model{model}, nil },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want ai.ModelThinkingLevel) {
+		t.Helper()
+		var opts runner.Options
+		if err := setAnalysisModel(&opts, services, "local/test"); err != nil || opts.Thinking != want {
+			t.Fatalf("analysis level = %q, want %q, err = %v", opts.Thinking, want, err)
+		}
+	}
+	check(ai.ThinkingHigh)
+	if err := services.SettingsManager().SetDefaultThinkingLevel("low"); err != nil {
+		t.Fatal(err)
+	}
+	check(ai.ThinkingLow)
+	if err := services.SettingsManager().SetModelThinkingLevel("local", "test", "off"); err != nil {
+		t.Fatal(err)
+	}
+	check(ai.ThinkingOff)
+}
 
 func TestAnalysisCommand(t *testing.T) {
 	cwd, root := t.TempDir(), t.TempDir()
