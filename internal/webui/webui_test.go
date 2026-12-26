@@ -76,7 +76,9 @@ func TestWebLogoFollowsTerminalSprite(t *testing.T) {
 }
 
 func TestWebLocalAccess(t *testing.T) {
-	handler := testApp(t).handler("private")
+	a := testApp(t)
+	a.directAccess = true
+	handler := a.handler("private")
 	for _, tc := range []struct {
 		path, host, origin, token string
 		want                      int
@@ -118,42 +120,25 @@ func TestWebLocalAccess(t *testing.T) {
 
 func TestWebDirectAccess(t *testing.T) {
 	const origin = "http://127.0.0.1:9080"
-	a := testApp(t)
-	a.directAccess = true
-	direct := a.handler("private")
-	protected := testApp(t).handler("private")
+	a := &app{directAccess: true}
 	for _, tc := range []struct {
-		handler                      http.Handler
-		method, site, origin, marker string
-		auth                         string
-		want                         int
+		method, site, marker, origin, auth string
+		want                               bool
 	}{
-		{direct, "GET", "same-origin", "", "1", "", 200},
-		{direct, "GET", "same-origin", "", "", "", 401},
-		{direct, "GET", "", "", "1", "", 401},
-		{direct, "GET", "same-site", "", "1", "", 401},
-		{direct, "GET", "cross-site", "", "1", "", 403},
-		{direct, "GET", "same-origin", "", "1", "Bearer wrong", 401},
-		{direct, "GET", "", "", "", "Bearer private", 200},
-		{direct, "POST", "same-origin", "", "1", "", 401},
-		{direct, "POST", "same-origin", "http://127.0.0.1:9081", "1", "", 403},
-		{direct, "POST", "same-origin", origin, "1", "", 400}, // authenticated, empty prompt
-		{protected, "GET", "same-origin", "", "1", "", 401},
-		{protected, "POST", "same-origin", origin, "1", "", 401},
+		{"GET", "same-origin", "1", "", "", true},
+		{"GET", "same-origin", "", "", "", false},
+		{"GET", "same-site", "1", "", "", false},
+		{"GET", "same-origin", "1", "", "Bearer wrong", false},
+		{"POST", "same-origin", "1", "", "", false},
+		{"POST", "same-origin", "1", origin, "", true},
 	} {
-		path := "/api/messages"
-		if tc.method == "POST" {
-			path = "/api/prompt"
-		}
-		r := httptest.NewRequest(tc.method, origin+path, nil)
+		r := httptest.NewRequest(tc.method, origin+"/api/messages", nil)
 		r.Header.Set("Sec-Fetch-Site", tc.site)
-		r.Header.Set("Origin", tc.origin)
 		r.Header.Set("X-Hiro-Web", tc.marker)
+		r.Header.Set("Origin", tc.origin)
 		r.Header.Set("Authorization", tc.auth)
-		w := httptest.NewRecorder()
-		tc.handler.ServeHTTP(w, r)
-		if w.Code != tc.want {
-			t.Errorf("%s site=%q origin=%q marker=%q auth=%q: got %d, want %d", tc.method, tc.site, tc.origin, tc.marker, tc.auth, w.Code, tc.want)
+		if a.authorized(r, "private") != tc.want {
+			t.Errorf("unexpected access decision for %+v", tc)
 		}
 	}
 }

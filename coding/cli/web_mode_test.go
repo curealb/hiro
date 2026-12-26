@@ -13,13 +13,9 @@ func TestWebArgs(t *testing.T) {
 	if code != 0 || opts == nil || opts.port != 3080 || opts.noOpen || opts.requireToken || !slices.Equal(args, []string{"--mode", "rpc"}) {
 		t.Fatalf("defaults: %+v, args %q, code %d", opts, args, code)
 	}
-	opts, args, code = parseWebArgs([]string{"--require-token"}, &out, &stderr)
-	if code != 0 || opts == nil || !opts.requireToken || !slices.Equal(args, []string{"--mode", "rpc"}) {
-		t.Fatalf("private link: %+v, args %q, code %d", opts, args, code)
-	}
-	opts, args, code = parseWebArgs([]string{"--offline", "--port=0", "--model", "test-faux/faux-1", "--no-open", "-e", "test.mjs"}, &out, &stderr)
+	opts, args, code = parseWebArgs([]string{"--offline", "--port=0", "--model", "test-faux/faux-1", "--no-open", "--require-token", "-e", "test.mjs"}, &out, &stderr)
 	want := []string{"--mode", "rpc", "--offline", "--model", "test-faux/faux-1", "-e", "test.mjs"}
-	if code != 0 || opts == nil || opts.port != 0 || !opts.noOpen || !slices.Equal(args, want) {
+	if code != 0 || opts == nil || opts.port != 0 || !opts.noOpen || !opts.requireToken || !slices.Equal(args, want) {
 		t.Fatalf("options: %+v, args %q, code %d", opts, args, code)
 	}
 	for _, bad := range [][]string{{"--port", "-1"}, {"--port=65536"}, {"--port"}, {"--host", "0.0.0.0"}, {"--mode", "rpc"}, {"prompt"}} {
