@@ -28,6 +28,8 @@ export type Dialog = {
 export type Settings = {
   thinking: string
   levels: string[]
+  defaultThinking?: string
+  maxOutputTokens?: number
   usage?: { tokens: number | null; contextWindow: number; percent: number | null }
   defaultModel?: string
   retry: boolean

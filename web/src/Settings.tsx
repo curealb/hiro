@@ -73,6 +73,12 @@ const tabs = [['通用', SlidersHorizontal], ['模型', Cpu], ['账号', CircleU
 const themes = [['system','跟随系统', Monitor], ['light','浅色', Sun], ['dark','深色', Moon]] as const
 export const levelNames: Record<string, string> = { off: '关闭思考', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高' }
 
+export function ThinkingOptions({settings}: Pick<Frame, 'settings'>) {
+  return settings.levels.map(level => <option key={level} value={level}>
+    {levelNames[level] || level}{level === settings.defaultThinking ? '（模型默认）' : ''}
+  </option>)
+}
+
 function ModelVisibility({models, current, hidden, change}: {
   models: Model[]; current: string; hidden: Set<string>; change: (keys: string[]) => void
 }) {
@@ -188,7 +194,7 @@ export function SettingsPanel({state, models, visibleModels, hidden, post, locke
           <div className="visibility-heading setting-caption"><span>当前会话</span>
             <button onClick={() => setTab('账号')}><CircleUserRound size={14} /> 管理账号</button>
           </div>
-          <Row name="当前模型">
+          <Row name="当前模型" note={settings.maxOutputTokens ? '单次输出上限 ' + settings.maxOutputTokens.toLocaleString('zh-CN') + ' tokens' : undefined}>
             <select aria-label="当前模型" disabled={locked || !visibleModels.length} value={selected}
               onChange={e => post('model', visibleModels[Number(e.target.value)])}>
               {selected < 0 && <option value="-1" disabled hidden>{model.name || model.id || (models.length ? '选择模型' : '暂无可用模型')}</option>}
@@ -198,7 +204,7 @@ export function SettingsPanel({state, models, visibleModels, hidden, post, locke
           <Row name="思考强度" note={settings.levels.length <= 1 ? '当前模型不支持调节' : settings.thinking === 'off' ? '关闭额外推理，仍可正常对话' : undefined}>
             <select aria-label="思考强度" disabled={locked || settings.levels.length <= 1} value={settings.thinking}
               onChange={e => set('thinking', e.target.value)}>
-              {settings.levels.map(l => <option key={l} value={l}>{levelNames[l] || l}</option>)}
+              <ThinkingOptions settings={settings} />
             </select>
           </Row>
           {!!models.length && <ModelVisibility models={models} current={modelId} hidden={hidden} change={hiddenModels => update({hiddenModels})} />}

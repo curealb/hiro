@@ -14,13 +14,15 @@ import (
 // Only publish the controls the UI uses. Settings files and provider
 // definitions can contain credentials and must stay on the server.
 type sessionSettings struct {
-	Thinking     ai.ModelThinkingLevel          `json:"thinking"`
-	Levels       []ai.ModelThinkingLevel        `json:"levels"`
-	Usage        *coding.SessionContextUsage    `json:"usage,omitempty"`
-	DefaultModel string                         `json:"defaultModel,omitempty"`
-	Retry        bool                           `json:"retry"`
-	AutoCompact  bool                           `json:"autoCompact"`
-	Strategy     codingagent.CompactionStrategy `json:"strategy"`
+	Thinking        ai.ModelThinkingLevel          `json:"thinking"`
+	Levels          []ai.ModelThinkingLevel        `json:"levels"`
+	DefaultThinking ai.ModelThinkingLevel          `json:"defaultThinking,omitempty"`
+	MaxOutputTokens int                            `json:"maxOutputTokens,omitempty"`
+	Usage           *coding.SessionContextUsage    `json:"usage,omitempty"`
+	DefaultModel    string                         `json:"defaultModel,omitempty"`
+	Retry           bool                           `json:"retry"`
+	AutoCompact     bool                           `json:"autoCompact"`
+	Strategy        codingagent.CompactionStrategy `json:"strategy"`
 }
 
 func describeSettings(s *coding.Session) sessionSettings {
@@ -28,6 +30,10 @@ func describeSettings(s *coding.Session) sessionSettings {
 	settings := sessionSettings{
 		Thinking: s.ThinkingLevel(), Levels: s.AvailableThinkingLevels(), Usage: s.ContextUsage(),
 		Retry: s.AutoRetryEnabled(), AutoCompact: s.AutoCompactionEnabled(), Strategy: s.CompactionStrategy(),
+	}
+	if model := s.Model(); model != nil {
+		settings.DefaultThinking = model.Capabilities.DefaultThinking
+		settings.MaxOutputTokens = model.Capabilities.MaxOutputTokens
 	}
 	if id := sm.GetDefaultModel(); id != "" {
 		settings.DefaultModel = sm.GetDefaultProvider() + "/" + id

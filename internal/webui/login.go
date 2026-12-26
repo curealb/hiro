@@ -101,6 +101,10 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 		_, err := s.ModelRuntime().Login(ctx, in.Provider, in.Kind, interaction, ai.LoginOptions{
 			GetDeviceID: s.SettingsManager().GetOrCreateDeviceID,
 		})
+		if err == nil && in.Provider == "deepseek" {
+			// Capability discovery is optional. A failed lookup still leaves a usable login.
+			s.ModelRuntime().Refresh(ctx, ai.ModelsRefreshOptions{Providers: []string{in.Provider}})
+		}
 		// Provider errors can include response bodies or credential details.
 		result := loginStep{Done: true}
 		var syncErr *coding.CredentialSynchronizationError

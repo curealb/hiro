@@ -1,5 +1,5 @@
 import { Blend, Check, ChevronDown, Eye, ListChecks, ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react'
-import { levelNames } from './Settings'
+import { levelNames, ThinkingOptions } from './Settings'
 import type { Frame, Model, Post } from './api'
 import { Popup } from './Panel'
 
@@ -68,7 +68,7 @@ export function ModelControls({model,models,settings,locked,post,showUsage}: Pic
     {levels?.length > 1 && <label className="model-picker reasoning-picker" title="思考强度">
       <span>{thinking === 'off' ? levelNames.off : '思考 · ' + (levelNames[thinking] || thinking)}</span><ChevronDown size={13} />
       <select aria-label="思考强度" value={thinking} disabled={locked} onChange={e => post('settings',{key:'thinking',value:e.target.value})}>
-        {levels.map(level => <option key={level} value={level}>{levelNames[level] || level}</option>)}
+        <ThinkingOptions settings={settings} />
       </select>
     </label>}
   </div>

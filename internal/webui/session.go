@@ -81,6 +81,15 @@ func (a *app) bind(ctx context.Context, s *coding.Session) error {
 			bridge.SetUIPromptScope(s.ExtensionRunner())
 		}
 	}
+	// The startup catalog request can finish after the browser's first frame.
+	s.ModelRuntime().SetChangeListener(func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.session == s {
+			a.refreshSessionInfo(s)
+			a.signal()
+		}
+	})
 	history := transcript(s.Messages())
 	a.mu.Lock()
 	a.cancelDialogs()
