@@ -50,8 +50,7 @@ const (
 type SlashHandler func(sc *SlashContext) error
 
 // BuiltinSlashCommand is the canonical shape for every command exposed
-// to users. Aliases are first-class. (Note: upstream pi does NOT alias
-// /exit → /quit; only /quit exists. We match that behavior: no alias.)
+// to users. Hiro keeps Pi's /quit as an alias for /exit.
 type BuiltinSlashCommand struct {
 	Name        string
 	Aliases     []string

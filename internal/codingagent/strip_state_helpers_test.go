@@ -22,9 +22,9 @@ func withoutStrippedSettingsRows(rows []string) []string {
 	})
 }
 
-// piBuiltinCommandCount is the number of Pi's built-in slash commands this build offers.
-func piBuiltinCommandCount() int {
-	count := 24 // BUILTIN_SLASH_COMMANDS (core/slash-commands.ts:19-44)
+// hiroBuiltinCommandCount includes Pi's commands plus /compaction. /quit is an alias.
+func hiroBuiltinCommandCount() int {
+	count := 24 + 1
 	if strippedFeatureCommand("changelog") {
 		count--
 	}

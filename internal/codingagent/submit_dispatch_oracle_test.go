@@ -23,10 +23,10 @@ func TestSubmitDispatchMatchesPi(t *testing.T) {
 		"handleNameCommand": "name", "handleSessionCommand": "session", "handleChangelogCommand": "changelog", "handleHotkeysCommand": "hotkeys",
 		"showUserMessageSelector": "fork", "handleCloneCommand": "clone", "showTreeSelector": "tree", "showTrustSelector": "trust", "handleLoginCommand": "login",
 		"showOAuthSelector": "logout", "handleClearCommand": "new", "handleCompactCommand": "compact", "handleReloadCommand": "reload", "handleDebugCommand": "debug",
-		"handleArminSaysHi": "arminsayshi", "handleDementedDelves": "dementedelves", "showSessionSelector": "resume", "shutdown": "quit",
+		"handleArminSaysHi": "arminsayshi", "handleDementedDelves": "dementedelves", "showSessionSelector": "resume", "shutdown": "exit",
 	}
 	// Commands whose argument Pi parses before calling the handler; the others receive the whole line and parse it themselves.
-	withArgument := map[string]bool{"model": true, "thinking": true, "login": true, "compact": true, "bug": true}
+	withArgument := map[string]bool{"model": true, "thinking": true, "login": true, "compact": true, "compaction": true, "bug": true}
 
 	registry := NewSlashRegistry()
 	names := map[string]bool{}
@@ -130,8 +130,16 @@ func TestSubmitDispatchMatchesPi(t *testing.T) {
 			wantAction, wantArg = "prompt", ""
 		}
 
-		// What Pig's pipeline does.
+		// Hiro adds /exit and /compaction. Pi still checks /quit and all other inputs.
 		text := widthx.JSTrim(raw)
+		switch {
+		case text == "/exit":
+			wantAction, wantArg = "exit", ""
+		case text == "/compaction" || strings.HasPrefix(text, "/compaction "):
+			wantAction, wantArg = "compaction", widthx.JSTrim(strings.TrimPrefix(text, "/compaction"))
+		}
+
+		// What Hiro's pipeline does.
 		gotAction, gotArg := "none", ""
 		last = nil
 		switch {

@@ -57,7 +57,7 @@ func TestParseSlashLine(t *testing.T) {
 
 func TestSlashRegistryBuiltinsSeeded(t *testing.T) {
 	r := NewSlashRegistry()
-	want := []string{"quit", "model", "scoped-models", "copy", "session", "hotkeys", "new"}
+	want := []string{"exit", "quit", "compaction", "model", "scoped-models", "copy", "session", "hotkeys", "new"}
 	for _, n := range want {
 		if _, ok := r.Resolve(n); !ok {
 			t.Errorf("builtin %q not seeded", n)
@@ -72,8 +72,8 @@ func TestSlashRegistryBuiltinsSeeded(t *testing.T) {
 		}
 		return ""
 	}
-	if got := findDesc("quit"); got != "Quit "+AppName {
-		t.Fatalf("/quit description = %q, want %q", got, "Quit "+AppName)
+	if got := findDesc("exit"); got != "Exit "+AppName {
+		t.Fatalf("/exit description = %q, want %q", got, "Exit "+AppName)
 	}
 	if got := findDesc("login"); got != "Configure provider authentication" {
 		t.Fatalf("/login description = %q", got)
@@ -85,14 +85,10 @@ func TestSlashRegistryBuiltinsSeeded(t *testing.T) {
 
 func TestSlashRegistryResolves(t *testing.T) {
 	r := NewSlashRegistry()
-	_, ok := r.Resolve("quit")
-	if !ok {
-		t.Fatal("/quit did not resolve")
-	}
-	// /exit was removed (no upstream alias). Verify it's unknown.
-	_, ok = r.Resolve("exit")
-	if ok {
-		t.Fatal("/exit should not resolve (removed)")
+	for _, name := range []string{"exit", "quit"} {
+		if got, ok := r.Resolve(name); !ok || got != "exit" {
+			t.Errorf("Resolve(%q) = %q, %v, want exit, true", name, got, ok)
+		}
 	}
 }
 
@@ -110,12 +106,14 @@ func TestSlashRegistryUnknownCommand(t *testing.T) {
 
 func TestSlashQuitInvokesQuit(t *testing.T) {
 	r := NewSlashRegistry()
-	sc, _, _, quit := newTestSlashContext()
-	if err := r.Dispatch(sc, "/quit", nil); err != nil {
-		t.Fatalf("/quit: %v", err)
-	}
-	if !*quit {
-		t.Fatal("/quit did not invoke Quit sink")
+	for _, line := range []string{"/exit", "/quit"} {
+		sc, _, _, quit := newTestSlashContext()
+		if err := r.Dispatch(sc, line, nil); err != nil {
+			t.Fatalf("%s: %v", line, err)
+		}
+		if !*quit {
+			t.Errorf("%s did not invoke Quit sink", line)
+		}
 	}
 }
 
@@ -387,10 +385,13 @@ func TestBuiltinSlashCommands_MatchesRegistry(t *testing.T) {
 	for _, c := range got {
 		names[c.Name] = true
 	}
-	for _, want := range []string{"quit", "model", "scoped-models", "copy", "session", "hotkeys", "new", "settings", "export", "import", "login", "logout"} {
+	for _, want := range []string{"exit", "compaction", "model", "scoped-models", "copy", "session", "hotkeys", "new", "settings", "export", "import", "login", "logout"} {
 		if !names[want] {
 			t.Errorf("BuiltinSlashCommands missing %q", want)
 		}
+	}
+	if names["quit"] {
+		t.Error("alias /quit should not have a separate popup entry")
 	}
 	// Verify removed commands are NOT present.
 	for _, removed := range []string{"clear", "agent", "agents", "tools", "cost", "save", "help", "models"} {
@@ -746,14 +747,15 @@ func TestFormatNumber(t *testing.T) {
 
 // The visible builtin order is BUILTIN_SLASH_COMMANDS in
 // packages/coding-agent/src/core/slash-commands.ts:19-44 (0.87.1 moved tree
-// after model): 24 entries. /llama is not one of them; the built-in llama.cpp
+// after model), with /compaction after /compact and /exit replacing /quit.
+// /llama is not one of them. The built-in llama.cpp
 // extension registers it (extensions/llama/index.ts), so it is an extension
 // command that exists only while that extension is loaded.
 func TestBuiltinSlashCommandsFollowUpstreamOrder(t *testing.T) {
 	want := []string{
 		"settings", "model", "tree", "thinking", "scoped-models", "export", "import", "share", "bug",
 		"copy", "name", "session", "changelog", "hotkeys", "fork", "clone", "trust", "login", "logout",
-		"new", "compact", "resume", "reload", "quit",
+		"new", "compact", "compaction", "resume", "reload", "exit",
 	}
 	want = slices.DeleteFunc(want, strippedFeatureCommand) // a build that strips the changelog has no /changelog
 	var got []string

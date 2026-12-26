@@ -22,13 +22,27 @@ func TestBuiltinSlashCommandsMatchPi(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Pi oracle: %v\n%s", err, &stderr)
 	}
-	var expected []struct{ Name, Description, ArgumentHint string }
+	type commandSpec struct{ Name, Description, ArgumentHint string }
+	var expected []commandSpec
 	if err := json.Unmarshal(output, &expected); err != nil {
 		t.Fatal(err)
 	}
 	// A build that strips the changelog has no /changelog: Pi's list without it.
-	expected = slices.DeleteFunc(expected, func(command struct{ Name, Description, ArgumentHint string }) bool {
+	expected = slices.DeleteFunc(expected, func(command commandSpec) bool {
 		return strippedFeatureCommand(command.Name)
+	})
+	// Hiro renames Pi's /quit and adds a separate strategy selector.
+	for i, spec := range expected {
+		if spec.Name == "quit" {
+			expected[i].Name, expected[i].Description = "exit", "Exit "+AppName
+		}
+	}
+	compact := slices.IndexFunc(expected, func(c commandSpec) bool { return c.Name == "compact" })
+	if compact < 0 {
+		t.Fatal("pinned Pi has no /compact")
+	}
+	expected = slices.Insert(expected, compact+1, commandSpec{
+		Name: "compaction", Description: "Switch context compaction strategy (full-summary / multi-tier)", ArgumentHint: "<strategy>",
 	})
 	divergent := map[string]bool{"share": true, "bug": true}
 	var got []BuiltinSlashCommand
@@ -41,12 +55,12 @@ func TestBuiltinSlashCommandsMatchPi(t *testing.T) {
 		got = got[:len(got)-1]
 	}
 	if len(got) != len(expected) {
-		t.Fatalf("%d visible commands, Pi has %d", len(got), len(expected))
+		t.Fatalf("%d visible commands, want %d", len(got), len(expected))
 	}
 	for i, want := range expected {
 		command := got[i]
 		if command.Name != want.Name {
-			t.Errorf("command %d = /%s, Pi has /%s", i, command.Name, want.Name)
+			t.Errorf("command %d = /%s, want /%s", i, command.Name, want.Name)
 			continue
 		}
 		if divergent[want.Name] {
@@ -54,10 +68,6 @@ func TestBuiltinSlashCommandsMatchPi(t *testing.T) {
 				t.Errorf("/bug argument hint %q, Pi %q", command.ArgumentHint, want.ArgumentHint)
 			}
 			continue
-		}
-		if want.Name == "quit" {
-			// Pi's description is `Quit ${APP_NAME}`; PiG's application name is AppName.
-			want.Description = "Quit " + AppName
 		}
 		if command.Description != want.Description || command.ArgumentHint != want.ArgumentHint {
 			t.Errorf("/%s: PiG %q hint %q, Pi %q hint %q", want.Name, command.Description, command.ArgumentHint, want.Description, want.ArgumentHint)
