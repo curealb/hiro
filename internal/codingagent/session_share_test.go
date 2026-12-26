@@ -156,7 +156,7 @@ func TestBugTranscriptEndsWithTheShareEntry(t *testing.T) {
 	if err := bugHandler(sc); err != nil {
 		t.Fatal(err)
 	}
-	matches, _ := filepath.Glob(filepath.Join(dir, "pig-bug-report-*.zip"))
+	matches, _ := filepath.Glob(filepath.Join(dir, "hiro-bug-report-*.zip"))
 	if len(matches) != 1 {
 		t.Fatalf("archives = %v", matches)
 	}

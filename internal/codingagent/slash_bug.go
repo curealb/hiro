@@ -1,8 +1,8 @@
 package codingagent
 
 // slash_bug.go ports upstream modes/interactive/bug-report.ts: consent, an
-// optional model-written summary, then a local zip archive. PiG is
-// export-only and links to the PiG issue form instead of uploading (D62).
+// optional model-written summary, then a local zip archive. Hiro is
+// export-only and links to the Hiro issue form instead of uploading (D62).
 
 import (
 	"errors"
@@ -186,7 +186,7 @@ func buildBugReportBundle(sc *SlashContext, choices bugReportChoices, summary *s
 }
 
 // exportBugReport writes the archive to the working directory, records the
-// report in the session, and prints the PiG issue link.
+// report in the session, and prints the Hiro issue link.
 func exportBugReport(sc *SlashContext, bundle BugReportBundle) error {
 	dir, err := nodepath.Cwd() // bug-report.ts:202 process.cwd()
 	if err != nil {
@@ -209,7 +209,7 @@ func exportBugReport(sc *SlashContext, bundle BugReportBundle) error {
 	if sc.UpstreamVersion != nil {
 		upstreamVersion = sc.UpstreamVersion()
 	}
-	// pig divergence (D62): link to the PiG issue form; the user attaches the archive.
+	// pig divergence (D62): link to the Hiro issue form; the user attaches the archive.
 	sc.Append(fmt.Sprintf("To report it, open this link, drag `%s` into the issue and submit. The link fills in your versions and report ID, and \"What happened\" is the only field you need:\n\n%s", archiveName, BugReportIssueLink(bundle.Metadata, archiveName, upstreamVersion)))
 	return nil
 }

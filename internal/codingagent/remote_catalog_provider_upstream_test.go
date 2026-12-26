@@ -254,9 +254,9 @@ func TestRemoteCatalogProviderUpstream(t *testing.T) {
 			t.Fatalf("catalog requests = %d, want 2", got)
 		}
 		first := server.request(0)
-		// pig divergence (D65): the product identity is pig/<coding.Version>, where Pi sends pi/<VERSION> (upstream :98).
-		if agent := first.header.Get("User-Agent"); !strings.Contains(agent, "pig/"+ai.ProductVersion) {
-			t.Fatalf("User-Agent = %q, want it to contain pig/%s", agent, ai.ProductVersion)
+		// pig divergence (D65): the product identity is hiro/<coding.Version>, where Pi sends pi/<VERSION> (upstream :98).
+		if agent := first.header.Get("User-Agent"); !strings.Contains(agent, "hiro/"+ai.ProductVersion) {
+			t.Fatalf("User-Agent = %q, want it to contain hiro/%s", agent, ai.ProductVersion)
 		}
 		if first.path != "/api/models/providers/test-provider" {
 			t.Fatalf("path = %q", first.path)

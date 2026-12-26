@@ -1,21 +1,28 @@
 package codingagent
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/internal/coding/pigidentity"
 )
 
-// D64: PiG's hosted endpoints share one origin. The Node runtime's vendored Pi
-// code reaches the same origin through pigidentity.HostedOrigin, so both hosts
-// call the same PiG-operated service and neither calls pi.dev.
+// Hiro hosts its issue form on GitHub. Explicit session sharing still uses
+// the PiG gateway disclosed to the user before upload.
 func TestHostedEndpointsUseTheIdentityOrigin(t *testing.T) {
-	for name, endpoint := range map[string]string{
-		"share gateway": defaultShareGatewayURL,
-	} {
-		if !strings.HasPrefix(endpoint, pigidentity.HostedOrigin+"/") {
-			t.Errorf("%s endpoint %q is not on the identity origin %s", name, endpoint, pigidentity.HostedOrigin)
-		}
+	if BugReportIssueURL != pigidentity.HostedOrigin+"/issues/new" {
+		t.Errorf("unexpected issue form %q", BugReportIssueURL)
+	}
+	gateway, err := url.Parse(defaultShareGatewayURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gateway.Scheme != "https" || gateway.Host != "pi-in-go.dev" || gateway.User != nil ||
+		gateway.Path != "/v1/artifacts" || gateway.Query().Get("visibility") != "unlisted" {
+		t.Errorf("unexpected share endpoint %q", defaultShareGatewayURL)
+	}
+	if !strings.Contains(sharePrivacyNotice, "uploads the current session to "+gateway.Host+",") {
+		t.Errorf("share notice does not disclose the gateway %q", gateway.Host)
 	}
 }

@@ -20,6 +20,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Pi-in-Go/PiG/internal/coding/pigidentity"
 	"github.com/Pi-in-Go/PiG/internal/jsonstringify"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 	"github.com/Pi-in-Go/PiG/internal/lazyregexp"
@@ -35,9 +36,8 @@ const BugReportCustomEntryType = "pi.bug-report"
 const (
 	bugReportSchemaVersion = 1
 	bugReportRedacted      = "<redacted>"
-	// BugReportIssueURL is the PiG issue form that /bug links to. PiG
-	// reports go to the PiG repository, never to Pi's report gateway (D62).
-	BugReportIssueURL = "https://github.com/Pi-in-Go/PiG/issues/new"
+	// BugReportIssueURL opens Hiro's issue form. The archive stays local.
+	BugReportIssueURL = pigidentity.HostedOrigin + "/issues/new"
 	// bugReportIssueTemplate is .github/ISSUE_TEMPLATE/bug.yml.
 	bugReportIssueTemplate = "bug.yml"
 	// bugReportIssueTitleRunes bounds the title taken from the description.
@@ -710,9 +710,9 @@ func BugReportArchiveFileName(id string) string {
 	return AppName + "-bug-report-" + id + ".zip"
 }
 
-// BugReportIssueLink returns a prefilled PiG bug-form URL. It carries only the
+// BugReportIssueLink returns a prefilled Hiro bug-form URL. It carries only the
 // form's own fields: a title from the first line of the description (bounded),
-// the PiG and Pi versions, the platform, and the archive name to attach. It
+// the Hiro and Pi versions, the platform, and the archive name to attach. It
 // never carries session content, settings, or paths.
 func BugReportIssueLink(metadata BugReportMetadata, archiveName, upstreamVersion string) string {
 	title := "bug: "

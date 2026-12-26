@@ -14,10 +14,10 @@ func TestUncaughtCrashPrintsRenameRejectionAsError(t *testing.T) {
 	var stderr strings.Builder
 	m.uncaughtCrash(uncaughtError{errors.New("rename denied")}, []byte("goroutine 1 [running]:\n"), &stderr)
 	out := stderr.String()
-	if want := "pig exiting due to uncaughtException:\nError: rename denied\ngoroutine 1 [running]:\n"; !strings.HasPrefix(out, want) {
+	if want := "hiro exiting due to uncaughtException:\nError: rename denied\ngoroutine 1 [running]:\n"; !strings.HasPrefix(out, want) {
 		t.Fatalf("stderr = %q, want prefix %q", out, want)
 	}
-	if !strings.HasSuffix(out, "start pig and run /bug. The crash details are attached automatically.\n") {
+	if !strings.HasSuffix(out, "start hiro and run /bug. The crash details are attached automatically.\n") {
 		t.Fatalf("stderr = %q lacks the /bug instructions", out)
 	}
 	records := ReadCrashLog(CrashLogPath(agentDir))
