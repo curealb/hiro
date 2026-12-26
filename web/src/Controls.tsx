@@ -5,7 +5,7 @@ import { Popup } from './Panel'
 
 const modes = {
   standard: ['标准模式', '直接处理请求，按当前权限使用工具', Blend],
-  plan: ['计划模式', '只读调查并给出计划，切回标准模式后实施', ListChecks],
+  plan: ['计划模式', '只读调查，提交计划供审批。手动切回标准模式会放弃审批', ListChecks],
 } as const
 const permissions = {
   readonly: ['只读', '仅允许读取和搜索，拒绝写入和执行命令', Eye],

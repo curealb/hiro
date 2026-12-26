@@ -25,9 +25,10 @@ import (
 
 type sessionBoundTool struct {
 	agent.AgentTool
-	session    *Session
-	localFile  bool
-	authorized bool // set only on a per-call copy by BindExecution
+	session        *Session
+	localFile      bool
+	authorized     bool // set only on a per-call copy by BindExecution
+	planGeneration uint64
 	// description replaces the tool's declared description when set, as a prepareLoadout hook does.
 	description *string
 }
@@ -94,7 +95,11 @@ func (tool *sessionBoundArgumentTool) ArgumentSchema() json.RawMessage {
 // bindTool preserves optional validation metadata without manufacturing the capability on ordinary tools.
 func (s *Session) bindTool(tool agent.AgentTool, description ...string) agent.AgentTool {
 	bound := sessionBoundTool{AgentTool: tool, session: s}
-	switch tool.(type) {
+	switch t := tool.(type) {
+	case *codingPlanAction:
+		action := *t
+		action.log = s.Inner()
+		bound.AgentTool = &action
 	case *tools.WriteTool, *tools.ReadTool, *tools.EditTool:
 		bound.localFile = nativeFileOrPlanTool(tool)
 	}
@@ -109,12 +114,18 @@ func (s *Session) bindTool(tool agent.AgentTool, description ...string) agent.Ag
 
 func (tool *sessionBoundTool) Execute(ctx context.Context, id string, args json.RawMessage, update agent.ToolUpdateCallback) (agent.AgentToolResult, error) {
 	// SDK callers can also execute the tools returned by Session.Tools directly.
-	if !tool.authorized && tool.session.boundPermissions.Load() != nil {
+	if !tool.authorized && tool.session.executionPolicy() != nil {
 		bound, err := tool.BindExecution(ctx, id, args)
 		if err != nil {
 			return agent.AgentToolResult{}, err
 		}
 		return bound.Execute(ctx, id, args, update)
+	}
+	if c := tool.session.codingTools.Load(); c != nil && !tool.permissionRequest().ReadOnly() {
+		if err := c.plan.beginMutation(tool.authorized, tool.planGeneration); err != nil {
+			return agent.AgentToolResult{}, err
+		}
+		defer c.plan.endMutation()
 	}
 	if _, bound := agent.ToolEnvironmentFrom(ctx); !bound {
 		session := tool.session

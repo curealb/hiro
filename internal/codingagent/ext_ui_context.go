@@ -414,6 +414,9 @@ func (u *ExtUIContext) Select(ctx context.Context, title string, options []strin
 // Confirm shows a Yes/No selector. Mirrors upstream's
 // showExtensionConfirm (interactive-mode.ts:1996-2003).
 func (u *ExtUIContext) Confirm(ctx context.Context, title, message string, opts extension.ExtensionUIDialogOptions) (bool, error) {
+	if ctx != nil && ctx.Value(planReviewKey{}) == true {
+		return u.confirmPlan(ctx, title, message)
+	}
 	prompt := title
 	if message != "" {
 		prompt = title + "\n" + message

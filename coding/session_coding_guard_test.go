@@ -1,6 +1,7 @@
 package coding
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -8,8 +9,77 @@ import (
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/agent"
+	"github.com/Pi-in-Go/PiG/internal/analysis"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/permissions"
 )
+
+func TestCodingPlanPendingWrite(t *testing.T) {
+	s, err := NewSession(newTestServices(t), SessionOptions{Model: fakeModel()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	cfg := analysis.DefaultCodingConfig()
+	cfg.AgentTools = []string{"write"}
+	if err := s.ConfigureCodingTools(cfg, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	// The parent can start planning while a child's approval prompt is open.
+	prompts := 0
+	prompt := permissions.PrompterFunc(func(_ context.Context, _ permissions.Request, _ permissions.Decision) (permissions.PromptResult, error) {
+		prompts++
+		if prompts <= 2 {
+			if err := s.SetCodingPlan(true); err != nil {
+				t.Fatal(err)
+			}
+			if prompts == 2 {
+				if err := s.SetCodingPlan(false); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		return permissions.PromptResult{Choice: permissions.ChoiceAllowOnce}, nil
+	})
+	if err := s.SetBoundPermissions(t.Context(), permissions.ModeDefault, false, prompt); err != nil {
+		t.Fatal(err)
+	}
+	child := s.codingTools.Load().childTools(s)[0]
+	write := func() error {
+		_, err := child.Execute(t.Context(), "child-write", json.RawMessage(`{"path":"late","content":"ok"}`), nil)
+		return err
+	}
+	for _, want := range []string{"blocked in plan", "plan changed"} {
+		if err := write(); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("late approval: %v, want %q", err, want)
+		}
+		if _, err := os.Stat(filepath.Join(s.CWD(), "late")); !os.IsNotExist(err) {
+			t.Fatal("stale approval created a file")
+		}
+		if err := s.SetCodingPlan(false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := write(); err != nil {
+		t.Fatal(err)
+	}
+	if body, err := os.ReadFile(filepath.Join(s.CWD(), "late")); err != nil || string(body) != "ok" {
+		t.Fatalf("fresh approval: %q, %v", body, err)
+	}
+	// Once a potentially mutating invocation has started, entry waits for
+	// its completion instead of claiming read-only protection prematurely.
+	running := s.bindTool(customMessageWaitTool{notify: func(context.Context) error {
+		if err := s.SetCodingPlan(true); err == nil || s.CodingPlanActive() {
+			t.Fatal("entered plan mode with an active mutation")
+		}
+		return nil
+	}})
+	if _, err := running.Execute(t.Context(), "active", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetCodingPlan(true); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func codingCall(t *testing.T, s *Session, name, raw string) (string, bool) {
 	t.Helper()

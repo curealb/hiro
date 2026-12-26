@@ -7,7 +7,6 @@ import (
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding/extension"
-	"github.com/Pi-in-Go/PiG/internal/analysis/runner"
 	"github.com/Pi-in-Go/PiG/internal/mcpshared"
 	"github.com/Pi-in-Go/PiG/internal/toolcatalog"
 )
@@ -41,7 +40,7 @@ func (c *codingTools) installSearch(s *Session, r *sessionToolRegistry) *codingS
 	var candidates []extension.ToolInfo
 	var names []string
 	for _, e := range r.base {
-		if !runner.IsCodingTool(e.tool) || e.tool.Name() == "spawn_agent" || e.tool.Name() == "wait_agent" {
+		if !isManagedCodingTool(e.tool) || e.tool.Name() == "spawn_agent" || e.tool.Name() == "wait_agent" {
 			continue
 		}
 		def := e.registration.Definition
@@ -58,7 +57,7 @@ func (c *codingTools) installSearch(s *Session, r *sessionToolRegistry) *codingS
 	}
 	r.base = slices.DeleteFunc(slices.Clone(r.base), func(e sessionToolEntry) bool { return isCodingSearch(e.tool) })
 	for i, e := range r.base {
-		if runner.IsCodingTool(e.tool) && slices.Contains(names, e.tool.Name()) {
+		if isManagedCodingTool(e.tool) && slices.Contains(names, e.tool.Name()) {
 			exposure := extension.ToolExposureDirect
 			if enabled {
 				exposure = extension.ToolExposureDeferred
@@ -226,7 +225,7 @@ func (s *Session) refreshCodingSearch(replaced bool) error {
 	s.toolRegistryMu.Lock()
 	defer s.toolRegistryMu.Unlock()
 	c := s.codingTools.Load()
-	if c == nil || c.match == nil {
+	if c == nil {
 		return nil
 	}
 	r := s.toolRegistry
@@ -240,6 +239,11 @@ func (s *Session) refreshCodingSearch(replaced bool) error {
 		s.tools = r.tools()
 		s.refreshPartialArgToolsLocked()
 	} else if !replaced || search == nil {
+		// With direct declarations there is no discovery replay to rebind
+		// handles. Refresh the active plan actions for the new session log.
+		if replaced && slices.Contains(c.cfg.Tools, "enter_plan_mode") {
+			s.setActiveToolsByName(s.ActiveToolNames())
+		}
 		return nil
 	}
 	active := s.ActiveToolNames()

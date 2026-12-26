@@ -34,6 +34,9 @@ func (s *Session) RewindPoints() []RewindPoint {
 // RewindCommand is invoked only by a local user command or a session-bound
 // Web action. It is deliberately absent from the model's tool registry.
 func (s *Session) RewindCommand(token string) (string, error) {
+	if s.CodingPlanActive() {
+		return "", errors.New("计划模式禁止回滚")
+	}
 	points := s.RewindPoints()
 	if token == "" {
 		if len(points) == 0 {

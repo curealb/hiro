@@ -163,7 +163,7 @@ func (e *Engine) Evaluate(req Request) Decision {
 	e.mu.RUnlock()
 
 	tool := strings.ToLower(strings.TrimSpace(req.ToolName))
-	readOnly := req.GuardedBuiltin || !req.CustomImplementation && isReadOnlyTool(tool)
+	readOnly := req.ReadOnly()
 	edit := !req.CustomImplementation && isEditTool(tool)
 
 	// 1. Deny rules always win.
@@ -286,8 +286,12 @@ func (e *Engine) Evaluate(req Request) Decision {
 	}
 }
 
-func isReadOnlyTool(tool string) bool {
-	_, ok := DefaultReadOnlyTools[tool]
+// ReadOnly is shared by policy evaluation and the execution-time plan gate.
+func (r Request) ReadOnly() bool {
+	if r.GuardedBuiltin || r.CustomImplementation {
+		return r.GuardedBuiltin
+	}
+	_, ok := DefaultReadOnlyTools[strings.ToLower(strings.TrimSpace(r.ToolName))]
 	return ok
 }
 

@@ -31,6 +31,22 @@ func isUserBashCommand(text string) bool {
 }
 
 func (m *InteractiveMode) handleSubmitWithImages(ctx context.Context, prompt string, images []ai.ImageContent) {
+	if m.opts.SetCodingPlan != nil && (prompt == "/plan" || prompt == "/plan cancel") && !m.resolvableSlashCommand(prompt) {
+		if m.runStreaming() || m.isCompacting || m.bashCancel != nil || len(images) > 0 {
+			m.showWarning("Plan changes require an idle session without attachments.")
+			return
+		}
+		active := prompt == "/plan"
+		if err := m.opts.SetCodingPlan(active); err != nil {
+			m.showError(err.Error())
+		} else if active {
+			m.showStatus("计划模式已开启。发送任务后审核计划，输入 /plan cancel 可放弃审批。")
+		} else {
+			m.showStatus("已退出计划模式，未批准任何计划。")
+		}
+		m.editor.SetText("")
+		return
+	}
 	if m.opts.RewindFiles != nil && (prompt == "/rewind" || strings.HasPrefix(prompt, "/rewind ")) {
 		if m.runStreaming() || m.isCompacting || m.bashCancel != nil || len(images) > 0 {
 			m.showWarning("Rewind requires an idle session without attachments.")

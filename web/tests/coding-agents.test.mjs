@@ -109,7 +109,7 @@ test('coding catalog loads selected tools on the next request and keeps disabled
 
 test('coding catalog declares all selected tools in eager mode and respects startup restrictions', async t=>{
   const h=await codingChat(t,()=> 'done')
-  assert.equal(h.tools.length,37)
+  assert.equal(h.tools.length,39)
   await h.configure({...h.active,toolSearch:'false',tools:h.tools})
   await h.request('prompt',{message:'catalog'})
   await h.wait()

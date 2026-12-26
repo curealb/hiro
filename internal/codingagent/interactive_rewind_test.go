@@ -20,3 +20,17 @@ func TestInteractiveRewind(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestInteractivePlan(t *testing.T) {
+	m := newSwitchTuiProbe(t)
+	m.slashRegistry = NewSlashRegistry()
+	var modes []bool
+	m.opts.SetCodingPlan = func(active bool) error { modes = append(modes, active); return nil }
+	m.handleSubmit(t.Context(), "/plan")
+	m.handleSubmit(t.Context(), "/plan cancel")
+	m.isCompacting = true
+	m.handleSubmit(t.Context(), "/plan")
+	if !slices.Equal(modes, []bool{true, false}) {
+		t.Fatal(modes)
+	}
+}

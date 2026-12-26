@@ -1602,7 +1602,8 @@ func Main(cliArgs []string, options *MainOptions) {
 	}
 	interactiveRegistryAllowed, _ := toolRegistryFilters(flags)
 	iopts := codingagent.InteractiveModeOptions{
-		RewindFiles: func(token string) (string, error) { return rt.Session().RewindCommand(token) },
+		SetCodingPlan: func(active bool) error { return rt.Session().SetCodingPlan(active) },
+		RewindFiles:   func(token string) (string, error) { return rt.Session().RewindCommand(token) },
 		ContextUsage: func() (*int, int) {
 			usage := rt.Session().ContextUsage()
 			if usage == nil {

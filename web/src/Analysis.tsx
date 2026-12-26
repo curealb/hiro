@@ -54,6 +54,9 @@ const toolGroups = [
     cache_result: '缓存分析结果', read_artifact: '读取分析产物',
     update_plan: '更新计划', request_user_input: '向你提问', load_skill: '按需调用技能',
   }},
+  {title:'计划审批', note:'两个工具同步启停。提交时保存完整计划并请求审批，获批后恢复原权限。', items:{
+    enter_plan_mode:'进入计划模式',exit_plan_mode:'提交计划审批',
+  }},
   {title:'外部资源', note:'默认关闭。仅连接预先配置的服务，每次发送请求前都需确认。', items:{
     list_mcp_resources: '列出 MCP 资源', list_mcp_resource_templates: '列出 MCP 资源模板',
     read_mcp_resource: '读取 MCP 资源', web_search: '联网搜索',
@@ -63,7 +66,7 @@ const toolLabels = Object.fromEntries(toolGroups.flatMap(group => Object.entries
 
 function selectTools(current: string[], names: string[], enabled: boolean) {
   const selected = new Set(current)
-  const batch = ['exec_command','write_stdin']
+  const batch = names.some(n => n === 'enter_plan_mode' || n === 'exit_plan_mode') ? ['enter_plan_mode','exit_plan_mode'] : ['exec_command','write_stdin']
   const affected = names.some(name => batch.includes(name)) ? [...names,...batch] : names
   for (const name of affected) enabled ? selected.add(name) : selected.delete(name)
   if (enabled && names.includes('apply_patch')) selected.add('save_report')

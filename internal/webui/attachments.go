@@ -56,7 +56,7 @@ func (in promptInput) prepare(vision, plan bool) (string, []ai.ImageContent, err
 		text = "请查看附件。"
 	}
 	if plan && !strings.HasPrefix(text, "/") {
-		text += "\n\n[本轮为计划模式。只进行只读调查，给出可执行的计划，等待确认后再实施。]"
+		text += "\n\n[本轮为计划模式。只进行只读调查，通过 exit_plan_mode 的 plan 参数提交完整 Markdown 计划，批准后才能实施。如未加载工具，可用 tool_search 搜索。]"
 	}
 	if len(in.Attachments) == 0 {
 		return text, nil, nil

@@ -1217,11 +1217,12 @@ func (m *InteractiveMode) routeReadEnd(ctx context.Context, readCh chan<- inputC
 
 // InteractiveModeOptions configures the interactive mode.
 type InteractiveModeOptions struct {
-	RewindFiles func(string) (string, error) // optional, local user command only
-	CWD         string
-	AgentDir    string
-	Model       *ai.Model
-	Settings    Settings
+	SetCodingPlan func(bool) error
+	RewindFiles   func(string) (string, error) // optional, local user command only
+	CWD           string
+	AgentDir      string
+	Model         *ai.Model
+	Settings      Settings
 	// InitialThemeSetting selects a theme for this run without changing the SettingsManager. A non-nil empty name is a selection that fails and falls back to dark. Explicit selections replace it; absent selections follow the current manager.
 	InitialThemeSetting *string
 	// TuiMode selects "regular" or "fullscreen" for this run without changing the SettingsManager. Empty captures Settings.TuiMode at construction; only a live mode switch changes it afterwards.

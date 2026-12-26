@@ -135,7 +135,9 @@ func DefaultConfig() Config {
 }
 
 // Validate checks a complete configuration before it is used or persisted.
-func (c Config) Validate() error {
+func (c Config) Validate() error { return c.validate(ToolNames()) }
+
+func (c Config) validate(tools []string) error {
 	if !toolcatalog.ValidMode(c.ToolSearch) {
 		return fmt.Errorf("toolSearch must be empty, true, false, auto or auto:0-100")
 	}
@@ -195,7 +197,6 @@ func (c Config) Validate() error {
 			seen[item] = true
 		}
 	}
-	tools := ToolNames()
 	for _, name := range c.Tools {
 		if !slices.Contains(tools, name) {
 			return fmt.Errorf("analysis.tools: unsupported tool %q", name)

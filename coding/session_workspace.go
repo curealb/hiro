@@ -26,6 +26,9 @@ type boundToolPolicy struct {
 // SetBoundPermissions is the Web runtime's alternative to the SDK's early
 // permission hook. The caller serializes changes while the session is idle.
 func (s *Session) SetBoundPermissions(ctx context.Context, mode permissions.Mode, workspace bool, ui permissions.Prompter) error {
+	if s.CodingPlanActive() {
+		return errors.New("cannot replace permissions while a plan is active")
+	}
 	prev := s.boundPermissions.Load()
 	var box *sandbox.Workspace
 	if workspace {
@@ -64,25 +67,35 @@ func nativeFileOrPlanTool(tool agent.AgentTool) bool {
 		return t.Operations == nil
 	case *tools.WriteTool:
 		return t.Operations == nil
-	case historyAgentTool, *tools.EnterPlanModeTool, *tools.ExitPlanModeTool:
+	case historyAgentTool, *codingPlanAction, *tools.EnterPlanModeTool, *tools.ExitPlanModeTool:
 		return true
 	}
 	return false
 }
 
-// BindExecution runs on the exact tool chosen by the loop, including after
-// a registry reload or a nested call. Never infer isolation from a tool name.
-func (t *sessionBoundTool) BindExecution(ctx context.Context, id string, args json.RawMessage) (agent.AgentTool, error) {
-	p := t.session.boundPermissions.Load()
-	if p == nil {
-		return t, nil
-	}
-	req := permissions.Request{
-		ToolCallID: id, ToolName: t.Name(), Subject: extractToolPermissionSubject(t.Name(), args),
+func (t *sessionBoundTool) permissionRequest() permissions.Request {
+	return permissions.Request{
+		ToolName:             t.Name(),
 		CustomImplementation: !nativeFileOrPlanTool(t.AgentTool),
 		GuardedBuiltin:       isCodingSearch(t.AgentTool) || runner.IsCodingTool(t.AgentTool) && t.Name() != "save_report" && t.Name() != "apply_patch",
 	}
+}
+
+// BindExecution runs on the exact tool chosen by the loop, including after
+// a registry reload or a nested call. Never infer isolation from a tool name.
+func (t *sessionBoundTool) BindExecution(ctx context.Context, id string, args json.RawMessage) (agent.AgentTool, error) {
+	p := t.session.executionPolicy()
+	if p == nil {
+		return t, nil
+	}
+	req := t.permissionRequest()
+	req.ToolCallID, req.Subject = id, extractToolPermissionSubject(req.ToolName, args)
 	bound := *t
+	if c := t.session.codingTools.Load(); c != nil && !req.ReadOnly() {
+		c.plan.mu.Lock()
+		bound.planGeneration = c.plan.generation
+		c.plan.mu.Unlock()
+	}
 	if p.workspace != nil {
 		restricted, err := p.bindWorkspace(t.AgentTool, args, &req)
 		if err != nil {

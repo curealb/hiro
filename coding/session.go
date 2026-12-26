@@ -618,6 +618,9 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 			messages = sess.hideDeclarations(messages)
 			if c := sess.codingTools.Load(); c != nil {
 				messages = c.notice.project(messages)
+				if sess.boundPermissions.Load() == nil && sess.CodingPlanActive() {
+					messages = projectCLIPlan(messages)
+				}
 			}
 			if !blocksImages || !svcs.SettingsManager().GetBlockImages() {
 				return messages
@@ -1588,6 +1591,7 @@ func (s *Session) ReplaceInner(sess *icodingagent.Session) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	defer s.beginReplicatedChange()()
+	s.cancelCodingPlan()
 	s.replaceMemoryOwner(sess)
 	s.resetCodingEditGuard(true)
 	// The messages of the session left are no message of the one installed: the numbering does not hold them.

@@ -15,7 +15,7 @@ type CodingConfig struct {
 }
 
 func CodingToolNames() []string {
-	return slices.DeleteFunc(ToolNames(), func(name string) bool {
+	return slices.DeleteFunc(append(ToolNames(), "enter_plan_mode", "exit_plan_mode"), func(name string) bool {
 		switch name {
 		case "read", "grep", "find", "ls":
 			return true
@@ -32,20 +32,17 @@ func DefaultCodingConfig() CodingConfig {
 	cfg := DefaultConfig()
 	cfg.Tools = []string{
 		"spawn_agent", "send_message", "read_mailbox", "task_create", "task_get", "task_list", "task_update", "followup_task", "list_agents", "wait_agent", "interrupt_agent", "close_agent",
-		"update_plan", "request_user_input", "load_skill",
+		"update_plan", "request_user_input", "load_skill", "enter_plan_mode", "exit_plan_mode",
 	}
 	return CodingConfig{Config: cfg, AgentTools: []string{"read", "grep", "find", "ls"}}
 }
 
 func (c CodingConfig) Validate() error {
-	if err := c.Config.Validate(); err != nil {
+	if err := c.Config.validate(CodingToolNames()); err != nil {
 		return err
 	}
-	names := CodingToolNames()
-	for _, name := range c.Tools {
-		if !slices.Contains(names, name) {
-			return fmt.Errorf("codingTools: %q is managed by the native tool registry", name)
-		}
+	if slices.Contains(c.Tools, "enter_plan_mode") != slices.Contains(c.Tools, "exit_plan_mode") {
+		return fmt.Errorf("enter_plan_mode and exit_plan_mode must be enabled together")
 	}
 	if c.AgentModel != "" {
 		provider, id, ok := strings.Cut(c.AgentModel, "/")

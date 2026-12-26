@@ -24,7 +24,7 @@ func (a *app) setControl(ctx context.Context, s *coding.Session, key, value stri
 		if value != "standard" && value != "plan" {
 			return errors.New("未知会话模式")
 		}
-		mode = value
+		return s.SetCodingPlan(value == "plan")
 	case "permission":
 		if _, ok := permissionModes[value]; !ok || mode == "plan" {
 			return errors.New("当前模式下不支持该权限设置")
@@ -32,9 +32,6 @@ func (a *app) setControl(ctx context.Context, s *coding.Session, key, value stri
 		permission = value
 	}
 	policy := permissionModes[permission]
-	if mode == "plan" {
-		policy = permissions.ModePlan
-	}
 	// startOperation serializes settings with prompts and session changes.
 	// Keep the previous policy and label until the real sandbox probe passes.
 	if err := s.SetBoundPermissions(ctx, policy, permission == "workspace", s.PermissionApprover().Prompter); err != nil {
@@ -44,4 +41,18 @@ func (a *app) setControl(ctx context.Context, s *coding.Session, key, value stri
 	a.Mode, a.Permission = mode, permission
 	a.mu.Unlock()
 	return nil
+}
+
+func (u teamUI) PlanModeChanged(active bool) {
+	a := u.ui.app
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.session != u.ui.session {
+		return
+	}
+	a.Mode = "standard"
+	if active {
+		a.Mode = "plan"
+	}
+	a.signal()
 }

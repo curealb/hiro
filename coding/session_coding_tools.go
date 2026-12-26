@@ -29,6 +29,7 @@ type codingTools struct {
 	policy    *boundToolPolicy
 	sessionID string
 	notice    codingToolNotice
+	plan      codingPlan
 	match     toolcatalog.MatchFunc
 	search    *codingSearch
 }
@@ -65,6 +66,9 @@ func (s *Session) ConfigureCodingToolsWithSearch(cfg analysis.CodingConfig, ui r
 	if !s.IsIdle() {
 		return errors.New("cannot reconfigure tools while a prompt is active")
 	}
+	if s.CodingPlanActive() {
+		return errors.New("请先批准或取消当前计划，再调整编程工具")
+	}
 	c := &codingTools{match: match, cfg: cfg.Clone(), sessionID: s.ID()}
 	if old := s.codingTools.Load(); old != nil && old.sessionID == c.sessionID {
 		c.notice = old.notice
@@ -81,6 +85,7 @@ func (s *Session) ConfigureCodingToolsWithSearch(cfg analysis.CodingConfig, ui r
 	if ui == nil {
 		ui = codingToolUI{s}
 	}
+	c.plan.ui = ui
 	s.loadout.applyMu.Lock()
 	defer s.loadout.applyMu.Unlock()
 	s.toolRegistryMu.Lock()
@@ -119,14 +124,19 @@ func (s *Session) ConfigureCodingToolsWithSearch(cfg analysis.CodingConfig, ui r
 		c.cfg.Tools = slices.DeleteFunc(c.cfg.Tools, func(n string) bool { return n == "cache_result" })
 	}
 
+	if !slices.Contains(c.cfg.Tools, "enter_plan_mode") || !slices.Contains(c.cfg.Tools, "exit_plan_mode") {
+		c.cfg.Tools = slices.DeleteFunc(c.cfg.Tools, isPlanAction)
+	}
 	if !r.allowsCodingSearch() {
 		c.match = nil
 	}
 	before := slices.Clone(s.callerHooks.beforeToolCall)
 	before = append(before, s.permissionBeforeToolCallHook, s.editGuardBeforeToolCallHook, c.childGuard(s))
 	after := append(slices.Clone(s.callerHooks.afterToolCall), s.editGuardAfterToolCallHook)
+	runnerConfig := c.cfg.Config
+	runnerConfig.Tools = slices.DeleteFunc(slices.Clone(c.cfg.Tools), isPlanAction)
 	c.run = runner.NewCoding(runner.Options{
-		Root: s.CWD(), Search: c.match, Config: c.cfg.Config, Runtime: s.ModelRuntime(), UI: ui,
+		Root: s.CWD(), Search: c.match, Config: runnerConfig, Runtime: s.ModelRuntime(), UI: ui,
 		Skills: analysis.SkillCatalog{AgentDir: s.services.AgentDir(), ProjectDir: s.CWD()},
 	}, s.agent, runner.CodingOptions{
 		AgentModel: c.cfg.AgentModel, AgentTools: c.cfg.AgentTools,
@@ -139,7 +149,11 @@ func (s *Session) ConfigureCodingToolsWithSearch(cfg analysis.CodingConfig, ui r
 			}
 		},
 	})
-	for _, tool := range c.run.CodingTools() {
+	selected := c.run.CodingTools()
+	if slices.Contains(c.cfg.Tools, "enter_plan_mode") {
+		selected = append(selected, codingPlanActions(s, c)...)
+	}
+	for _, tool := range selected {
 		def := codingToolDefinition(tool)
 		r.base = append(r.base, sessionToolEntry{tool: tool, registration: extension.RegisteredTool{
 			Definition: def, SourceInfo: syntheticToolSource(tool.Name(), "builtin"),
@@ -182,8 +196,13 @@ func (s *Session) ConfigureCodingToolsWithSearch(cfg analysis.CodingConfig, ui r
 	return nil
 }
 
+func isPlanAction(name string) bool { return name == "enter_plan_mode" || name == "exit_plan_mode" }
+func isManagedCodingTool(t agent.AgentTool) bool {
+	_, plan := t.(*codingPlanAction)
+	return plan || runner.IsCodingTool(t)
+}
 func isCodingEntry(entry sessionToolEntry) bool {
-	return runner.IsCodingTool(entry.tool) || isCodingSearch(entry.tool)
+	return isManagedCodingTool(entry.tool) || isCodingSearch(entry.tool)
 }
 
 func boundImplementation(t agent.AgentTool) agent.AgentTool {
@@ -199,7 +218,7 @@ func boundImplementation(t agent.AgentTool) agent.AgentTool {
 func (c *codingTools) childTools(s *Session) []agent.AgentTool {
 	var result []agent.AgentTool
 	approver := s.PermissionApprover()
-	readOnly := approver != nil && approver.Engine.Mode() == permissions.ModePlan
+	readOnly := s.CodingPlanActive() || approver != nil && approver.Engine.Mode() == permissions.ModePlan
 	for _, t := range s.agent.Tools() {
 		if !slices.Contains(c.cfg.AgentTools, t.Name()) {
 			continue
@@ -275,6 +294,7 @@ func (c *codingTools) begin(ctx context.Context, s *Session) {
 }
 
 func (s *Session) closeCodingTools() {
+	s.cancelCodingPlan()
 	if c := s.codingTools.Swap(nil); c != nil {
 		_ = c.run.Close()
 	}

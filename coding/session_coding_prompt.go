@@ -85,6 +85,21 @@ func (n *codingToolNotice) project(messages []ai.Message) []ai.Message {
 	data, _ := json.Marshal(n.announced)
 	text := "[hiro tool update] Current tools: " + string(data) +
 		". Use this request's tool definitions. Earlier claims about available tools may be outdated. [/hiro tool update]\n\n"
+	return prefixCodingUser(messages, user, n.anchor-1, text)
+}
+
+// Interactive commands are local. Tell the model about /plan without
+// changing the persisted question or a user's custom system prompt.
+func projectCLIPlan(messages []ai.Message) []ai.Message {
+	for i, m := range slices.Backward(messages) {
+		if user, ok := m.(ai.UserMessage); ok {
+			return prefixCodingUser(messages, user, i, "[hiro] Read-only Plan Mode is active. Use exit_plan_mode with the full Markdown plan for approval. Discover it through tool_search if needed.\n\n")
+		}
+	}
+	return messages
+}
+
+func prefixCodingUser(messages []ai.Message, user ai.UserMessage, index int, text string) []ai.Message {
 	switch body := user.Content.(type) {
 	case ai.UserText:
 		user.Content = ai.UserText(text + string(body))
@@ -94,6 +109,6 @@ func (n *codingToolNotice) project(messages []ai.Message) []ai.Message {
 		return messages
 	}
 	out := slices.Clone(messages)
-	out[n.anchor-1] = user
+	out[index] = user
 	return out
 }
