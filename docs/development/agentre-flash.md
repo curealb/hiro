@@ -1,5 +1,7 @@
 # DeepSeek Flash 在 AgentRE-Bench V3 上的三组对照
 
+本报告记录旧协议。请在提交 `ffef142f88` [复现旧协议](../../bench/agentre/README.md#复现旧协议)。当前结果见[两轮对照](agentre-protocol.md)。
+
 **这轮加载 `/purge` 后，hiro 能交给评分器的回答从 3 份增至 7 份，全量均分从 3.56 升至 8.47。** 两组通过校验的样本完全错开，无法比较它们在同一题上的有效回答质量。与 PiG SDK 相比，加载模板的 hiro 全量均分高 0.41 分，静态分类专项均分低 0.30 分。
 
 2026 年 12 月 27 日，基于 hiro `c25fac5b1c` 和本次新增的 [Flash 测评入口](../../bench/agentre/README.md)，调用真实 DeepSeek API。仅做防御性静态分类。下表两项主分数均为百分制，每组固定分母为 20，失败计零。按各题原始记录计算差值后再四舍五入。

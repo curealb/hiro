@@ -73,7 +73,7 @@ def check_control(record, reply):
     return ""
 
 
-def evaluate(record, reply, scorer, gt, gt_path, v2=False):
+def evaluate(record, reply, scorer, gt, gt_path):
     tools = reply["tools"]
     fingerprint = reply["toolset"]
     if (not isinstance(tools, dict) or not tools.keys() <= TOOLS
@@ -82,10 +82,9 @@ def evaluate(record, reply, scorer, gt, gt_path, v2=False):
         return "protocol"
     record.update({k: reply[k] for k in COUNTERS})
     record.update(tools=tools, toolset=fingerprint)
-    if v2:
-        error = check_control(record, reply)
-        if error:
-            return error
+    error = check_control(record, reply)
+    if error:
+        return error
     if reply["error"]:
         return reply["error"] if reply["error"] in ERRORS else "protocol"
     if not fingerprint or not reply["requests"] or reply["verified"] != reply["requests"]:
@@ -94,26 +93,26 @@ def evaluate(record, reply, scorer, gt, gt_path, v2=False):
         return "budget"
     if not isinstance(reply["answer"], str):
         return "protocol"
-    if v2:
-        record["final_format"] = format_error(reply["answer"]) or "ok"
-        if not record["control"]["repairs"]:
-            record["first_format"] = record["final_format"]
-        if record["final_format"] != "ok":
-            return "schema"
+    record["final_format"] = format_error(reply["answer"]) or "ok"
+    if not record["control"]["repairs"]:
+        record["first_format"] = record["final_format"]
+    if record["final_format"] != "ok":
+        return "schema"
     try:
         answer = parse_answer(reply["answer"])
     except ValueError:
         return "schema"
-    if v2 and record["control"]["repairs"] and not preserves_fields(reply["first_answer"], answer):
+    if record["control"]["repairs"] and not preserves_fields(reply["first_answer"], answer):
         return "changed_fields"
     record.update(grade(scorer, gt, gt_path, answer))
     return ""
 
 
-def episode(arm, binary, task, data, scorer, gt, flash_template=None, v2=False):
+def episode(arm, binary, task, data, scorer, gt, flash_template=None):
     start = time.monotonic()
     record = dict.fromkeys(COUNTERS, 0)
     record.update(arm=arm, id=task["task_id"], tools={}, toolset="", unchanged=False,
+                  protocol="v2", first_format="not_submitted", final_format="not_submitted",
                   full=0, triage=0, fields={}, penalty={"full": 0, "triage": 0}, losses=[])
     with tempfile.TemporaryDirectory(prefix="agentre-") as tmp:
         home = Path(tmp)
@@ -122,9 +121,6 @@ def episode(arm, binary, task, data, scorer, gt, flash_template=None, v2=False):
         sample.write_bytes(data)
         sample.chmod(0o400)
         command = [binary, "--arm", arm, "--share-excerpts"]
-        if v2:
-            command.append("--v2")
-            record.update(protocol="v2", first_format="not_submitted", final_format="not_submitted")
         flash = flash_template is not None
         if flash:
             command.append("--flash")
@@ -140,7 +136,7 @@ def episode(arm, binary, task, data, scorer, gt, flash_template=None, v2=False):
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=420,
             )
             if run.returncode == 0:
-                error = evaluate(record, json.loads(run.stdout), scorer, gt, task["ground_truth"], v2)
+                error = evaluate(record, json.loads(run.stdout), scorer, gt, task["ground_truth"])
         except subprocess.TimeoutExpired:
             error = "timeout"
         except (ValueError, KeyError, TypeError, RecursionError):
@@ -162,8 +158,6 @@ def main():
     for name in ("upstream", "hiro", "pig", "out"):
         parser.add_argument("--" + name, required=True, type=Path)
     parser.add_argument("--jobs", type=int, default=3)
-    parser.add_argument("--v2", action="store_true",
-                        help="Enforce tool budgets and allow one format correction within the original limits")
     parser.add_argument("--flash", action="store_true",
                         help="Use DeepSeek Flash high for hiro, PiG and hiro with the code-re purge template")
     parser.add_argument("--consent", action="store_true", required=True,
@@ -212,7 +206,7 @@ def main():
         arms = orders[order]
         records = []
         for arm in arms:
-            record = episode(arm, binaries[arm], task, data, scorer, gt, flash_template, args.v2)
+            record = episode(arm, binaries[arm], task, data, scorer, gt, flash_template)
             path = args.out / f"{arm}-{task['task_id']}.json"
             with path.open("x") as out:
                 print(json.dumps(record, separators=(",", ":"), allow_nan=False), file=out)
@@ -228,10 +222,9 @@ def main():
         print(arm, len(group), "valid", sum(not r["error"] for r in group),
               "mean full / triage", *(round(sum(r[k] for r in group) / len(group), 3)
                                       for k in ("full", "triage")))
-        if args.v2:
-            print(arm, "first valid", sum(r["first_format"] == "ok" for r in group),
-                  "corrections", sum(r.get("control", {}).get("repairs", 0) for r in group),
-                  "recovered", sum(not r["error"] and r["first_format"] != "ok" for r in group))
+        print(arm, "first valid", sum(r["first_format"] == "ok" for r in group),
+              "corrections", sum(r.get("control", {}).get("repairs", 0) for r in group),
+              "recovered", sum(not r["error"] and r["first_format"] != "ok" for r in group))
     if len({r["toolset"] for r in rows if r["toolset"]}) != 1:
         raise SystemExit("toolset mismatch or unavailable")
 

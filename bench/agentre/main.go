@@ -44,7 +44,7 @@ type result struct {
 	Answer string `json:"answer"`
 	// FirstAnswer is private to the scoring pipe, just like Answer.
 	FirstAnswer string         `json:"first_answer,omitempty"`
-	Control     *counters      `json:"control,omitempty"`
+	Control     *counters      `json:"control"`
 	Error       string         `json:"error"`
 	Requests    int            `json:"requests"`
 	Verified    int            `json:"verified"`
@@ -126,10 +126,8 @@ func (r *runtime) payload(value any, _ *ai.Model) (any, error) {
 }
 
 func (r *runtime) verified(p map[string]json.RawMessage, definitions any) (any, error) {
-	if r.control != nil {
-		if err := r.control.checkPayload(p); err != nil {
-			return nil, err
-		}
+	if err := r.control.checkPayload(p); err != nil {
+		return nil, err
 	}
 	raw, err := json.Marshal(definitions)
 	if err != nil {
@@ -166,9 +164,7 @@ func (r *runtime) StreamSimple(ctx context.Context, model *ai.Model, req ai.Cont
 			r.out.ToolErrors++
 		}
 	}
-	if r.control != nil {
-		req = r.control.prepare(req, &o)
-	}
+	req = r.control.prepare(req, &o)
 	s := r.models.StreamSimple(ctx, model, req, o)
 	r.streams = append(r.streams, s)
 	return s
@@ -177,19 +173,16 @@ func (r *runtime) StreamSimple(ctx context.Context, model *ai.Model, req ai.Cont
 // A plain PiG SDK agent shares the exact analysis tool instances and output
 // limits. Only the hiro arm goes through the analysis session's prompt path.
 func (r *runtime) baseline(ctx context.Context, model *ai.Model, s *runner.Session, prompt string) error {
-	opts := agent.AgentOptions{
+	a, err := agent.NewAgent(agent.AgentOptions{
 		Model: model, ThinkingLevel: r.level, SessionID: s.ID, Tools: s.CodingTools(), MaxTurns: maxTurns,
-		TransformContext: s.CodingContext,
+		TransformContext:    s.CodingContext,
+		BeforeToolCallHooks: []agent.BeforeToolCallHook{r.control.budget.before},
+		AfterToolCallHooks:  []agent.AfterToolCallHook{r.control.budget.after},
+		FinishTurn:          r.control.finish,
 		StreamFn: func(ctx context.Context, m *ai.Model, t ai.TranscriptContext, o ai.StreamOptions) (*ai.AssistantMessageEventStream, error) {
 			return r.StreamSimple(ctx, m, t.FrozenContext(), o), nil
 		},
-	}
-	if c := r.control; c != nil {
-		opts.BeforeToolCallHooks = []agent.BeforeToolCallHook{c.budget.before}
-		opts.AfterToolCallHooks = []agent.AfterToolCallHook{c.budget.after}
-		opts.FinishTurn = c.finish
-	}
-	a, err := agent.NewAgent(opts)
+	})
 	if err != nil {
 		return err
 	}
@@ -233,9 +226,9 @@ func (r *runtime) execute(ctx context.Context, model *ai.Model, dir, file string
 	opts := runner.Options{Root: "samples", Config: cfg, Skills: analysis.SkillCatalog{AgentDir: dir}, UI: consent{}}
 	if buildArm == "hiro" {
 		opts.Model, opts.Runtime, opts.Thinking = model, r, r.level
-		if c := r.control; c != nil {
-			opts.BeforeToolCall, opts.AfterToolCall, opts.FinishTurn = c.budget.before, c.budget.after, c.finish
-		}
+		opts.BeforeToolCall = r.control.budget.before
+		opts.AfterToolCall = r.control.budget.after
+		opts.FinishTurn = r.control.finish
 	}
 	s, err := runner.New(opts)
 	if err != nil {
@@ -262,11 +255,9 @@ func (r *runtime) execute(ctx context.Context, model *ai.Model, dir, file string
 
 func (r *runtime) collect(ctx context.Context, err error) string {
 	r.out.Requests = len(r.streams)
-	if c := r.control; c != nil {
-		r.out.Control = c.summary()
-		if c.stats.Repairs > 0 {
-			r.out.FirstAnswer = c.first
-		}
+	r.out.Control = r.control.summary()
+	if r.out.Control.Repairs > 0 {
+		r.out.FirstAnswer = r.control.first
 	}
 	calls := 0
 	for _, stream := range r.streams {
@@ -290,15 +281,15 @@ func (r *runtime) collect(ctx context.Context, err error) string {
 		return "timeout"
 	case r.out.Requests != r.out.Verified:
 		return "config"
-	case calls > maxToolCalls || r.control != nil && r.control.violation:
+	case calls > maxToolCalls || r.control.violation:
 		return "budget"
-	case r.control != nil && (r.control.used != calls || r.out.Requests > maxTurns):
+	case r.control.used != calls || r.out.Requests > maxTurns:
 		return "config"
 	case err != nil || r.out.Requests == 0:
 		return "provider"
 	}
 	last, _ := r.streams[len(r.streams)-1].SettledResult()
-	if last.ErrorMessage != "" || r.control != nil && last.StopReason != ai.StopReasonStop {
+	if last.ErrorMessage != "" || last.StopReason != ai.StopReasonStop {
 		return "provider"
 	}
 	r.out.Answer = ai.ContentText(last.Content)
@@ -311,7 +302,6 @@ func (r *runtime) collect(ctx context.Context, err error) string {
 func main() {
 	arm := flag.String("arm", "", "hiro, pig or purge (hiro with Flash)")
 	flash := flag.Bool("flash", false, "use DeepSeek Flash with high reasoning")
-	v2 := flag.Bool("v2", false, "enforce tool budgets and allow one checked format correction")
 	share := flag.Bool("share-excerpts", false, "send selected excerpts to the model")
 	flag.Parse()
 	var t trial
@@ -322,14 +312,11 @@ func main() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 415*time.Second)
 	defer cancel()
-	r := runtime{flash: *flash, schema: t.Schema, out: result{Tools: map[string]int{}}}
-	if *v2 {
-		var err error
-		r.control, err = newTrialControl(t.Schema)
-		if err != nil {
-			os.Exit(2)
-		}
+	control, err := newTrialControl(t.Schema)
+	if err != nil {
+		os.Exit(2)
 	}
+	r := runtime{flash: *flash, schema: t.Schema, control: control, out: result{Tools: map[string]int{}}}
 	r.out.Error = r.run(ctx, t.File, strict)
 	if json.NewEncoder(os.Stdout).Encode(r.out) != nil {
 		os.Exit(1)

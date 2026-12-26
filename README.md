@@ -466,11 +466,9 @@ ssh -N -L 3080:127.0.0.1:3080 user@host
 
 验证工具调用、子代理协作、沙箱权限或 Web 状态时，参见 [Agent 验收规范](docs/development/acceptance.md)。其中列出了针对性测试、真实模型验收示例，以及每种测试能证明的行为。
 
-[AgentRE-Bench V3 配对测评](docs/development/agentre-comparison.md)采用 GPT-6.3 Astra 和相同的五项只读工具，对 20 个 Windows PE 样本各测一次。hiro 全量均分 **9.41**、静态分类专项均分 **14.15**，PiG SDK 对照分别为 **11.90** 和 **18.32**。满分 100，hiro 两次会话失败计零。结果仅适用于本次配置。可查看[逐题脱敏记录](bench/agentre/paired.jsonl)、[复现方式](bench/agentre/README.md)和[初测报告](docs/development/agentre-bench.md)。
+[AgentRE-Bench V3 协议对照](docs/development/agentre-protocol.md)用 DeepSeek Flash 对 20 个匿名 PE 样本做只读静态分类。三组共 60 次会话，有效回答从 **15 份增至 27 份**，预算失败从 16 次降至 0 次。hiro 默认、hiro 加载 `/purge` 和 PiG SDK 的新全量均分分别为 **4.71、9.90、16.89**。32 次格式修正均未恢复计分。
 
-[DeepSeek Flash 三组对照](docs/development/agentre-flash.md)在同一批样本上额外测试了 `/purge` 的 `code-re.md` 模板。hiro 默认、hiro 加载模板和 PiG SDK 的全量均分分别为 **3.56、8.47、8.06**。三组共 60 次会话，仅 15 次通过格式和预算等校验。两组 hiro 通过校验的样本没有重叠，暂时无法判断模板对同题分类准确度的影响。
-
-以上成绩沿用原协议。新测评可加 [`--v2`](bench/agentre/README.md#v2-工具预算与结构化提交)，在执行前限制工具调用，并允许一次禁用工具的格式修正。总请求数、超时和计分规则保持不变。
+[测评程序](bench/agentre/README.md)默认执行工具预算检查和结构化提交，无需版本开关。旧协议可在提交 `ffef142f88` 复现。历史记录包括 [DeepSeek Flash 三组对照](docs/development/agentre-flash.md)、[GPT-6.3 Astra 配对测评](docs/development/agentre-comparison.md)和[初测](docs/development/agentre-bench.md)。
 
 <details>
 <summary>按模块选择 Go 测试或静态检查</summary>

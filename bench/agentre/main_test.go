@@ -32,7 +32,7 @@ func TestFlashWireContract(t *testing.T) {
 		"model": flashID, "thinking": map[string]string{"type": "enabled"}, "reasoning_effort": "high",
 		"tools": definitions, "messages": []any{system, map[string]string{"role": "user", "content": "test"}},
 	}
-	r := runtime{flash: true}
+	r := runtime{flash: true, control: &trialControl{}}
 	response, err := r.flashPayload(base, nil)
 	if err != nil || string(response.(map[string]json.RawMessage)["response_format"]) != `{"type":"json_object"}` {
 		t.Fatalf("invalid JSON mode request: %v", err)
@@ -64,7 +64,7 @@ func TestWireContract(t *testing.T) {
 	for _, name := range tools {
 		definitions = append(definitions, map[string]string{"name": name, "type": "function"})
 	}
-	r := runtime{schema: json.RawMessage(`{"type":"object","additionalProperties":false}`)}
+	r := runtime{schema: json.RawMessage(`{"type":"object","additionalProperties":false}`), control: &trialControl{}}
 	base := map[string]any{
 		"model": modelID, "service_tier": "priority",
 		"reasoning": map[string]string{"effort": "xhigh"}, "tools": definitions,

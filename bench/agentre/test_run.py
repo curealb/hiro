@@ -19,7 +19,7 @@ else:
 
 
 class PairedTest(unittest.TestCase):
-    def test_v2_checks_corrections_before_grading(self):
+    def test_checks_corrections_before_grading(self):
         answer = dict(file_type="unknown", encoded_strings=False, techniques=["test label"],
                       anti_analysis=[], injection_details=None)
         fixed = json.dumps(answer)
@@ -43,7 +43,7 @@ class PairedTest(unittest.TestCase):
         ]:
             with self.subTest(outcome=outcome), patch.object(run, "grade", return_value={}) as grade:
                 record = {}
-                self.assertEqual(run.evaluate(record, dict(base, **changes), None, {}, "", True), outcome)
+                self.assertEqual(run.evaluate(record, dict(base, **changes), None, {}, ""), outcome)
                 self.assertEqual(grade.call_count, int(not outcome))
                 self.assertNotIn("PRIVATE", json.dumps(record))
                 self.assertNotIn("answer", record)
@@ -53,19 +53,11 @@ class PairedTest(unittest.TestCase):
                     self.assertEqual(record["final_format"], "ok")
                     self.assertEqual(record["tokens"], 77)
 
-    def test_v2_explicit_and_redacted(self):
-        def submit(argv, **opts):
-            self.assertIn("--v2", argv)
-            value = self.simulate(argv, **opts)
-            reply = json.loads(value.stdout)
-            reply["control"] = dict(requested=1, admitted=1, rejected=0, executed=1,
-                                    failed=0, closed_turns=0, repairs=0)
-            value.stdout = json.dumps(reply).encode()
-            return value
-
-        with patch.object(subprocess, "run", side_effect=submit), patch.object(run, "grade", return_value={}):
+    def test_default_protocol_and_redaction(self):
+        with patch.object(subprocess, "run", side_effect=self.simulate), patch.object(run, "grade", return_value={}):
             task = dict(task_id="case", display_name="first", ground_truth="dummy.json")
-            row = run.episode("hiro", sys.executable, task, b"data", None, {}, v2=True)
+            row = run.episode("hiro", sys.executable, task, b"data", None, {})
+            self.assertEqual(row["protocol"], "v2")
             self.assertEqual((row["error"], row["first_format"], row["final_format"]), ("", "ok", "ok"))
             self.assertNotIn("PRIVATE", json.dumps(row))
 
@@ -96,6 +88,7 @@ class PairedTest(unittest.TestCase):
                     self.assertEqual(row["error"], "protocol")
 
     def simulate(self, argv, **opts):
+        self.assertNotIn("--v2", argv)
         self.assertIs(opts["stderr"], subprocess.DEVNULL)
         name = json.loads(opts["input"])["file"]
         samples = opts["cwd"] / "samples"
@@ -104,9 +97,12 @@ class PairedTest(unittest.TestCase):
         reply = dict(answer=json.dumps(dict(file_type="PE32+", encoded_strings=False,
                                            techniques=["PRIVATE"], anti_analysis=[], injection_details=None)),
                      requests=2, verified=2, tokens=44, tools={"hex_view": 1},
+                     control=dict(requested=1, admitted=1, rejected=0, executed=1,
+                                  failed=0, closed_turns=0, repairs=0),
                      toolset="f" * 64, tool_errors=0, error="")
         if name == "second":
             reply["tools"]["hex_view"] = 25
+            reply["control"].update(requested=25, admitted=24, rejected=1, executed=24)
         if name == "third":
             reply["error"] = "PRIVATE"
         return subprocess.CompletedProcess(argv, 0, json.dumps(reply).encode())
