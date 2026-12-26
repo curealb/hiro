@@ -190,3 +190,48 @@ func TestMemoryReplacementDrainsCancelledPass(t *testing.T) {
 		})
 	}
 }
+
+func TestAutoMemoryHooksOverride(t *testing.T) {
+	s, err := NewSession(newTestServicesSmallKeep(t), SessionOptions{Model: fakeModel(), NoSession: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	appendUser(t, s, "remember this")
+	appendAsst(t, s, "done")
+	s.SetSessionMemoryConfig(memory.SessionMemoryConfig{InitTokens: 1})
+	var calls int
+	s.SetMemoryCompleter(memory.ExtractCompleterFunc(func(_ context.Context, system, _ string) (string, error) {
+		calls++
+		if strings.Contains(system, "rolling session-memory") {
+			return "# Session Title\nEnabled", nil
+		}
+		return `{"skip":true}`, nil
+	}))
+	stop := &agent.AssistantMessage{Role: agent.RoleAssistant, StopReason: ai.StopReasonStop}
+	s.SetAutoMemoryHooks(false)
+	s.SetCompactionStrategy(icodingagent.CompactionStrategyMultiTier)
+	if s.TriggerPostTurnMemoryJobs(stop) {
+		t.Fatal("multi-tier overrode explicit disable")
+	}
+	if _, ok, err := s.ReadSessionMemory(); ok || err != nil || calls != 0 {
+		t.Fatalf("disabled hooks made %d calls, notes exist %v, err %v", calls, ok, err)
+	}
+	s.SetAutoMemoryHooks(true)
+	s.SetCompactionStrategy(icodingagent.CompactionStrategyFullSummary)
+	if !s.TriggerPostTurnMemoryJobs(stop) {
+		t.Fatal("explicit enable ignored")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	if err := s.WaitPostTurnMemoryJobs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if notes, ok, err := s.ReadSessionMemory(); !ok || err != nil || calls != 2 || !strings.Contains(notes, "Enabled") {
+		t.Fatalf("expected both hooks, got %d calls and %q, err %v", calls, notes, err)
+	}
+	s.SetAutoMemoryHooks(false)
+	if s.TriggerPostTurnMemoryJobs(stop) {
+		t.Fatal("explicit disable ignored after enabling")
+	}
+}

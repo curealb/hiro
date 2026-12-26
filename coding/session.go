@@ -207,7 +207,7 @@ type Session struct {
 	memoryExtractor         *memory.Extractor             // incremental cross-session memory extractor (lazy init)
 	sessionMemoryUpdater    *memory.SessionMemoryUpdater  // rolling per-session memory updater (lazy init)
 	memoryCompleter         memory.ExtractCompleter       // optional completer override for background memory jobs
-	autoMemoryHooks         atomic.Bool                   // explicitly enable post-turn background memory jobs
+	autoMemoryHooks         *bool                         // nil follows compaction strategy, guarded by compactMu
 	memoryBgCancel          context.CancelFunc            // active post-turn job, protected by compactMu
 	memoryBgDone            chan struct{}                 // nil while idle
 	memoryPauses            int                           // block admission during replacement or shutdown
