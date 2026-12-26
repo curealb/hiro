@@ -789,7 +789,7 @@ func TestResolveSelfUpdateTierOnWindowsFollowsInstallMethod(t *testing.T) {
 			exe := writeFakeExe(t, layout.binDir)
 			prov, err := resolveSelfUpdateTierOn(tc.goos, exe, fakeCmdRunner{outputs: layout.outputs})
 			if tc.refused {
-				want := "pig self-update on Windows is only supported for npm and pnpm installs.\nDetected install method: " + string(tc.owner) + ". Update pig manually."
+				want := "hiro self-update on Windows is only supported for npm and pnpm installs.\nDetected install method: " + string(tc.owner) + ". Update hiro manually."
 				te, ok := errors.AsType[*TierError](err)
 				if !ok || te.Error() != want {
 					t.Fatalf("resolve = %#v, %v; want the refusal %q", prov, err, want)
