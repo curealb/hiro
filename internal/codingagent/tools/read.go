@@ -343,6 +343,13 @@ func (t *ReadTool) Execute(ctx context.Context, _ string, rawParams json.RawMess
 	if err != nil {
 		return agent.AgentToolResult{Content: []ai.ToolResultMessageContent{ai.TextContent{Text: err.Error()}}, Details: map[string]any{}, IsError: true, Thrown: true}, nil
 	}
+	if g := guardFrom(ctx); g != nil && !result.IsError {
+		if src.stream == nil {
+			g.cache.Observe(path, data)
+		} else {
+			_, _ = g.cache.RecordRead(path)
+		}
+	}
 	result.StructuredContent = readStructuredContent(result.Content)
 	return result, nil
 }

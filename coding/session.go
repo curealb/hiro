@@ -1589,6 +1589,7 @@ func (s *Session) ReplaceInner(sess *icodingagent.Session) {
 	defer s.mu.Unlock()
 	defer s.beginReplicatedChange()()
 	s.replaceMemoryOwner(sess)
+	s.resetCodingEditGuard(true)
 	// The messages of the session left are no message of the one installed: the numbering does not hold them.
 	s.messageSeqs.reset()
 	// upstream: runner.ts:889-891. Extensions see the log the Session now owns, and nothing keeps the replaced one alive.
@@ -1695,6 +1696,7 @@ func (s *Session) Dispose() {
 	s.AbortBash()
 	s.RequestAbort()
 	s.closeCodingTools()
+	s.resetCodingEditGuard(false)
 	s.closeCacheWarming()
 	_ = ai.CleanupSessionResources(s.ID())
 }
@@ -1741,6 +1743,7 @@ func (s *Session) Close() error {
 	}
 	s.shutdownRuns()
 	s.closeCodingTools()
+	s.resetCodingEditGuard(false)
 	s.closeSandbox()
 	if s.detachAgentEvents != nil {
 		s.detachAgentEvents()

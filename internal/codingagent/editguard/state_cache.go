@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,7 +52,7 @@ func NewFileStateCache(baseDir string) *FileStateCache {
 
 // ResolvePath normalizes raw relative to baseDir into a clean path key.
 func (c *FileStateCache) ResolvePath(raw string) string {
-	p := strings.TrimSpace(raw)
+	p := raw
 	if p == "" {
 		return ""
 	}
@@ -150,19 +151,23 @@ func snapshotDiskFile(path string) (FileSnapshot, error) {
 	if err != nil {
 		return FileSnapshot{}, err
 	}
-	if info.IsDir() {
-		return FileSnapshot{}, fmt.Errorf("editguard: %q is a directory", path)
+	if !info.Mode().IsRegular() {
+		return FileSnapshot{}, fmt.Errorf("editguard: %q is not a regular file", path)
 	}
-	raw, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return FileSnapshot{}, err
 	}
-	sum := sha256.Sum256(raw)
+	defer f.Close()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, f); err != nil {
+		return FileSnapshot{}, err
+	}
 	return FileSnapshot{
 		Path:       path,
 		ModTime:    info.ModTime(),
 		Size:       info.Size(),
-		SHA256:     hex.EncodeToString(sum[:]),
+		SHA256:     hex.EncodeToString(hash.Sum(nil)),
 		ObservedAt: time.Now(),
 	}, nil
 }

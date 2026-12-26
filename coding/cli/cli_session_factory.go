@@ -148,6 +148,7 @@ func (f *cliSessionFactory[S]) create(ctx context.Context, options coding.Create
 	}
 	// Piglets have their own curated capability set.
 	if f.codingTools && start.ToolScope == nil {
+		session.EnableCodingEditGuard()
 		cfg, cfgErr := session.SettingsManager().GetCodingToolsConfig()
 		if cfgErr == nil {
 			cfgErr = session.ConfigureCodingToolsWithSearch(cfg, nil, nil, builtin.ToolMatcher())

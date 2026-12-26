@@ -26,6 +26,7 @@ import (
 type sessionBoundTool struct {
 	agent.AgentTool
 	session    *Session
+	localFile  bool
 	authorized bool // set only on a per-call copy by BindExecution
 	// description replaces the tool's declared description when set, as a prepareLoadout hook does.
 	description *string
@@ -49,6 +50,11 @@ func (tool *sessionBoundTool) BorrowedSchema() ai.ToolSchema {
 func (tool *sessionBoundTool) withDescription(schema ai.ToolSchema) ai.ToolSchema {
 	if tool.description != nil {
 		schema.Description = *tool.description
+	}
+	if tool.localFile && tool.Name() != "read" {
+		if _, hist := tool.session.liveEditGuard(); hist != nil {
+			schema.Description += " Read existing files with read before modifying them. If the file changed on disk, read it again."
+		}
 	}
 	if tool.workspaceBash() {
 		return workspaceBashSchema(schema)
@@ -88,6 +94,10 @@ func (tool *sessionBoundArgumentTool) ArgumentSchema() json.RawMessage {
 // bindTool preserves optional validation metadata without manufacturing the capability on ordinary tools.
 func (s *Session) bindTool(tool agent.AgentTool, description ...string) agent.AgentTool {
 	bound := sessionBoundTool{AgentTool: tool, session: s}
+	switch tool.(type) {
+	case *tools.WriteTool, *tools.ReadTool, *tools.EditTool:
+		bound.localFile = nativeFileOrPlanTool(tool)
+	}
 	if len(description) > 0 {
 		bound.description = &description[0]
 	}
@@ -128,6 +138,11 @@ func (tool *sessionBoundTool) Execute(ctx context.Context, id string, args json.
 	if wrapped, ok := tool.AgentTool.(*bridgeTool); !ok || wrapped.runner == nil {
 		if runner := tool.session.currentRunner(); runner != nil {
 			ctx = runner.ToolCallContext(ctx, id)
+		}
+	}
+	if tool.localFile {
+		if cache, hist := tool.session.liveEditGuard(); hist != nil {
+			ctx = tools.WithFileGuard(ctx, cache, hist)
 		}
 	}
 	return tool.AgentTool.Execute(ctx, id, args, update)

@@ -158,7 +158,7 @@ func (t *WriteTool) Execute(ctx context.Context, _ string, rawParams json.RawMes
 			failure = "Operation aborted"
 			return nil
 		}
-		if err := ops.WriteFile(path, p.Content); err != nil {
+		if err := writeGuarded(ctx, path, p.Content, true, ops.WriteFile); err != nil {
 			failure = NodeFSError(err, "open", path)
 			return nil
 		}

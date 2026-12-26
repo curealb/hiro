@@ -19,11 +19,12 @@ const defaultMaxCheckpoints = 100
 // Existed == false mirrors Claude Code's backupFileName: null (file was created
 // during the checkpoint, so rewinding removes it).
 type FileBackup struct {
-	Path       string
-	Existed    bool
-	BackupFile string
-	Mode       os.FileMode
-	Version    int
+	Path          string
+	Existed       bool
+	BackupFile    string
+	Mode          os.FileMode
+	Version       int
+	before, after string
 }
 
 // Checkpoint groups all pre-edit file backups captured for one turn or checkpoint ID.
@@ -44,6 +45,8 @@ type FileHistory struct {
 	seq            int
 	versionByPath  map[string]int
 	checkpoints    []Checkpoint
+	live           bool
+	closed         bool
 }
 
 // NewFileHistory creates a FileHistory storing backup blobs under backupDir.
@@ -163,6 +166,10 @@ func (h *FileHistory) Rewind(checkpointID string) ([]string, error) {
 	}
 	if targetIdx == -1 {
 		return nil, fmt.Errorf("editguard: unknown checkpoint %q", checkpointID)
+	}
+
+	if h.live {
+		return h.restoreLive(targetIdx)
 	}
 
 	// Collect the earliest pre-edit state from targetIdx onward for each affected file.

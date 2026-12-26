@@ -290,6 +290,11 @@ func (t *EditTool) editLocked(ctx context.Context, absPath string, p editParams)
 	if aborted() {
 		return editError("Operation aborted")
 	}
+	if g := guardFrom(ctx); g != nil {
+		if err := g.cache.ValidateBeforeEdit(absPath, false); err != nil {
+			return editError(err.Error())
+		}
+	}
 	ops := t.operations()
 	if err := ops.Access(absPath); err != nil {
 		if aborted() {
@@ -329,7 +334,7 @@ func (t *EditTool) editLocked(ctx context.Context, absPath string, p editParams)
 	if content != normalized {
 		final = bom + applyReplacementsToOriginal(content, applied.replacements)
 	}
-	if err := ops.WriteFile(absPath, final); err != nil {
+	if err := writeGuarded(ctx, absPath, final, false, ops.WriteFile); err != nil {
 		return editError(NodeFSError(err, "open", absPath))
 	}
 	if aborted() {

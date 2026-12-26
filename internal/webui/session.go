@@ -76,6 +76,7 @@ func newApp(ctx context.Context, rt *coding.Runtime) *app {
 }
 
 func (a *app) bind(ctx context.Context, s *coding.Session) error {
+	s.EnableCodingEditGuard()
 	ui := &browserUI{UIContext: extension.NoopUIContext, app: a, session: s}
 	if err := s.SetBoundPermissions(ctx, permissions.ModeDefault, false, ui); err != nil {
 		return err

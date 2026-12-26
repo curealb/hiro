@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/editguard"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/permissions"
 )
 
 // EnableEditGuard activates read-before-edit validation, external-modification
@@ -67,19 +70,30 @@ func (s *Session) RewindFiles(checkpointID string) ([]string, error) {
 	if hist == nil {
 		return nil, errors.New("editguard: file history is not enabled")
 	}
-	restored, err := hist.Rewind(checkpointID)
-	if err != nil {
-		return nil, err
+	if !s.IsIdle() {
+		return nil, errors.New("rewind: session is busy")
 	}
+	if a := s.PermissionApprover(); a != nil && a.Engine.Mode() == permissions.ModePlan {
+		return nil, errors.New("rewind: read-only mode")
+	}
+	restored, err := hist.Rewind(checkpointID)
 	if cache := s.EditStateCache(); cache != nil {
 		for _, p := range restored {
-			_, _ = cache.RecordWrite(p)
+			if _, e := cache.RecordWrite(p); errors.Is(e, os.ErrNotExist) {
+				cache.Forget(p)
+			}
 		}
 	}
-	return restored, nil
+	if err != nil && len(restored) > 0 {
+		err = fmt.Errorf("rewind partially completed for %q: %w", restored, err)
+	}
+	return restored, err
 }
 
 func (s *Session) editGuardBeforeToolCallHook(_ context.Context, toolCallID, toolName string, args json.RawMessage) agent.ToolCallHookResult {
+	if _, live := s.liveEditGuard(); live != nil {
+		return agent.ToolCallHookResult{}
+	}
 	cache := s.EditStateCache()
 	hist := s.FileHistory()
 	if cache == nil && hist == nil {
@@ -118,7 +132,7 @@ func (s *Session) editGuardBeforeToolCallHook(_ context.Context, toolCallID, too
 }
 
 func (s *Session) editGuardAfterToolCallHook(_ context.Context, _ string, toolName string, args json.RawMessage, result agent.AgentToolResult) agent.AfterToolCallResult {
-	if result.IsError {
+	if _, live := s.liveEditGuard(); live != nil || result.IsError {
 		return agent.AfterToolCallResult{}
 	}
 	cache := s.EditStateCache()
@@ -150,4 +164,41 @@ func sanitizeSessionSegment(id string) string {
 			return '_'
 		}
 	}, strings.TrimSpace(id))
+}
+
+// EnableCodingEditGuard places checks at the write itself, after the host has
+// approved the final arguments. Both parent and child use these bound tools.
+func (s *Session) EnableCodingEditGuard() {
+	s.compactMu.Lock()
+	defer s.compactMu.Unlock()
+	if s.fileHistory != nil {
+		return
+	}
+	s.editStateCache = editguard.NewFileStateCache(s.CWD())
+	s.fileHistory = editguard.NewLiveHistory(s.CWD())
+}
+
+func (s *Session) liveEditGuard() (*editguard.FileStateCache, *editguard.FileHistory) {
+	s.compactMu.Lock()
+	defer s.compactMu.Unlock()
+	if s.editGuardHooksInstalled {
+		return nil, nil
+	}
+	return s.editStateCache, s.fileHistory
+}
+
+func (s *Session) resetCodingEditGuard(replace bool) {
+	s.compactMu.Lock()
+	if s.fileHistory == nil || s.editGuardHooksInstalled {
+		s.compactMu.Unlock()
+		return
+	}
+	old := s.fileHistory
+	s.fileHistory, s.editStateCache = nil, nil
+	if replace {
+		s.fileHistory = editguard.NewLiveHistory(s.CWD())
+		s.editStateCache = editguard.NewFileStateCache(s.CWD())
+	}
+	s.compactMu.Unlock()
+	_ = old.Close()
 }
