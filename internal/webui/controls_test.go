@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 func TestWorkspaceEditPaths(t *testing.T) {
@@ -27,8 +29,10 @@ func TestWorkspaceEditPaths(t *testing.T) {
 	for _, target := range []string{outside, filepath.Join(dir, "missing"), dir} {
 		t.Run(filepath.Base(target), func(t *testing.T) {
 			link := filepath.Join(root, "link")
-			if err := os.Symlink(target, link); err != nil {
-				t.Skip(err)
+			if target == dir {
+				testenv.RequireDirectoryLink(t, target, link)
+			} else {
+				testenv.Symlink(t, target, link)
 			}
 			defer os.Remove(link)
 			if workspaceFile(root, link) || workspaceFile(root, filepath.Join(link, "new")) {
