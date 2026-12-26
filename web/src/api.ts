@@ -34,6 +34,8 @@ export type Settings = {
   strategy: string
 }
 export type Frame = {
+  taskRevision: number
+  historyRevision: number
   pluginRevision: number
   settings: Settings
   workspaces: Workspace[]
@@ -165,7 +167,7 @@ export function useHiro() {
     void load<Summary[]>('sessions', setHistory)
     void load<Model[]>('models', setModels)
     return () => controller.abort()
-  }, [connected, sessionId])
+  }, [connected, sessionId, state?.historyRevision])
 
   const firstMessage = state?.messages.find(m => m.role === 'user')?.text
   const modified = state?.modified

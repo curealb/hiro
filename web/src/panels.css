@@ -147,3 +147,32 @@ kbd { font: 12px/1.6 var(--ds-font-family-code); padding: 2px 7px; border: 1px s
 .session-details { display: grid; grid-template-columns: auto 1fr; gap: 10px 22px; margin: 6px 0; font-size: 13px; }
 .session-details dt { color: var(--muted); }
 .session-details dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Local task scheduler */
+.task-panel { width: min(600px, 100vw - 28px); }
+.task-panel textarea { resize: vertical; min-height: 84px; }
+.task-top, .task-controls, .task-actions, .task-summary, .task-meta, .no-tasks { display: flex; align-items: center; gap: 8px; }
+.task-top { margin: 4px 22px 14px; justify-content: space-between; }
+.task-list { overflow: auto; min-height: min(240px, 38dvh); padding: 0 22px 22px; }
+.no-tasks { padding-block: 60px; flex-direction: column; color: var(--muted); gap: 14px; }
+.task { border: 1px solid var(--rule); padding: 14px 16px 10px; border-radius: 14px; margin-bottom: 10px; }
+.task-summary { justify-content: space-between; overflow-wrap: anywhere; }
+.task-summary strong { font-weight: 550; font-size: 15px; }
+.task-description { margin: 6px 0 10px; white-space: pre-wrap; max-height: 6em; overflow: auto; }
+.task-meta { font-size: 13px; color: var(--soft); margin-block: 4px; flex-wrap: wrap; }
+.task-meta span { max-width: 40%; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; margin-right: 8px; }
+.task-state { padding: 2px 9px; border-radius: 12px; font-size: 12px; background: var(--hover); color: var(--soft); flex: none; }
+.task-state[data-state=running], .task-link { color: var(--blue); font-size: 13px; }
+.task-state[data-state=failed] { color: var(--dsw-alias-state-error-primary); }
+.task-controls { gap: 6px; margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--rule); flex-wrap: wrap; }
+.task-controls .secondary, .task-actions { margin-left: auto; }
+.task-actions { gap: 2px; }
+.task-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.task-fields .field { min-width: 0; }
+@media (max-width: 520px) {
+  .task-fields { grid-template-columns: minmax(0,1fr); }
+  .task-list { padding-inline: 14px; }
+  .task-top { margin-inline: 16px; }
+  .task-controls .panel-note { width: 100%; }
+  .task-top .primary { padding-inline: 10px; }
+}

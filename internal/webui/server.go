@@ -29,6 +29,11 @@ var assets embed.FS
 // the browser moves it to sessionStorage, scoped to the tab and forwarded port.
 func Serve(ctx context.Context, listener net.Listener, rt *coding.Runtime, ready func(string)) error {
 	a := newApp(ctx, rt)
+	if err := a.initTasks(); err != nil {
+		a.queue.err = err
+	} else {
+		a.wg.Go(a.schedule)
+	}
 	token := rand.Text()
 	server := &http.Server{
 		Handler:           a.handler(token),
@@ -125,6 +130,8 @@ func (a *app) handler(token string) http.Handler {
 			return s.Prompt(ctx, in.Message)
 		}))
 	})
+	api.HandleFunc("GET /api/tasks", a.listTasks)
+	api.HandleFunc("POST /api/tasks", a.changeTask)
 	api.HandleFunc("POST /api/abort", func(w http.ResponseWriter, r *http.Request) {
 		accepted(w, a.stop(r.Header.Get("X-Hiro-Session")))
 	})

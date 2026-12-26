@@ -77,6 +77,8 @@ GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
 
 「插件」列出当前工作区已加载的扩展、工具、指令、模板和技能。可在此重新加载本地扩展、调整当前会话的工具列表，或将指令插入草稿。工具开关不改变审批策略。
 
+「自动化任务」支持单次、每天和固定间隔。任务按所选工作区和模型在独立会话中串行运行，限时 30 分钟，仅提供 `read`、`grep`、`find` 和 `ls`，不加载扩展、MCP 或项目配置。提示词保存在 Agent 目录的 `web/tasks.json`，运行会消耗模型额度。关闭浏览器不影响调度，停止服务会中止正在执行的任务。服务重启后，逾期的任务最多补跑一次。同一 Agent 目录仅一个 Web 服务管理任务。移除工作区不会取消已有任务，可在面板中暂停或删除。
+
 「更多」提供快捷键和会话详情。点击对话顶部的标题也能打开详情，重命名会话或将当前提问和回复正文导出为 Markdown。
 
 界面基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的布局和组件迁移。开发与测试见 [web/README.md](web/README.md)。

@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Blocks, FolderOpen, Menu, Moon, PanelLeftClose, PanelLeftOpen,
+  Blocks, Clock3, FolderOpen, Menu, Moon, PanelLeftClose, PanelLeftOpen,
   Settings, SquarePen, Sun, X,
 } from 'lucide-react'
 import { useHiro } from './api'
 import { usePreferences, SettingsPanel } from './Settings'
 import { Chat } from './Chat'
 import { ApprovalCard } from './harness/ApprovalCard'
+import { TasksPanel } from './Tasks'
 import { More, SessionInfo, Shortcuts, type MoreView } from './More'
 import { PluginsPanel } from './Plugins'
 import { InputBar, type DraftActions } from './harness/InputBar'
@@ -36,7 +37,7 @@ function App() {
   const { state, models, sessions, post, error, connected, invalid } = useHiro()
   const preferences = usePreferences()
   const { dark, prefs, update } = preferences
-  const [panel, setPanel] = useState<MoreView | 'plugins'>()
+  const [panel, setPanel] = useState<MoreView | 'plugins' | 'tasks'>()
   const editor = useRef<DraftActions>(null)
   useEffect(() => { if (state?.dialog) setPanel(undefined) }, [state?.dialog])
   const narrow = useNarrow()
@@ -100,6 +101,7 @@ function App() {
         </div>
         <div className="sidebar-links">
           <button onClick={() => setPanel('plugins')}><Blocks />插件</button>
+          <button onClick={() => setPanel('tasks')}><Clock3 />自动化任务</button>
           <More open={setPanel} />
         </div>
         <Workspaces {...workspaceProps} sessions={sessions} />
@@ -141,6 +143,7 @@ function App() {
         </div>
       </section>
     </main>
+    {panel === 'tasks' && <TasksPanel state={state} models={models ?? []} post={post} locked={locked} onChoose={onChoose} close={() => setPanel(undefined)} />}
     {panel === 'shortcuts' && <Shortcuts close={() => setPanel(undefined)} modifier={prefs.sendKey === 'modifier'} />}
     {panel === 'info' && <SessionInfo key={state.sessionId} state={state} name={name} post={post} locked={locked} close={() => setPanel(undefined)} />}
     {panel === 'plugins' && <PluginsPanel state={state} post={post} locked={locked}

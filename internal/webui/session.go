@@ -26,6 +26,7 @@ type app struct {
 	agentDir   string
 	sessionDir string
 	wg         sync.WaitGroup
+	queue      taskQueue
 
 	mu       sync.Mutex
 	session  *coding.Session
@@ -178,6 +179,9 @@ func (a *app) close() error {
 	a.mu.Unlock()
 	s.RequestAbort()
 	a.wg.Wait()
+	if a.queue.lock != nil {
+		return errors.Join(a.queue.lock.Unlock(), a.rt.Close())
+	}
 	return a.rt.Close()
 }
 

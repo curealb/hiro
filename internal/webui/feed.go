@@ -90,17 +90,19 @@ func transcript(history []agent.AgentMessage) []message {
 }
 
 type status struct {
-	PluginRevision uint64          `json:"pluginRevision"`
-	Settings       sessionSettings `json:"settings"`
-	Workspaces     []workspace     `json:"workspaces"`
-	SessionID      string          `json:"sessionId"`
-	CWD            string          `json:"cwd"`
-	Name           string          `json:"name"`
-	Model          model           `json:"model"`
-	Busy           string          `json:"busy"`
-	Modified       int64           `json:"modified,omitempty"`
-	Error          string          `json:"error,omitempty"`
-	Notice         string          `json:"notice,omitempty"`
+	TaskRevision    uint64          `json:"taskRevision"`
+	HistoryRevision uint64          `json:"historyRevision"`
+	PluginRevision  uint64          `json:"pluginRevision"`
+	Settings        sessionSettings `json:"settings"`
+	Workspaces      []workspace     `json:"workspaces"`
+	SessionID       string          `json:"sessionId"`
+	CWD             string          `json:"cwd"`
+	Name            string          `json:"name"`
+	Model           model           `json:"model"`
+	Busy            string          `json:"busy"`
+	Modified        int64           `json:"modified,omitempty"`
+	Error           string          `json:"error,omitempty"`
+	Notice          string          `json:"notice,omitempty"`
 }
 
 // Completed messages are immutable. Each subscriber tracks its own prefix;

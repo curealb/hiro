@@ -96,7 +96,7 @@ function WorkspaceGroup({ workspace, state, locked, sessions, post, edit, query,
       if (!controller.signal.aborted) setOther(data)
     }).catch(err => { if (!controller.signal.aborted) setError(err.message) })
     return () => controller.abort()
-  }, [open, path, paths, active, state.sessionId])
+  }, [open, path, paths, active, state.sessionId, state.historyRevision])
   const items = active ? sessions : other
   const rows = items?.filter(s => s.name.toLowerCase().includes(query) || name.toLowerCase().includes(query))
   if (rows && sort === 'name') rows.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
