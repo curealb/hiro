@@ -50,7 +50,7 @@ func TestStartupOffersEveryDriftedExtensionAndOneYesUpgradesThemAll(t *testing.T
 		agentDir := filepath.Join(home, "agent")
 		dirs := writeOldShapeExtensions(t, filepath.Join(agentDir, "extensions"))
 		session := startSpriteSession(t, binary, filepath.Join(home, "pig"), agentDir)
-		session.await("asking", 0, "Run pig extension upgrade ")
+		session.await("asking", 0, "Run hiro extension upgrade ")
 		session.await("the question", 0, "now? [y/N] ")
 		mark := session.send("y\r")
 		session.await("the session starts", mark, "[Extensions]")

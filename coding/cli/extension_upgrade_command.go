@@ -14,10 +14,10 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
 )
 
-// pig additive (D109): `pig extension upgrade` rewrites Go extensions written for an older SDK. Pi loads extension source in process and has no counterpart.
+// pig additive (D109): `hiro extension upgrade` rewrites Go extensions written for an older SDK. Pi loads extension source in process and has no counterpart.
 
 const extensionUpgradeUsage = `Usage:
-  pig extension upgrade [<name|path>...] [--all] [--dry-run] [--summary]
+  hiro extension upgrade [<name|path>...] [--all] [--dry-run] [--summary]
 
 Rewrite Go extensions written for an older SDK so they build against this one.
 Every file it changes is copied to the configuration root first, the diff is
@@ -34,7 +34,7 @@ Options:
   --summary    Print one line per extension instead of the diff
 `
 
-// runExtensionUpgrade is `pig extension upgrade`.
+// runExtensionUpgrade is `hiro extension upgrade`.
 func runExtensionUpgrade(args []string) int {
 	var targets []string
 	all, dryRun, summary := false, false, false

@@ -94,7 +94,7 @@ func TestSDKDriftNoticeNamesChangesAndTheExactCommand(t *testing.T) {
 		`Extension "ask" was written for an older SDK:`,
 		"Context.GetSessionID: func() string -> func() (string, error) (SDK 0.3.0)",
 		"Context.SetEditorComponent: func(any) error -> func(EditorFactory) error (SDK 0.4.2): needs a manual change",
-		"Run: pig extension upgrade " + commandWord(ask) + "\n",
+		"Run: hiro extension upgrade " + commandWord(ask) + "\n",
 	} {
 		if !strings.Contains(notice, want) {
 			t.Errorf("notice lacks %q:\n%s", want, notice)
@@ -424,7 +424,7 @@ func TestUpgradeSummaryLines(t *testing.T) {
 		{u.upgrade(t.Context(), config, true), `would be upgraded`},
 		{u.upgrade(t.Context(), subprocess.ExtConfig{Name: "py", Source: t.TempDir(), RuntimeLanguage: "python"}, false), `extension "py" skipped: not a Go source extension`},
 		{extensionUpgradeReport{Name: "ask", Status: upgradeUpToDate}, `extension "ask" needs no upgrade`},
-		{extensionUpgradeReport{Name: "ask", Status: upgradeManual, Source: "/x/ask", Result: &upgrade.Result{Remaining: []upgrade.Drift{{Symbol: "Context.SetEditorComponent"}}}}, `1 SDK change(s) need a manual edit; run pig extension upgrade /x/ask`},
+		{extensionUpgradeReport{Name: "ask", Status: upgradeManual, Source: "/x/ask", Result: &upgrade.Result{Remaining: []upgrade.Drift{{Symbol: "Context.SetEditorComponent"}}}}, `1 SDK change(s) need a manual edit; run hiro extension upgrade /x/ask`},
 	} {
 		if got := upgradeSummaryLine(tc.report); !strings.Contains(got, tc.want) || strings.Contains(got, "\n") {
 			t.Errorf("summary = %q, want %q", got, tc.want)

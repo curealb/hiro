@@ -129,7 +129,7 @@ func writeOldShapeExtensions(t *testing.T, dir string) []string {
 
 // upgradeCommandFor is the command the notice must print for these extension directories: each path as the shell of the platform reads it. A path outside the plain set (a space, or the "~" of a Windows 8.3 temp directory such as RUNNER~1) is quoted, so the printed words are not the raw paths.
 func upgradeCommandFor(dirs []string) string {
-	words := []string{"pig", "extension", "upgrade"}
+	words := []string{"hiro", "extension", "upgrade"}
 	for _, dir := range dirs {
 		words = append(words, commandWord(dir))
 	}

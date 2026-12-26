@@ -59,7 +59,7 @@ func TestStartupNamesSDKDriftAndExitsInPrintMode(t *testing.T) {
 		`Extension "ask" was written for an older SDK:`,
 		"Context.GetSessionID: func() string -> func() (string, error) (SDK 0.3.0)",
 		"SendMessageOptions.TriggerTurn: bool -> *bool (SDK 0.2.0)",
-		"Run: pig extension upgrade " + commandWord(extension) + "\n",
+		"Run: hiro extension upgrade " + commandWord(extension) + "\n",
 		"written for an older SDK (",
 	} {
 		if !strings.Contains(stderr, want) {
@@ -168,7 +168,7 @@ func TestInteractiveStartupAsksToUpgrade(t *testing.T) {
 			t.Fatal(err)
 		}
 		session := startSpriteSession(t, binary, filepath.Join(home, "pig"), agentDir)
-		session.await("asking", 0, "Run pig extension upgrade ")
+		session.await("asking", 0, "Run hiro extension upgrade ")
 		session.await("the question", 0, "now? [y/N] ")
 		mark := session.send("y\r")
 		session.await("upgrading", mark, "rebuilt: ok")

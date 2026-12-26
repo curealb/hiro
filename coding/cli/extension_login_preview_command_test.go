@@ -157,7 +157,7 @@ func sessionFiles(t *testing.T, root string) string {
 
 func TestExtensionCommandHelpIncludesLoginPreview(t *testing.T) {
 	stdout, stderr, code := captureStdoutStderr(t, func() int { return runExtensionCommand([]string{"extension", "--help"}) })
-	if code != 0 || stderr != "" || !strings.Contains(stdout, "pig extension preview-login <path>") {
+	if code != 0 || stderr != "" || !strings.Contains(stdout, "hiro extension preview-login <path>") {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }

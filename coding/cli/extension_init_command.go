@@ -448,7 +448,7 @@ func goStringMap(values map[string]string) string {
 
 func pythonModuleTemplate(name, module string) string {
 	return fmt.Sprintf(`#!/usr/bin/env python3
-"""%[1]s: a pig subprocess extension scaffolded by `+"`pig extension init`"+`.
+"""%[1]s: a Hiro subprocess extension scaffolded by `+"`hiro extension init`"+`.
 
 PiG imports `+"`new_extension`"+` into a generated runner. PiG supplies the staged
 SDK on PYTHONPATH.
@@ -491,7 +491,7 @@ ext.run()
 // ── Lisp templates ───────────────────────────────────────────────────────────
 
 func lispSystemTemplate(name string) string {
-	return fmt.Sprintf(`;;;; %[1]s: a pig subprocess extension scaffolded by `+"`pig extension init`"+`.
+	return fmt.Sprintf(`;;;; %[1]s: a Hiro subprocess extension scaffolded by `+"`hiro extension init`"+`.
 ;;;; Pig builds this system into a cached SBCL image. The pig-sdk system is the staged SDK.
 
 (asdf:defsystem %[1]q
@@ -621,7 +621,7 @@ func printExtensionInitReport(report extensionInitReport, jsonOut bool) int {
 		data, _ := json.MarshalIndent(report, "", "  ")
 		fmt.Println(string(data))
 	} else if report.Error != "" {
-		fmt.Fprintf(os.Stderr, "pig extension init: %s\n", report.Error)
+		fmt.Fprintf(os.Stderr, "hiro extension init: %s\n", report.Error)
 	}
 	if report.Error != "" {
 		return 1
@@ -630,7 +630,7 @@ func printExtensionInitReport(report extensionInitReport, jsonOut bool) int {
 }
 
 func printExtensionInitHelp() {
-	fmt.Print("Usage:\n  pig extension init <path> [--name <name>] [--lang go|python|rust|lisp|node] [--login] [--isolated] [--force] [--json]\n\n" +
+	fmt.Print("Usage:\n  hiro extension init <path> [--name <name>] [--lang go|python|rust|lisp|node] [--login] [--isolated] [--force] [--json]\n\n" +
 		"Scaffold a new extension whose versioned SDK dependency PiG resolves to its\n" +
 		"staged copy, so it builds with no PiG source checkout or committed SDK path.\n" +
 		"Go builds fully offline; Python needs python3; Lisp needs SBCL 2.6.9; Node needs only Node (its Pi API module is supplied by PiG); Rust needs cargo (and crates.io\n" +
