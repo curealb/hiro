@@ -27,7 +27,7 @@ type connectionEnd struct {
 	name string
 	// afterBody is order A: the server reads the request body to its end first. Order B acts as soon as the request headers are parsed.
 	afterBody bool
-	end       func(*net.TCPConn)
+	end       func(*testing.T, *net.TCPConn)
 	// detail is the cause Pi appends to the SDK's or fetch's message.
 	detail string
 }
@@ -39,12 +39,12 @@ const (
 
 func connectionEnds() []connectionEnd {
 	// socket.resetAndDestroy(): a reset, no FIN.
-	reset := func(conn *net.TCPConn) {
+	reset := func(_ *testing.T, conn *net.TCPConn) {
 		_ = conn.SetLinger(0)
 		_ = conn.Close()
 	}
 	// socket.end(): the server's FIN; it keeps reading until the client closes.
-	end := func(conn *net.TCPConn) {
+	end := func(_ *testing.T, conn *net.TCPConn) {
 		_ = conn.CloseWrite()
 		_, _ = io.Copy(io.Discard, conn)
 		_ = conn.Close()
@@ -55,7 +55,7 @@ func connectionEnds() []connectionEnd {
 		{"FIN after the request body", true, end, connectionEndClosed},
 		{"FIN at the request headers", false, end, connectionEndClosed},
 		// socket.destroy() once the request is read: close() with nothing unread sends a FIN.
-		{"close after the request body", true, func(conn *net.TCPConn) { _ = conn.Close() }, connectionEndClosed},
+		{"close after the request body", true, func(_ *testing.T, conn *net.TCPConn) { _ = conn.Close() }, connectionEndClosed},
 	}
 	return append(ends, platformConnectionEnds()...)
 }
@@ -88,7 +88,7 @@ func serveConnectionEnd(t *testing.T, end connectionEnd) (*httptest.Server, *ato
 			_ = connection.Close()
 			return
 		}
-		end.end(tcp)
+		end.end(t, tcp)
 	}))
 	t.Cleanup(server.Close)
 	return server, &requests

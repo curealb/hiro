@@ -30,7 +30,7 @@ type sessionConnectionEnd struct {
 	name string
 	// afterBody is order A.
 	afterBody bool
-	end       func(*net.TCPConn)
+	end       func(*testing.T, *net.TCPConn)
 	want      string
 }
 
@@ -41,12 +41,12 @@ const (
 
 func sessionConnectionEnds() []sessionConnectionEnd {
 	// socket.resetAndDestroy(): a reset, no FIN.
-	reset := func(conn *net.TCPConn) {
+	reset := func(_ *testing.T, conn *net.TCPConn) {
 		_ = conn.SetLinger(0)
 		_ = conn.Close()
 	}
 	// socket.end(): the server's FIN; it keeps reading until the client closes.
-	end := func(conn *net.TCPConn) {
+	end := func(_ *testing.T, conn *net.TCPConn) {
 		_ = conn.CloseWrite()
 		_, _ = io.Copy(io.Discard, conn)
 		_ = conn.Close()
@@ -57,7 +57,7 @@ func sessionConnectionEnds() []sessionConnectionEnd {
 		{"FIN after the request body", true, end, sessionConnectionClosed},
 		{"FIN at the request headers", false, end, sessionConnectionClosed},
 		// socket.destroy() once the request is read: close() with nothing unread sends a FIN.
-		{"close after the request body", true, func(conn *net.TCPConn) { _ = conn.Close() }, sessionConnectionClosed},
+		{"close after the request body", true, func(_ *testing.T, conn *net.TCPConn) { _ = conn.Close() }, sessionConnectionClosed},
 	}
 	return append(ends, platformSessionConnectionEnds()...)
 }
@@ -87,7 +87,7 @@ func endConnection(t *testing.T, w http.ResponseWriter, r *http.Request, end ses
 		_ = connection.Close()
 		return
 	}
-	end.end(tcp)
+	end.end(t, tcp)
 }
 
 // One ended connection, one retry announced with Pi's text, the answer arrives.
