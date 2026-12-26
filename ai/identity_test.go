@@ -28,10 +28,10 @@ func TestClientIdentityVersionDefaultsToTheProductVersion(t *testing.T) {
 	}
 }
 
-// pig divergence (D65): the detailed form is pig/<version> (<platform> <release>; <arch>) where Pi sends pi/<version> (<platform>; <runtime>; <arch>); short is the product name.
+// pig divergence (D65): the detailed form is hiro/<version> (<platform> <release>; <arch>) where Pi sends pi/<version> (<platform>; <runtime>; <arch>); short is the product name.
 func TestFormatUserAgentForms(t *testing.T) {
 	detailed := FormatUserAgent(nil)
-	if want := "pig/" + ProductVersion + " ("; !strings.HasPrefix(detailed, want) {
+	if want := "hiro/" + ProductVersion + " ("; !strings.HasPrefix(detailed, want) {
 		t.Fatalf("FormatUserAgent(nil) = %q, want prefix %q", detailed, want)
 	}
 	if got, want := FormatUserAgent(&ClientIdentity{Version: new("9.9.9")}), strings.Replace(detailed, ProductVersion, "9.9.9", 1); got != want {
