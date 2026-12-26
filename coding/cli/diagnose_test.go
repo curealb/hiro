@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -12,7 +13,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
 )
 
-// `pig --diagnose` produces a human-readable
+// `hiro --diagnose` produces a human-readable
 // introspection dump. Tests pin section headers + the helper
 // shapes (mask, credential label) so that:
 //   - bug-report consumers can rely on stable section boundaries
@@ -97,7 +98,7 @@ func TestCredentialKindLabel(t *testing.T) {
 	}
 }
 
-// Startup prints nothing on a config root this user cannot write (D157), so `pig diagnose` says what PiG does not write there. A writable root
+// Startup prints nothing on a config root this user cannot write (D157), so `hiro diagnose` says what PiG does not write there. A writable root
 // gets no note, and diagnose leaves nothing in the config root: its write probe is removed. The agent dir lives elsewhere, because loading the
 // model registry for the report writes auth.json and models-store.json there.
 func TestDiagnoseReportsAReadOnlyConfigRoot(t *testing.T) {
@@ -127,17 +128,12 @@ func TestDiagnoseReportsAReadOnlyConfigRoot(t *testing.T) {
 	}
 }
 
-// The warning must name a command that exists. pig has diagnose, not doctor.
+// Exercise the startup warning itself, including the recovery command.
 func TestStaleSDKWarningNamesARealCommand(t *testing.T) {
-	source, err := os.ReadFile("main.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if bytes.Contains(source, []byte("pig doctor")) {
-		t.Error("main.go tells the user to run 'pig doctor', which is not a pig command")
-	}
-	if !bytes.Contains(source, []byte("pig diagnose")) {
-		t.Error("the stale-SDK warning should point at 'pig diagnose'")
+	var stderr bytes.Buffer
+	reportExtensionSDKStageFailure(&stderr, errors.New("disk full"))
+	if got := stderr.String(); !strings.Contains(got, "run 'hiro diagnose'") || strings.Contains(got, "hiro doctor") {
+		t.Fatalf("unexpected SDK warning: %q", got)
 	}
 }
 

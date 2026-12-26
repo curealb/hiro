@@ -18,7 +18,7 @@ import (
 // pig additive (D18): a signed Piglet Binary that cannot remember its passing startup check still runs, and its next
 // start checks it in full again. Only a failed check stops the Binary. A state directory this user may not write is a
 // deployment choice (a read-only image or config root), so the miss is silent there: Pi needs no write to start, and
-// `pig diagnose` reports the unwritable root. Any other write error is a fault on the host, so runStableCLI prints it as
+// `hiro diagnose` reports the unwritable root. Any other write error is a fault on the host, so runStableCLI prints it as
 // a warning, before any other startup output because the check runs first, and again on the next start.
 func TestSignedPigletBinaryRunsWhenItsVerifyCacheCannotBeWritten(t *testing.T) {
 	if testing.Short() {
@@ -62,8 +62,8 @@ func TestSignedPigletBinaryRunsWhenItsVerifyCacheCannotBeWritten(t *testing.T) {
 			if mkdirErr == nil {
 				t.Fatalf("the blocked cache directory %s can be created", cacheDir)
 			}
-			want := "pig: warning: write Piglet verification cache: " + mkdirErr.Error() + "\n" +
-				"pig: startup will continue; the next start verifies this Piglet Binary in full again\n"
+			want := "hiro: warning: write Piglet verification cache: " + mkdirErr.Error() + "\n" +
+				"hiro: startup will continue; the next start verifies this Piglet Binary in full again\n"
 			if test.quiet {
 				want = ""
 			}

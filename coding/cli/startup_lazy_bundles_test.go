@@ -193,7 +193,7 @@ func TestBuildStagesSDKsOnlyBeforeItStartsAnExtension(t *testing.T) {
 func TestReplacementBuildReportsSDKStageFailureAsADiagnostic(t *testing.T) {
 	failure := errors.New("disk full")
 	build, _ := tryLazyBundleBuild(t, []string{"-e", lazyBundleExtension(t)}, false, func() error { return failure })
-	want := "extension SDK staging failed: disk full; extensions that need the SDK may fail to build; run 'pig diagnose' for detail"
+	want := "extension SDK staging failed: disk full; extensions that need the SDK may fail to build; run 'hiro diagnose' for detail"
 	if !slices.ContainsFunc(build.ExtensionDiagnostics, func(d codingagent.AgentSessionRuntimeDiagnostic) bool {
 		return d.Type == "warning" && d.Message == want
 	}) {
@@ -203,7 +203,7 @@ func TestReplacementBuildReportsSDKStageFailureAsADiagnostic(t *testing.T) {
 		tryLazyBundleBuild(t, []string{"-e", lazyBundleExtension(t)}, true, func() error { return failure })
 		return 0
 	})
-	if !strings.Contains(stderr, "pig: warning: extension SDK staging failed: disk full\n") {
+	if !strings.Contains(stderr, "hiro: warning: extension SDK staging failed: disk full\n") {
 		t.Fatalf("the startup build did not print the stage failure; stderr:\n%s", stderr)
 	}
 }

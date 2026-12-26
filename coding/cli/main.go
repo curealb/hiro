@@ -1,12 +1,12 @@
-// pig: Go-native port of pi-coding-agent.
+// hiro: Go-native port of pi-coding-agent.
 //
 // Distinct binary name and config root from upstream pi to avoid PATH
 // collisions and shared-config corruption. See codingagent.ConfigRoot()
-// for the on-disk layout (defaults to ~/.pig, override with $PIG_HOME).
+// for the on-disk layout (defaults to ~/.hiro, override with $HIRO_HOME).
 //
 // Usage:
 //
-//	pig [options] [prompt]
+//	hiro [options] [prompt]
 //
 // Options:
 //
@@ -643,20 +643,20 @@ func isReadOnlyConfigRootError(err error) bool {
 
 // reportVerifyCacheError tells the user that a passing Piglet Binary check could not be remembered, so the next start
 // checks it in full again. A config root this user cannot write is a deployment choice such as a read-only image, so the
-// miss is silent there and `pig diagnose` reports the read-only root; every other write error warns.
+// miss is silent there and `hiro diagnose` reports the read-only root; every other write error warns.
 func reportVerifyCacheError(stderr io.Writer, cacheErr error) {
 	// pig divergence (D157): a read-only config root costs each start a full check without a warning on every start.
 	if cacheErr == nil || isReadOnlyConfigRootError(cacheErr) {
 		return
 	}
-	_, _ = fmt.Fprintf(stderr, "pig: warning: %v\n", cacheErr)
-	_, _ = fmt.Fprintln(stderr, "pig: startup will continue; the next start verifies this Piglet Binary in full again")
+	_, _ = fmt.Fprintf(stderr, "%s: warning: %v\n", codingagent.AppName, cacheErr)
+	_, _ = fmt.Fprintln(stderr, codingagent.AppName+": startup will continue; the next start verifies this Piglet Binary in full again")
 }
 
 // stageExtensionSDKsAtStartup stages the embedded extension SDKs into this build's own directories. A failure warns, because extensions that
 // need the SDK then fail to build, except on a config root this user may not write: that is a deployment choice such as a read-only image. This
 // build reads only its own staged directories, so nothing another build staged can be used in their place; a Go or Rust build reports the
-// missing SDK, and `pig diagnose` reports the SDKs as not staged.
+// missing SDK, and `hiro diagnose` reports the SDKs as not staged.
 func stageExtensionSDKsAtStartup(ctx context.Context, configRoot string, stderr io.Writer, timeout time.Duration) {
 	reportExtensionSDKStageFailure(stderr, stageExtensionSDKsFor(ctx, configRoot, timeout))
 }
@@ -680,8 +680,8 @@ func reportExtensionSDKStageFailure(stderr io.Writer, err error) {
 	if err == nil {
 		return
 	}
-	_, _ = fmt.Fprintf(stderr, "pig: warning: extension SDK staging failed: %v\n", err)
-	_, _ = fmt.Fprintln(stderr, "pig: startup will continue; extensions that need the SDK may fail to build; run 'pig diagnose' for detail")
+	_, _ = fmt.Fprintf(stderr, "%s: warning: extension SDK staging failed: %v\n", codingagent.AppName, err)
+	_, _ = fmt.Fprintln(stderr, codingagent.AppName+": startup will continue; extensions that need the SDK may fail to build; run 'hiro diagnose' for detail")
 }
 
 // MainOptions are the options of [Main] (main.ts MainOptions).
