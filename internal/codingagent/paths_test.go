@@ -14,6 +14,8 @@ import (
 )
 
 func TestManagedPigPaths(t *testing.T) {
+	t.Setenv("PIG_USE_PI_DIRS", "")
+	t.Setenv("HIRO_HOME", "")
 	root := t.TempDir()
 	agentDir := filepath.Join(root, "agent-state")
 	cwd := filepath.Join(root, "workspace")
@@ -23,19 +25,19 @@ func TestManagedPigPaths(t *testing.T) {
 	if got := AgentDir(); got != agentDir {
 		t.Fatalf("AgentDir() = %q, want %q", got, agentDir)
 	}
-	if got := ProjectConfigDir(cwd); got != filepath.Join(cwd, ".pig") {
+	if got := ProjectConfigDir(cwd); got != filepath.Join(cwd, ".hiro") {
 		t.Fatalf("ProjectConfigDir() = %q", got)
 	}
 	if got := NPMInstallRoot(cwd, agentDir, false); got != filepath.Join(agentDir, "npm") {
 		t.Fatalf("user NPMInstallRoot() = %q", got)
 	}
-	if got := NPMInstallRoot(cwd, agentDir, true); got != filepath.Join(cwd, ".pig", "npm") {
+	if got := NPMInstallRoot(cwd, agentDir, true); got != filepath.Join(cwd, ".hiro", "npm") {
 		t.Fatalf("project NPMInstallRoot() = %q", got)
 	}
 	if got := GitInstallRoot(cwd, agentDir, false); got != filepath.Join(agentDir, "git") {
 		t.Fatalf("user GitInstallRoot() = %q", got)
 	}
-	if got := GitInstallRoot(cwd, agentDir, true); got != filepath.Join(cwd, ".pig", "git") {
+	if got := GitInstallRoot(cwd, agentDir, true); got != filepath.Join(cwd, ".hiro", "git") {
 		t.Fatalf("project GitInstallRoot() = %q", got)
 	}
 	if got := CatalogRoot(agentDir); got != filepath.Join(agentDir, "catalog") {
@@ -44,7 +46,7 @@ func TestManagedPigPaths(t *testing.T) {
 	if got := StateDir("marketplace"); got != filepath.Join(root, "state", "marketplace") {
 		t.Fatalf("StateDir() = %q", got)
 	}
-	if got := ProjectStateDir(cwd, "marketplace"); got != filepath.Join(cwd, ".pig", "state", "marketplace") {
+	if got := ProjectStateDir(cwd, "marketplace"); got != filepath.Join(cwd, ".hiro", "state", "marketplace") {
 		t.Fatalf("ProjectStateDir() = %q", got)
 	}
 	if got := PigletArtifactsDir(); got != filepath.Join(root, "artifacts", "piglets") {

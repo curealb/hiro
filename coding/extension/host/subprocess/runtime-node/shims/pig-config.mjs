@@ -5,7 +5,7 @@ import { isAbsolute, join, parse, sep } from "node:path";
 
 // pig divergence (D2): sharing Pi state requires the host's explicit opt-in.
 const usePiDirs = process.env.PIG_USE_PI_DIRS === "1";
-export const CONFIG_DIR_NAME = usePiDirs ? ".pi" : ".pig";
+export const CONFIG_DIR_NAME = usePiDirs ? ".pi" : ".hiro";
 // pig divergence (D2): imported Pi classes use the host's separate config tree.
 export const APP_NAME = "pig";
 export function getSessionsDir() {

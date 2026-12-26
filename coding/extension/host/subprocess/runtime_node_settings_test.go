@@ -19,7 +19,7 @@ import (
 // Pi config.ts and SettingsManager select the same project tree. The independent SDK bundle must preserve the host's explicit D2 directory choice, not its pre-bundle hard-coded default.
 func TestNodeIndependentSDKHonorsPiDirectoryOptIn(t *testing.T) {
 	cwd, agentDir := t.TempDir(), t.TempDir()
-	for name, theme := range map[string]string{".pi": "light", ".pig": "dark"} {
+	for name, theme := range map[string]string{".pi": "light", ".hiro": "dark"} {
 		dir := filepath.Join(cwd, name)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -45,6 +45,7 @@ assert.equal(pig.SettingsManager.create(cwd).getTheme(), "light");
 }
 
 func TestPiSettingsManagerMatchesThePinnedPackage(t *testing.T) {
+	t.Setenv("PIG_USE_PI_DIRS", "")
 	root := t.TempDir()
 	global := "\ufeff" + `{
   "theme": "light",
@@ -68,7 +69,7 @@ func TestPiSettingsManagerMatchesThePinnedPackage(t *testing.T) {
 }`
 	trees := map[string]string{}
 	for _, side := range []string{"pi", "pig"} {
-		configDir := map[string]string{"pi": ".pi", "pig": ".pig"}[side]
+		configDir := map[string]string{"pi": ".pi", "pig": ".hiro"}[side]
 		agent := filepath.Join(root, side, "agent")
 		cwd := filepath.Join(root, side, "project")
 		for dir, content := range map[string]string{agent: global, filepath.Join(cwd, configDir): project} {
@@ -99,7 +100,7 @@ const [pi, pig] = await Promise.all([import(process.argv[1]), import(process.arg
 const [piTree, pigTree] = process.env.PIG_TEST_SETTINGS_TREES.split(delimiter);
 const agentDirs = { pi: join(piTree, "agent"), pig: join(pigTree, "agent") };
 assert.equal(pig.getAgentDir(), agentDirs.pig);
-assert.equal(pig.CONFIG_DIR_NAME, ".pig");
+assert.equal(pig.CONFIG_DIR_NAME, ".hiro");
 
 function getters(manager) {
   const out = {};
@@ -183,7 +184,7 @@ function anonymizeDeviceIds(value, ids = new Map()) {
 }
 
 const want = await scene(pi, piTree, ".pi");
-const got = await scene(pig, pigTree, ".pig");
+const got = await scene(pig, pigTree, ".hiro");
 anonymizeDeviceIds(want);
 anonymizeDeviceIds(got);
 assert.equal(got.global.theme, "light");
