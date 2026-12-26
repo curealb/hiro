@@ -169,6 +169,23 @@ test('settings persist display preferences, send shortcut and runtime options', 
   assert.equal(await page.locator('.markdown').evaluate(e => getComputedStyle(e).fontSize),'16px')
 })
 
+test('the default plugin overview shows built-in tools and searchable commands', async t => {
+  const {page,button,wait,shot}=await openUI(t,{extensions:true})
+  await button('插件').click()
+  const panel=page.getByRole('dialog',{name:'插件'})
+  await panel.getByRole('switch',{name:'read',exact:true}).waitFor()
+  await button('插入 /purge').waitFor()
+  await shot('plugins-overview')
+  await page.getByRole('searchbox',{name:'搜索插件'}).fill('/purge')
+  assert.equal(await panel.getByRole('switch').count(),0)
+  await button('插入 /purge').click()
+  const editor=page.getByRole('textbox',{name:'消息'})
+  await editor.pressSequentially('status')
+  await editor.press('Enter')
+  const state=await wait(s => !s.busy && s.notice?.includes('DeepSeek off'))
+  assert.equal(state.messages.length,0)
+})
+
 test('plugins reflect live tools, reload extensions and insert a command without sending it', async t => {
   const {fileURLToPath} = await import('node:url')
   const fixture = fileURLToPath(new URL('../../coding/cli/testdata/rpc-ui.mjs', import.meta.url))

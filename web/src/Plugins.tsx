@@ -22,16 +22,24 @@ export function useCatalog(revision: number, enabled = true) {
   return {catalog, error}
 }
 
-const tabs = [['extensions', '已加载', Blocks], ['tools', '工具', Wrench], ['commands', '指令与技能', Terminal]] as const
+const tabs = [['all', '全部', Blocks], ['tools', '工具', Wrench], ['commands', '指令与技能', Terminal]] as const
+const sections = [['extensions','已加载的扩展'], ['commands','指令与技能'], ['tools','会话工具']] as const
 const sources: Record<string,string> = { extension:'指令', prompt:'模板', skill:'技能', project:'项目', user:'用户', temporary:'临时' }
 
 export function PluginsPanel({state, post, locked, close, insert}: {
   state: Frame; post: Post; locked: boolean; close: () => void; insert: (name: string) => void
 }) {
-  const [tab, setTab] = useState<keyof Catalog>('extensions')
+  const [tab, setTab] = useState<typeof tabs[number][0]>('all')
   const [query, setQuery] = useState('')
   const {catalog, error} = useCatalog(state.pluginRevision)
-  const items = catalog?.[tab].filter(r => (r.name + ' ' + (r.description || '')).toLowerCase().includes(query.trim().toLowerCase()))
+  const needle = query.trim().toLowerCase()
+  const groups = sections.filter(([key]) => tab === 'all' || key === tab).map(([key,label]) => {
+    const items = catalog?.[key].filter(r => {
+      const name = (key === 'commands' ? '/' : '') + r.name
+      return (name + ' ' + (r.description || '')).toLowerCase().includes(needle)
+    }) ?? []
+    return {key,label,items}
+  }).filter(group => group.items.length)
   return <Panel title="插件" className="plugins-panel" close={close}>
     <div className="plugin-header">
       <div className="choices">
@@ -45,24 +53,27 @@ export function PluginsPanel({state, post, locked, close, insert}: {
       <input type="search" value={query} aria-label="搜索插件" placeholder="搜索名称或描述" onChange={e => setQuery(e.target.value)} />
     </div>
     <div className="panel-note plugin-note">
-      {tab === 'extensions' ? '当前会话加载的扩展' : tab === 'tools' ? '选择本次会话向模型提供的工具，仍需遵守审批设置。' : '点击指令插入输入框，发送后运行。'}
+      {tab === 'all' ? '查看当前工作区的扩展、指令和工具。工具开关仅影响本次会话。' : tab === 'tools' ? '选择本次会话向模型提供的工具，仍需遵守审批设置。' : '点击指令旁的箭头插入输入框，发送后运行。'}
     </div>
     {(error || state.error) && <div className="error plugin-note" role="alert">{error || state.error}</div>}
     {state.notice === '已重新加载插件' && <div role="status" className="plugin-note panel-note">{state.notice}</div>}
-    <div className="resource-list" key={tab}>
-      {items?.map((item,i) => <div className="resource" key={i}>
-        <div className="resource-text">
-          <div>{tab === 'commands' ? '/' : ''}{item.name}
-            {item.source && sources[item.source] && <span className="source-label">{sources[item.source]}</span>}
+    <div className="resource-list" key={tab + needle}>
+      {groups.map(({key,label,items}) => <section key={key}>
+        {tab === 'all' && <h3 className="setting-caption">{label} · {items.length}</h3>}
+        {items.map((item,i) => <div className="resource" key={i}>
+          <div className="resource-text">
+            <div>{key === 'commands' ? '/' : ''}{item.name}
+              {item.source && sources[item.source] && <span className="source-label">{sources[item.source]}</span>}
+            </div>
+            {item.description && <div className="panel-note" title={item.description}>{item.description}</div>}
           </div>
-          {item.description && <div className="panel-note" title={item.description}>{item.description}</div>}
-        </div>
-        {tab === 'tools' && <Switch label={item.name} checked={!!item.active} disabled={locked}
-          change={enabled => post('plugins', {action:'tool', name:item.name, enabled})} />}
-        {tab === 'commands' && <button className="icon" title="插入指令" aria-label={'插入 /' + item.name} disabled={locked}
-          onClick={() => insert(item.name)}><ArrowUpLeft /></button>}
-      </div>)}
-      {!items?.length && <div className="empty">{!items ? '正在读取…' : query ? '没有匹配的结果' : '当前工作区没有此类资源'}</div>}
+          {key === 'tools' && <Switch label={item.name} checked={!!item.active} disabled={locked}
+            change={enabled => post('plugins', {action:'tool', name:item.name, enabled})} />}
+          {key === 'commands' && <button className="icon" title="插入指令" aria-label={'插入 /' + item.name} disabled={locked}
+            onClick={() => insert(item.name)}><ArrowUpLeft /></button>}
+        </div>)}
+      </section>)}
+      {!groups.length && !error && <div className="empty">{!catalog ? '正在读取…' : query ? '没有匹配的结果' : '当前工作区没有此类资源'}</div>}
     </div>
   </Panel>
 }

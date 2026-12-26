@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 // Use the actual CLI, session store and tool runner. Do not inherit provider
 // credentials, user settings or extensions from the developer's home.
-export async function launch(t, {extra = [], models, initialPrompt, extraTurns = 0, faux = true} = {}) {
+export async function launch(t, {extra = [], models, initialPrompt, extraTurns = 0, faux = true, extensions = false} = {}) {
   const home = await mkdtemp(join(tmpdir(), 'hiro-web-'))
   const cwd = join(home, 'workspace')
   await mkdir(cwd)
@@ -17,7 +17,8 @@ export async function launch(t, {extra = [], models, initialPrompt, extraTurns =
   await writeFile(join(cwd, 'parity-read-target.txt'), 'hello from the project')
   const binary = resolve(process.env.HIRO_BIN || '../bin/hiro')
   const options = { cwd, env: { HOME: home, PATH: process.env.PATH, PIG_HOME: home } }
-  const flags = ['--offline', '--no-extensions']
+  const flags = ['--offline']
+  if (!extensions) flags.push('--no-extensions')
   if (faux) {
     options.env.PIG_TEST_FAUX = '1'
     flags.push('--model', 'test-faux/faux-1')
