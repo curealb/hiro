@@ -27,24 +27,38 @@ export async function launch(t, {extra = [], models, initialPrompt, extraTurns =
     execFileSync(binary, [...flags, '--print', initialPrompt], { ...options, timeout: 15000 })
     if (extraTurns) await extendHistory(home, extraTurns)
   }
-  const child = spawn(binary, ['web', '--port', '0', '--no-open', ...flags, ...extra], options)
-  let stderr = ''
-  child.stderr.on('data', data => { stderr += data })
-  const exit = once(child, 'exit')
+  let stop
+  function start(port) {
+    const child = spawn(binary, ['web', '--port', port, '--no-open', ...flags, ...extra], options)
+    let stderr = ''
+    child.stderr.on('data', data => { stderr += data })
+    const exit = once(child, 'exit')
+    stop = async () => {
+      if (child.exitCode === null) child.kill('SIGTERM')
+      const kill = setTimeout(() => child.kill('SIGKILL'), 8000)
+      const [code, signal] = await exit
+      clearTimeout(kill)
+      if (code !== 0) throw new Error(`hiro web exited with ${code || signal}: ${stderr}`)
+    }
+    const lines = createInterface({ input: child.stdout })
+    return Promise.race([
+      once(lines, 'line', { signal: AbortSignal.timeout(15000) }).then(([line]) => new URL(line)),
+      exit.then(() => { throw new Error(stderr) }),
+    ])
+  }
   t.after(async () => {
-    if (child.exitCode === null) child.kill('SIGTERM')
-    const kill = setTimeout(() => child.kill('SIGKILL'), 8000)
-    const [code, signal] = await exit
-    clearTimeout(kill)
-    await rm(home, { recursive: true, force: true })
-    if (code !== 0) throw new Error(`hiro web exited with ${code || signal}: ${stderr}`)
+    try { await stop() } finally { await rm(home, { recursive: true, force: true }) }
   })
-  const lines = createInterface({ input: child.stdout })
-  const url = await Promise.race([
-    once(lines, 'line', { signal: AbortSignal.timeout(15000) }).then(([line]) => new URL(line)),
-    exit.then(() => { throw new Error(stderr) }),
-  ])
+  const url = await start('0')
   const headers = { Authorization: 'Bearer ' + url.hash.slice(1) }
+  // Reuse the OS-assigned port as a fixed port without hard-coding a test port.
+  async function restart() {
+    await stop()
+    const next = await start(url.port)
+    headers.Authorization = 'Bearer ' + next.hash.slice(1)
+    await wait()
+    return next
+  }
   async function request(path, data) {
     const response = await fetch(new URL('/api/' + path, url), {
       headers,
@@ -65,7 +79,7 @@ export async function launch(t, {extra = [], models, initialPrompt, extraTurns =
     throw new Error('Timed out: ' + JSON.stringify(state).slice(-1000))
   }
   await wait()
-  return { cwd, url, request, wait, headers }
+  return { cwd, url, request, wait, headers, restart }
 }
 
 // Reuse the CLI's real message schema and linked entries for long histories.

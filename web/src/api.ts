@@ -58,11 +58,8 @@ export type Frame = {
 }
 
 const storageKey = 'hiro-access'
-const token = location.hash.slice(1) || sessionStorage.getItem(storageKey)
-if (location.hash && token) {
-  history.replaceState(null, '', location.pathname)
-  sessionStorage.setItem(storageKey, token)
-}
+const token = location.hash.slice(1) || sessionStorage.getItem(storageKey) || localStorage.getItem(storageKey) || ''
+if (location.hash) history.replaceState(null, '', location.pathname)
 // Port forwarding may open the bare URL first. Pasting the full URL into
 // that same tab changes only the fragment, without loading the app again.
 window.addEventListener('hashchange', () => {
@@ -94,6 +91,14 @@ export async function request(path: string, signal?: AbortSignal, data?: unknown
 // sends one JSON data line per event. Decode across arbitrary UTF-8 chunks.
 async function stream(signal: AbortSignal, receive: (frame: Frame) => void) {
   const response = await request('events', signal)
+  // Remember only a verified link, scoped to this browser origin (including
+  // the forwarded port). Temporary servers keep their original tab lifetime.
+  if (response.headers.get('X-Hiro-Stable-Link') === '1') {
+    localStorage.setItem(storageKey, token)
+    sessionStorage.removeItem(storageKey)
+  } else {
+    sessionStorage.setItem(storageKey, token)
+  }
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
   let pending = ''
   let history: Message[] = []
@@ -140,6 +145,8 @@ export function useHiro() {
         })
       } catch (err) {
         if (err instanceof AccessError) {
+          if (sessionStorage.getItem(storageKey) === token) sessionStorage.removeItem(storageKey)
+          if (localStorage.getItem(storageKey) === token) localStorage.removeItem(storageKey)
           setInvalid(true)
           return
         }

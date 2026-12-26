@@ -77,7 +77,8 @@ function App() {
     return () => window.removeEventListener('keydown', keydown)
   })
   if (invalid || !state) return <div className="landing">
-    {invalid ? <><h2>打开 hiro</h2><p>请使用 <code>hiro web</code> 在终端中显示的完整链接。</p></> : <p>正在连接 hiro…</p>}
+    {invalid ? <><h2>打开 hiro</h2><p>请打开 <code>hiro web</code> 在终端中显示的完整链接。<br />
+      使用固定端口时，验证一次后就可以直接打开此地址。</p></> : <p>正在连接 hiro…</p>}
   </div>
 
   const workspaceProps = {state, post, locked, onChoose, edit: setEditing}

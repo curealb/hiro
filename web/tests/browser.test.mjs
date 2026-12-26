@@ -1,9 +1,60 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readFile, rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { launch } from './fixture.mjs'
+
+test('a verified fixed link survives restarting both Hiro and the browser until reset', async t => {
+  const { cwd, url: temporary, restart } = await launch(t)
+  const home = dirname(cwd)
+  const open = () => chromium.launchPersistentContext(join(home, 'browser'), {
+    executablePath: process.env.CHROMIUM_BIN, timeout: 15000,
+  })
+  const ready = page => page.getByRole('textbox', {name:'消息'}).waitFor({timeout:6000})
+  const locked = page => page.getByText(/在终端中显示的完整链接/).waitFor({timeout:6000})
+  let browser = await open()
+  try {
+    const tab = await browser.newPage()
+    await tab.goto(temporary.href)
+    await ready(tab)
+    await tab.close()
+    const page = await browser.newPage()
+    await page.goto(temporary.origin)
+    await locked(page)
+
+    const first = await restart()
+    assert.ok(first.hash && first.hash !== temporary.hash)
+    await page.goto(first.href)
+    await ready(page)
+    assert.equal(new URL(page.url()).hash, '')
+    const reconnected = page.waitForResponse(r => r.url().endsWith('/api/events') && r.ok(), {timeout:10000})
+    const second = await restart()
+    assert.ok(first.href === second.href, 'fixed link changed after restart')
+    await reconnected
+    await ready(page)
+    await browser.close()
+
+    browser = await open()
+    const reopened = await browser.newPage()
+    await reopened.goto(first.origin)
+    await ready(reopened)
+    await reopened.goto(first.origin+'/#invalid')
+    await locked(reopened)
+    await reopened.reload()
+    await ready(reopened)
+
+    await rm(join(home,'agent','web','access-'+first.port+'.json'))
+    const reset = await restart()
+    assert.ok(reset.hash !== first.hash)
+    await reopened.reload()
+    await locked(reopened)
+    await reopened.goto(reset.href)
+    await ready(reopened)
+  } finally {
+    await browser.close()
+  }
+})
 
 test('continue a CLI session over a forwarded port and reject stale tabs', async t => {
   const { createServer, connect } = await import('node:net')
