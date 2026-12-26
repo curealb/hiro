@@ -19,7 +19,7 @@ func TestSetupStatusNamesTheSetupCommandForMissingGo(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, stderr.String())
 	}
 	out := stdout.String()
-	for _, want := range []string{"go         missing", "container  missing", "Next steps:", "pig setup go", "pig setup container"} {
+	for _, want := range []string{"go         missing", "container  missing", "Next steps:", "hiro setup go", "hiro setup container"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("status output lacks %q:\n%s", want, out)
 		}
@@ -184,7 +184,7 @@ func TestVerifyProvenanceWithoutGhNamesTheExactCommand(t *testing.T) {
 
 func TestSetupGoOnAndroidPointsToTheTermuxPackage(t *testing.T) {
 	message := goSetupUnsupported("android", "arm64")
-	for _, want := range []string{"android/arm64", "pkg install golang", "pig setup status"} {
+	for _, want := range []string{"android/arm64", "pkg install golang", "hiro setup status"} {
 		if !strings.Contains(message, want) {
 			t.Fatalf("message lacks %q:\n%s", want, message)
 		}
@@ -195,7 +195,7 @@ func TestSetupGoOnAndroidPointsToTheTermuxPackage(t *testing.T) {
 	if got := goRemedy("android"); got != "pkg install golang" {
 		t.Fatalf("android remedy = %q", got)
 	}
-	if got := goRemedy("linux"); got != "pig setup go" {
+	if got := goRemedy("linux"); got != "hiro setup go" {
 		t.Fatalf("linux remedy = %q", got)
 	}
 }
