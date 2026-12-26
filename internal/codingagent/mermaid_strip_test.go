@@ -12,14 +12,14 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/pigstrip"
 )
 
-// A pig_strip_mermaid build of cmd/pig compiles mermaid_transform.go and the Marked block parsers out, so it does not link
+// A pig_strip_mermaid build of cmd/hiro compiles mermaid_transform.go and the Marked block parsers out, so it does not link
 // the diagram renderer; stock does.
 func TestStripMermaidBuildOmitsMermaidRenderer(t *testing.T) {
 	if testing.Short() {
-		t.Skip("go list of cmd/pig in -short mode")
+		t.Skip("go list of cmd/hiro in -short mode")
 	}
 	deps := func(tags ...string) []string {
-		args := append(append([]string{"list"}, tags...), "-deps", "github.com/Pi-in-Go/PiG/cmd/pig")
+		args := append(append([]string{"list"}, tags...), "-deps", "github.com/Pi-in-Go/PiG/cmd/hiro")
 		out, err := exec.Command("go", args...).Output()
 		if err != nil {
 			t.Fatalf("go %s: %v", strings.Join(args, " "), err)
@@ -28,10 +28,10 @@ func TestStripMermaidBuildOmitsMermaidRenderer(t *testing.T) {
 	}
 	const pkg = "github.com/Pi-in-Go/PiG/internal/mermaid"
 	if !slices.Contains(deps(), pkg) {
-		t.Errorf("the stock cmd/pig does not link %s", pkg)
+		t.Errorf("the stock cmd/hiro does not link %s", pkg)
 	}
 	if slices.Contains(deps("-tags", pigstrip.Tag(pigstrip.Mermaid)), pkg) {
-		t.Errorf("a %s build of cmd/pig links %s", pigstrip.Tag(pigstrip.Mermaid), pkg)
+		t.Errorf("a %s build of cmd/hiro links %s", pigstrip.Tag(pigstrip.Mermaid), pkg)
 	}
 }
 

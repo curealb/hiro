@@ -13,7 +13,7 @@ import (
 func stripGoList(t *testing.T, tags string, args ...string) []string {
 	t.Helper()
 	if testing.Short() {
-		t.Skip("go list of cmd/pig in -short mode")
+		t.Skip("go list of cmd/hiro in -short mode")
 	}
 	cmd := []string{"list"}
 	if tags != "" {
@@ -40,7 +40,7 @@ func skipWithoutNodeExtensions(t testing.TB) {
 // embedded Node runtime archive nor the zstd decoder that unpacks it; the
 // stock build links both. The subprocess package imports tui, whose highlighter's full grammar snapshot is a zstd
 // frame that pig_strip_syntax_highlight strips, so the decoder's absence is asserted with that tag beside the
-// runtime's, and with the runtime tag alone nothing of the runtime pack's unpacker may remain linked. (A cmd/pig
+// runtime's, and with the runtime tag alone nothing of the runtime pack's unpacker may remain linked. (A cmd/hiro
 // built with only these tags still links the decoder: the docs bundle, the changelog and the SDK bundles are zstd
 // frames too; see TestFullStripBuildOfCmdPigLinksNoZstd.)
 func TestStripNodeExtensionsBuildOmitsRuntimeAndZstd(t *testing.T) {
@@ -66,11 +66,11 @@ func TestStripNodeExtensionsBuildOmitsRuntimeAndZstd(t *testing.T) {
 	}
 }
 
-// D92: a cmd/pig built with every Piglet strip tag links no zstd decoder. Each zstd frame (the Node runtime pack, the docs
+// D92: a cmd/hiro built with every Piglet strip tag links no zstd decoder. Each zstd frame (the Node runtime pack, the docs
 // bundle, the changelog, the SDK bundles) is stripped by some tag, so the decoder goes with the last of them.
 func TestFullStripBuildOfCmdPigLinksNoZstd(t *testing.T) {
 	if testing.Short() {
-		t.Skip("go run and go list of cmd/pig in -short mode")
+		t.Skip("go run and go list of cmd/hiro in -short mode")
 	}
 	const zstd = "github.com/klauspost/compress/zstd"
 	out, err := exec.Command("go", "run", "github.com/Pi-in-Go/PiG/coding/piglet/internal/genstripids", "-print-tags").Output()
@@ -81,7 +81,7 @@ func TestFullStripBuildOfCmdPigLinksNoZstd(t *testing.T) {
 	if tags == "" {
 		t.Fatal("genstripids printed no tags")
 	}
-	if stripped := stripGoList(t, tags, "-deps", "github.com/Pi-in-Go/PiG/cmd/pig"); slices.ContainsFunc(stripped, func(p string) bool { return p == zstd || strings.HasPrefix(p, zstd+"/") }) {
-		t.Errorf("a cmd/pig built with every strip tag links %s", zstd)
+	if stripped := stripGoList(t, tags, "-deps", "github.com/Pi-in-Go/PiG/cmd/hiro"); slices.ContainsFunc(stripped, func(p string) bool { return p == zstd || strings.HasPrefix(p, zstd+"/") }) {
+		t.Errorf("a cmd/hiro built with every strip tag links %s", zstd)
 	}
 }

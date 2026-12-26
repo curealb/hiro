@@ -11,15 +11,15 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/pigstrip"
 )
 
-// A pig_strip_syntax_highlight build of cmd/pig compiles highlight_hljs_on.go out, so it links neither highlight.js nor
+// A pig_strip_syntax_highlight build of cmd/hiro compiles highlight_hljs_on.go out, so it links neither highlight.js nor
 // the JavaScript sort only highlight.js uses; stock links both. Both builds link regexp2: the Markdown component
 // evaluates marked's rules, which need lookaround and backreferences, with it.
 func TestStripSyntaxHighlightBuildOmitsHljs(t *testing.T) {
 	if testing.Short() {
-		t.Skip("go list of cmd/pig in -short mode")
+		t.Skip("go list of cmd/hiro in -short mode")
 	}
 	deps := func(tags ...string) []string {
-		args := append(append([]string{"list"}, tags...), "-deps", "github.com/Pi-in-Go/PiG/cmd/pig")
+		args := append(append([]string{"list"}, tags...), "-deps", "github.com/Pi-in-Go/PiG/cmd/hiro")
 		out, err := exec.Command("go", args...).Output()
 		if err != nil {
 			t.Fatalf("go %s: %v", strings.Join(args, " "), err)
@@ -30,10 +30,10 @@ func TestStripSyntaxHighlightBuildOmitsHljs(t *testing.T) {
 	stripped := deps("-tags", pigstrip.Tag(pigstrip.SyntaxHighlight))
 	for _, pkg := range []string{"github.com/Pi-in-Go/PiG/tui/internal/hljs", "github.com/Pi-in-Go/PiG/internal/jsarray"} {
 		if !slices.Contains(stock, pkg) {
-			t.Errorf("the stock cmd/pig does not link %s", pkg)
+			t.Errorf("the stock cmd/hiro does not link %s", pkg)
 		}
 		if slices.Contains(stripped, pkg) {
-			t.Errorf("a %s build of cmd/pig links %s", pigstrip.Tag(pigstrip.SyntaxHighlight), pkg)
+			t.Errorf("a %s build of cmd/hiro links %s", pigstrip.Tag(pigstrip.SyntaxHighlight), pkg)
 		}
 	}
 }

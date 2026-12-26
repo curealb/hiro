@@ -241,10 +241,10 @@ func runCodexScenario(t *testing.T, server *codexE2EServer, node, dir, pigBinary
 func buildPigBinary(t *testing.T, dir string) string {
 	t.Helper()
 	binary := filepath.Join(dir, "pig")
-	build := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/pig")
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/hiro")
 	build.Dir = findModuleRoot(t)
 	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("go build ./cmd/pig: %v\n%s", err, out)
+		t.Fatalf("go build ./cmd/hiro: %v\n%s", err, out)
 	}
 	return binary
 }

@@ -8,14 +8,14 @@ import (
 // its wasm module nor wazero; the untagged build links all of them.
 func TestStripCodemodeBuildOmitsCodemodeAndItsEngine(t *testing.T) {
 	engine := []string{"github.com/tetratelabs/wazero", "github.com/Pi-in-Go/PiG/codemode", "github.com/Pi-in-Go/PiG/coding/extension/builtin/codemode"}
-	stock := goListDeps(t, "", pigModule+"/cmd/pig")
-	stripped := goListDeps(t, "pig_strip_codemode", pigModule+"/cmd/pig")
+	stock := goListDeps(t, "", pigModule+"/cmd/hiro")
+	stripped := goListDeps(t, "pig_strip_codemode", pigModule+"/cmd/hiro")
 	for _, pkg := range engine {
 		if !linksPackage(stock, pkg) {
-			t.Errorf("the stock cmd/pig does not link %s", pkg)
+			t.Errorf("the stock cmd/hiro does not link %s", pkg)
 		}
 		if linksPackage(stripped, pkg) {
-			t.Errorf("a pig_strip_codemode build of cmd/pig links %s", pkg)
+			t.Errorf("a pig_strip_codemode build of cmd/hiro links %s", pkg)
 		}
 	}
 }

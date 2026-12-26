@@ -10,25 +10,29 @@ import (
 
 const pigModule = "github.com/Pi-in-Go/PiG"
 
-// stripGoListDeps runs `go list [-tags tags] -deps cmd/pig`.
+// stripGoListDeps runs `go list [-tags tags] -deps cmd/hiro`.
 func stripGoListDeps(t *testing.T, tags string) []string {
 	t.Helper()
 	if testing.Short() {
-		t.Skip("go list of cmd/pig in -short mode")
+		t.Skip("go list of cmd/hiro in -short mode")
 	}
 	args := []string{"list"}
 	if tags != "" {
 		args = append(args, "-tags", tags)
 	}
-	out, err := exec.Command("go", append(args, "-deps", pigModule+"/cmd/pig")...).Output()
+	args = append(args, "-deps", pigModule+"/cmd/hiro")
+	cmd := exec.CommandContext(t.Context(), "go", args...)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("go %s: %v", strings.Join(args, " "), err)
+		t.Fatalf("go %s: %v\n%s", strings.Join(args, " "), err, stderr.String())
 	}
 	return strings.Fields(string(out))
 }
 
 // D92: a pig_strip_extension_sdk_rust, _python or _lisp build
-// of cmd/pig does not link that SDK's embedded sources; the stock build does.
+// of cmd/hiro does not link that SDK's embedded sources; the stock build does.
 func TestStripExtensionSDKRustAndPythonBuildOmitsSDKPackages(t *testing.T) {
 	stock := stripGoListDeps(t, "")
 	for _, tc := range []struct{ tag, pkg string }{
@@ -37,10 +41,10 @@ func TestStripExtensionSDKRustAndPythonBuildOmitsSDKPackages(t *testing.T) {
 		{"pig_strip_extension_sdk_lisp", pigModule + "/extensions/sdk-lisp"},
 	} {
 		if !slices.Contains(stock, tc.pkg) {
-			t.Errorf("the stock cmd/pig does not link %s", tc.pkg)
+			t.Errorf("the stock cmd/hiro does not link %s", tc.pkg)
 		}
 		if slices.Contains(stripGoListDeps(t, tc.tag), tc.pkg) {
-			t.Errorf("a %s build of cmd/pig links %s", tc.tag, tc.pkg)
+			t.Errorf("a %s build of cmd/hiro links %s", tc.tag, tc.pkg)
 		}
 	}
 }

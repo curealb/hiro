@@ -34,7 +34,7 @@ func goOutput(t *testing.T, root string, args ...string) string {
 	return string(out)
 }
 
-// An embedding program built on the extension host does not import lispcell, so it carries none of the Lisp support; cmd/pig imports it.
+// An embedding program built on the extension host does not import lispcell, so it carries none of the Lisp support; cmd/hiro imports it.
 func TestOnlyPigLinksLispSupport(t *testing.T) {
 	if testing.Short() {
 		t.Skip("go list and a link of examples/headless in -short mode")
@@ -44,8 +44,8 @@ func TestOnlyPigLinksLispSupport(t *testing.T) {
 	if deps := strings.Fields(goOutput(t, root, "list", "-deps", "./examples/headless")); slices.Contains(deps, lispcell) {
 		t.Errorf("examples/headless links %s", lispcell)
 	}
-	if deps := strings.Fields(goOutput(t, root, "list", "-deps", "./cmd/pig")); !slices.Contains(deps, lispcell) {
-		t.Errorf("cmd/pig does not link %s", lispcell)
+	if deps := strings.Fields(goOutput(t, root, "list", "-deps", "./cmd/hiro")); !slices.Contains(deps, lispcell) {
+		t.Errorf("cmd/hiro does not link %s", lispcell)
 	}
 	binary := filepath.Join(t.TempDir(), "headless")
 	goOutput(t, root, "build", "-o", binary, "./examples/headless")

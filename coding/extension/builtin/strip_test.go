@@ -21,7 +21,7 @@ func goListDeps(t *testing.T, tags, pkg string) []string {
 func goList(t *testing.T, tags string, args ...string) []string {
 	t.Helper()
 	if testing.Short() {
-		t.Skip("go list of cmd/pig in -short mode")
+		t.Skip("go list of cmd/hiro in -short mode")
 	}
 	cmd := []string{"list"}
 	if tags != "" {
@@ -39,23 +39,23 @@ func linksPackage(list []string, pkg string) bool {
 	return slices.ContainsFunc(list, func(listed string) bool { return listed == pkg || strings.HasPrefix(listed, pkg+"/") })
 }
 
-// docs/design/builtin-mcp.md: a pig_strip_mcp build of cmd/pig links neither the MCP client (`mcp`, `mcp/oauth`) nor the
+// docs/design/builtin-mcp.md: a pig_strip_mcp build of cmd/hiro links neither the MCP client (`mcp`, `mcp/oauth`) nor the
 // extension (`coding/mcpext`).
 func TestStripMcpBuildOmitsMcpClientAndExtension(t *testing.T) {
-	stock := goListDeps(t, "", pigModule+"/cmd/pig")
-	stripped := goListDeps(t, "pig_strip_mcp", pigModule+"/cmd/pig")
+	stock := goListDeps(t, "", pigModule+"/cmd/hiro")
+	stripped := goListDeps(t, "pig_strip_mcp", pigModule+"/cmd/hiro")
 	for _, pkg := range []string{pigModule + "/mcp", pigModule + "/mcp/oauth", pigModule + "/coding/mcpext"} {
 		if !slices.Contains(stock, pkg) {
-			t.Errorf("the stock cmd/pig does not link %s", pkg)
+			t.Errorf("the stock cmd/hiro does not link %s", pkg)
 		}
 		if linksPackage(stripped, pkg) {
-			t.Errorf("a pig_strip_mcp build of cmd/pig links %s", pkg)
+			t.Errorf("a pig_strip_mcp build of cmd/hiro links %s", pkg)
 		}
 	}
 }
 
 // The tool-search registration (tool_search_on.go) is the builtin package's only import of toolsearch, so a
-// pig_strip_tool_search build drops that import. codemode reuses toolsearch's helpers, so the package itself leaves cmd/pig
+// pig_strip_tool_search build drops that import. codemode reuses toolsearch's helpers, so the package itself leaves cmd/hiro
 // only when codemode is stripped too.
 func TestStripToolSearchBuildOmitsToolSearch(t *testing.T) {
 	toolsearch := pigModule + "/coding/extension/builtin/toolsearch"
@@ -68,16 +68,16 @@ func TestStripToolSearchBuildOmitsToolSearch(t *testing.T) {
 	if slices.Contains(importsOf("pig_strip_tool_search"), toolsearch) {
 		t.Errorf("a pig_strip_tool_search build of the builtin package imports %s", toolsearch)
 	}
-	if !slices.Contains(goListDeps(t, "", pigModule+"/cmd/pig"), toolsearch) {
-		t.Errorf("the stock cmd/pig does not link %s", toolsearch)
+	if !slices.Contains(goListDeps(t, "", pigModule+"/cmd/hiro"), toolsearch) {
+		t.Errorf("the stock cmd/hiro does not link %s", toolsearch)
 	}
-	if slices.Contains(goListDeps(t, "pig_strip_tool_search,pig_strip_codemode", pigModule+"/cmd/pig"), toolsearch) {
-		t.Errorf("a pig_strip_tool_search,pig_strip_codemode build of cmd/pig links %s", toolsearch)
+	if slices.Contains(goListDeps(t, "pig_strip_tool_search,pig_strip_codemode", pigModule+"/cmd/hiro"), toolsearch) {
+		t.Errorf("a pig_strip_tool_search,pig_strip_codemode build of cmd/hiro links %s", toolsearch)
 	}
 }
 
 // pig-login's `/sprite` registration (pig_login_on.go) is the builtin package's only import of coding/piglogin. The package
-// itself stays in cmd/pig because internal/codingagent draws the sprite, so this asserts the registration leaves: the
+// itself stays in cmd/hiro because internal/codingagent draws the sprite, so this asserts the registration leaves: the
 // tagged builtin package compiles pig_login_off.go instead and no longer imports piglogin.
 func TestStripPigLoginBuildOmitsSpriteRegistration(t *testing.T) {
 	piglogin := pigModule + "/coding/piglogin"
