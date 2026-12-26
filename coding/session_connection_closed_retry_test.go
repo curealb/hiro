@@ -1,6 +1,7 @@
 package coding
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -273,6 +274,12 @@ func TestSessionRetriesAServerSocketClosedBeforeTheAnswer(t *testing.T) {
 			var requests atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if requests.Add(1) == 1 {
+					// Closing with unread request bytes can reset the connection
+					// before the client sees the partial response.
+					if _, err := io.Copy(io.Discard, r.Body); err != nil {
+						t.Errorf("read request body: %v", err)
+						return
+					}
 					hijacker, ok := w.(http.Hijacker)
 					if !ok {
 						t.Error("test server does not support hijacking")
@@ -286,7 +293,9 @@ func TestSessionRetriesAServerSocketClosedBeforeTheAnswer(t *testing.T) {
 					// Headers and one partial record, then the socket closes mid-stream.
 					_, _ = buffered.WriteString("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 4096\r\n\r\n")
 					_, _ = buffered.WriteString(strings.SplitN(api.okBody, "\n\n", 2)[0] + "\n\n")
-					_ = buffered.Flush()
+					if err := buffered.Flush(); err != nil {
+						t.Errorf("flush partial response: %v", err)
+					}
 					_ = connection.Close()
 					return
 				}
