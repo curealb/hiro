@@ -155,15 +155,18 @@ func TestDisableGoTelemetryLeavesAConfigurationOutsideHomeAlone(t *testing.T) {
 // A lane exports PIG_CODING_AGENT_DIR for its own pig process and every child inherits it. ScopeTempDir must replace it, and every sibling that selects the agent directory, with directories under the scoped root.
 func TestScopeTempDirIsolatesAgentDirectoryEnvironment(t *testing.T) {
 	real := t.TempDir()
-	keys := []string{"PIG_CODING_AGENT_DIR", "PI_CODING_AGENT_DIR", "PIG_HOME", "PI_HOME", "PIG_CODING_AGENT_SESSION_DIR", "PI_CODING_AGENT_SESSION_DIR", "TMPDIR", "TMP", "TEMP"}
-	for _, key := range keys {
-		t.Setenv(key, real)
+	dirs := []string{"PIG_CODING_AGENT_DIR", "PI_CODING_AGENT_DIR", "PIG_HOME", "PI_HOME"}
+	overrides := []string{"HIRO_HOME", "PIG_CODING_AGENT_SESSION_DIR", "PI_CODING_AGENT_SESSION_DIR"}
+	for _, keys := range [][]string{dirs, overrides, {"TMPDIR", "TMP", "TEMP"}} {
+		for _, key := range keys {
+			t.Setenv(key, real)
+		}
 	}
 	root := t.TempDir()
 	if err := ScopeTempDir(root); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range keys[:4] {
+	for _, key := range dirs {
 		got := os.Getenv(key)
 		if got == real || filepath.Dir(got) != root {
 			t.Errorf("%s = %q, want a directory directly under %q", key, got, root)
@@ -172,7 +175,7 @@ func TestScopeTempDirIsolatesAgentDirectoryEnvironment(t *testing.T) {
 			t.Errorf("%s directory %q: %v", key, got, err)
 		}
 	}
-	for _, key := range keys[4:6] {
+	for _, key := range overrides {
 		if value, ok := os.LookupEnv(key); ok {
 			t.Errorf("%s = %q, want unset", key, value)
 		}
@@ -184,7 +187,7 @@ func TestRequireIsolatedAgentEnvAcceptsOnlyTheScopedDirectories(t *testing.T) {
 	t.Setenv("TMPDIR", scoped)
 	t.Setenv("TMP", scoped)
 	t.Setenv("TEMP", scoped)
-	for _, key := range append([]string{"PIG_CODING_AGENT_DIR", "PI_CODING_AGENT_DIR", "PIG_HOME", "PI_HOME"}, agentSessionEnv...) {
+	for _, key := range append([]string{"PIG_CODING_AGENT_DIR", "PI_CODING_AGENT_DIR", "PIG_HOME", "PI_HOME"}, agentEnvOverrides...) {
 		t.Setenv(key, t.TempDir())
 	}
 	if err := IsolateAgentEnv(scoped); err != nil {

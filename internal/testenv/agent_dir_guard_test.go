@@ -75,6 +75,11 @@ func TestAgentDirGuardFailsWhenATestTouchesTheSeededDirectories(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, "modified: ./agent/auth.json"},
+		{"hiro config written", func(t *testing.T, root string) {
+			if err := os.WriteFile(filepath.Join(root, "hiro-home", "new"), []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, "hiro-home/new"},
 		{"home written", func(t *testing.T, root string) {
 			if err := os.WriteFile(filepath.Join(root, "pig-home", "new"), []byte("x"), 0o600); err != nil {
 				t.Fatal(err)
@@ -87,7 +92,7 @@ func TestAgentDirGuardFailsWhenATestTouchesTheSeededDirectories(t *testing.T) {
 			if err != nil {
 				t.Fatalf("seed: %v: %s", err, exports)
 			}
-			for _, key := range []string{"PIG_CODING_AGENT_DIR=", "PI_CODING_AGENT_DIR=", "PIG_HOME=", "PI_HOME="} {
+			for _, key := range []string{"PIG_CODING_AGENT_DIR=", "PI_CODING_AGENT_DIR=", "HIRO_HOME=", "PIG_HOME=", "PI_HOME="} {
 				if !strings.Contains(exports, key) {
 					t.Errorf("seed output lacks %s: %s", key, exports)
 				}

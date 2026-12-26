@@ -36,10 +36,12 @@ var agentEnvDirs = []struct{ key, dir string }{
 	{"PI_HOME", "pi-home"},
 }
 
-// agentSessionEnv names the variables that move session storage out of the agent directory. They are cleared so sessions follow the isolated agent directory.
-var agentSessionEnv = []string{"PIG_CODING_AGENT_SESSION_DIR", "PI_CODING_AGENT_SESSION_DIR"}
+// HIRO_HOME takes precedence over PIG_HOME. Clear it so tests can set their
+// own PIG_HOME without accidentally reading or writing the caller's profile.
+// Sessions should follow the isolated agent directory as well.
+var agentEnvOverrides = []string{"HIRO_HOME", "PIG_CODING_AGENT_SESSION_DIR", "PI_CODING_AGENT_SESSION_DIR"}
 
-// IsolateAgentEnv points PIG_CODING_AGENT_DIR, PI_CODING_AGENT_DIR, PIG_HOME and PI_HOME at fresh directories under root and clears the session-directory overrides. A test binary calls it from TestMain through ScopeTempDir, before any test or child process reads the environment; a test that needs an unset variable clears it itself. Each directory is created empty. HOME stays unchanged: the Go, Node and Rust toolchains resolve their caches and shims from it.
+// IsolateAgentEnv points PIG_CODING_AGENT_DIR, PI_CODING_AGENT_DIR, PIG_HOME and PI_HOME at fresh directories under root and clears HIRO_HOME and session-directory overrides. A test binary calls it from TestMain through ScopeTempDir, before any test or child process reads the environment; a test that needs an unset variable clears it itself. Each directory is created empty. HOME stays unchanged: the Go, Node and Rust toolchains resolve their caches and shims from it.
 func IsolateAgentEnv(root string) error {
 	for _, entry := range agentEnvDirs {
 		dir := filepath.Join(root, entry.dir)
@@ -51,7 +53,7 @@ func IsolateAgentEnv(root string) error {
 		}
 	}
 	_ = os.Setenv("PIG_NO_SPLASH", "1")
-	for _, key := range agentSessionEnv {
+	for _, key := range agentEnvOverrides {
 		if err := os.Unsetenv(key); err != nil {
 			return fmt.Errorf("clear %s: %w", key, err)
 		}
@@ -223,7 +225,7 @@ func RequireIsolatedAgentEnv(t testing.TB) {
 			t.Errorf("%s = %q, want %q: this package's TestMain must call testenv.ScopeTempDir or testenv.RunScoped", entry.key, got, filepath.Join(root, entry.dir))
 		}
 	}
-	for _, key := range agentSessionEnv {
+	for _, key := range agentEnvOverrides {
 		if value, ok := os.LookupEnv(key); ok {
 			t.Errorf("%s = %q, want it unset", key, value)
 		}
