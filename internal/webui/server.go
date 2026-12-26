@@ -53,7 +53,9 @@ func Serve(ctx context.Context, listener net.Listener, rt *coding.Runtime, reque
 	ready("http://" + listener.Addr().String() + "/#" + token)
 	select {
 	case <-a.ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		// Browsers can preconnect without sending a request. Shutdown waits
+		// for such connections to hit the header deadline before closing.
+		shutdown, cancel := context.WithTimeout(context.Background(), server.ReadHeaderTimeout+time.Second)
 		defer cancel()
 		if err = server.Shutdown(shutdown); err != nil {
 			_ = server.Close()
