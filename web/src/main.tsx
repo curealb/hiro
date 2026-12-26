@@ -8,6 +8,7 @@ import { useHiro } from './api'
 import { usePreferences, SettingsPanel } from './Settings'
 import { Chat } from './Chat'
 import { ApprovalCard } from './harness/ApprovalCard'
+import { More, SessionInfo, Shortcuts, type MoreView } from './More'
 import { PluginsPanel } from './Plugins'
 import { InputBar, type DraftActions } from './harness/InputBar'
 import layout from './harness/AppFrame.module.css'
@@ -35,7 +36,7 @@ function App() {
   const { state, models, sessions, post, error, connected, invalid } = useHiro()
   const preferences = usePreferences()
   const { dark, prefs, update } = preferences
-  const [panel, setPanel] = useState<'settings' | 'plugins'>()
+  const [panel, setPanel] = useState<MoreView | 'plugins'>()
   const editor = useRef<DraftActions>(null)
   useEffect(() => { if (state?.dialog) setPanel(undefined) }, [state?.dialog])
   const narrow = useNarrow()
@@ -99,6 +100,7 @@ function App() {
         </div>
         <div className="sidebar-links">
           <button onClick={() => setPanel('plugins')}><Blocks />插件</button>
+          <More open={setPanel} />
         </div>
         <Workspaces {...workspaceProps} sessions={sessions} />
         <footer>
@@ -118,7 +120,7 @@ function App() {
       <header data-blank={blank}>
         {!show && <button className="icon" aria-label="展开侧栏" onClick={() => setShow(true)}>{narrow ? <Menu /> : <PanelLeftOpen />}</button>}
         {!blank && <><span className="workspace-title" title={state.cwd}><FolderOpen size={15} />{project}</span>
-          <span className="slash">/</span><strong>{name}</strong></>}
+          <span className="slash">/</span><button className="session-title" title="会话详情" onClick={() => setPanel('info')}><strong>{name}</strong></button></>}
         {!show && <button className="icon new" title="新建会话" aria-label="新建会话" onClick={() => choose()} disabled={locked}><SquarePen /></button>}
       </header>
       <section className={blank ? 'conversation blank' : 'conversation'}>
@@ -139,6 +141,8 @@ function App() {
         </div>
       </section>
     </main>
+    {panel === 'shortcuts' && <Shortcuts close={() => setPanel(undefined)} modifier={prefs.sendKey === 'modifier'} />}
+    {panel === 'info' && <SessionInfo key={state.sessionId} state={state} name={name} post={post} locked={locked} close={() => setPanel(undefined)} />}
     {panel === 'plugins' && <PluginsPanel state={state} post={post} locked={locked}
       close={() => setPanel(undefined)} insert={name => {
         setPanel(undefined)

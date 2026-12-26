@@ -87,6 +87,28 @@ func (a *app) handler(token string) http.Handler {
 	api.HandleFunc("GET /api/directories", a.directories)
 	api.HandleFunc("POST /api/workspaces", a.changeWorkspace)
 	api.HandleFunc("POST /api/sessions", a.changeSession)
+	api.HandleFunc("POST /api/sessions/rename", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Name string `json:"name"`
+		}
+		if !decode(w, r, &in) {
+			return
+		}
+		name := strings.TrimSpace(in.Name)
+		if name == "" || len([]rune(name)) > 100 {
+			http.Error(w, "会话名称应为 1 到 100 个字符", http.StatusBadRequest)
+			return
+		}
+		accepted(w, a.start(r.Header.Get("X-Hiro-Session"), "rename", func(_ context.Context, s *coding.Session) error {
+			if err := s.SetSessionName(name); err != nil {
+				return err
+			}
+			a.mu.Lock()
+			a.Modified = time.Now().UnixMilli()
+			a.mu.Unlock()
+			return nil
+		}))
+	})
 	api.HandleFunc("POST /api/sessions/{id}/activate", a.changeSession)
 	api.HandleFunc("POST /api/prompt", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {

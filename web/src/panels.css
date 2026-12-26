@@ -139,3 +139,11 @@
   .plugin-header, .plugin-search, .plugin-note { margin-inline: 16px; }
   .resource-list { padding-inline: 16px; }
 }
+
+.session-title { min-width: 0; border-radius: 7px; padding: 2px 6px; margin-left: -6px; }
+.session-title:hover { background: var(--hover); }
+.shortcuts > div { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+kbd { font: 12px/1.6 var(--ds-font-family-code); padding: 2px 7px; border: 1px solid var(--rule); border-radius: 6px; color: var(--soft); }
+.session-details { display: grid; grid-template-columns: auto 1fr; gap: 10px 22px; margin: 6px 0; font-size: 13px; }
+.session-details dt { color: var(--muted); }
+.session-details dd { margin: 0; overflow-wrap: anywhere; }

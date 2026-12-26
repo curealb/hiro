@@ -77,6 +77,8 @@ GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
 
 「插件」列出当前工作区已加载的扩展、工具、指令、模板和技能。可在此重新加载本地扩展、调整当前会话的工具列表，或将指令插入草稿。工具开关不改变审批策略。
 
+「更多」提供快捷键和会话详情。点击对话顶部的标题也能打开详情，重命名会话或将当前提问和回复正文导出为 Markdown。
+
 界面基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的布局和组件迁移。开发与测试见 [web/README.md](web/README.md)。
 
 ### 跨会话历史检索
