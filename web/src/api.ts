@@ -7,8 +7,15 @@ export type Call = { id: string; name: string; args?: Record<string, unknown> }
 export type Result = { id: string; name: string; output: string; failed?: boolean; running?: boolean; duration?: number }
 export type CodingAgent = {
   id: string; role: string; task: string; model: string; turns: number; tool?: string
-  status: 'running' | 'completed' | 'cancelled' | 'failed'; result?: string; error?: string
+  status: 'running' | 'completed' | 'partial' | 'cancelled' | 'failed'; result?: string; error?: string
+  parentId?: string; depth?: number; unread?: number
 }
+type TeamMessage = {id: number; from: string; to: string; text: string; at: number; read: boolean}
+type TeamTask = {
+  id: string; subject: string; description?: string; status: 'pending' | 'in_progress' | 'completed'
+  owner?: string; dependsOn?: string[]; result?: string
+}
+export type TeamState = {messages: TeamMessage[]; tasks: TeamTask[]; unread: number}
 export type Message = {
   role: 'user' | 'assistant' | 'tool'
   text?: string
@@ -63,6 +70,8 @@ export type Frame = {
   from: number
   tools?: Record<string, Result>
   codingAgents?: CodingAgent[]
+  codingTeam?: TeamState
+  analysisTeam?: TeamState & {sessionId: string; agents: CodingAgent[]}
   partial?: Message
   dialog?: Dialog
 }
@@ -111,6 +120,8 @@ async function stream(signal: AbortSignal, receive: (frame: Frame) => void) {
   }
   let history: Message[] = []
   let agents: CodingAgent[] = []
+  let team: Frame['codingTeam']
+  let analysisTeam: Frame['analysisTeam']
   let session = ''
   await readEvents<Frame>(response, frame => {
     if (frame.from > history.length) throw new Error('消息同步中断')
@@ -120,8 +131,10 @@ async function stream(signal: AbortSignal, receive: (frame: Frame) => void) {
     // Progress snapshots replace the entire team. An omitted snapshot
     // means no change, while [] clears a previous team's results.
     agents = frame.codingAgents ?? (frame.sessionId === session ? agents : [])
+    team = frame.codingTeam ?? (frame.sessionId === session && !frame.codingAgents ? team : undefined)
+    analysisTeam = frame.analysisTeam ?? (frame.sessionId === session ? analysisTeam : undefined)
     session = frame.sessionId
-    receive({ ...frame, messages: history, codingAgents: agents })
+    receive({ ...frame, messages: history, codingAgents: agents, codingTeam: team, analysisTeam })
   })
 }
 

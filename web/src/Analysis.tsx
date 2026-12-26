@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, FolderOpen, Plus, SlidersHorizontal, Square, Trash2 } from 'lucide-react'
-import { request, type Frame } from './api'
-import { Body } from './Chat'
+import { request, type CodingAgent, type Frame, type TeamState } from './api'
+import { AgentProgress, Body } from './Chat'
 
 export type Config = {
   read: { defaultLines: number; maxLines: number; maxBytes: number; deduplicate: boolean }
   sandbox: { timeoutSeconds: number; maxMemoryMiB: number; maxConcurrency: number; tempSpaceMiB: number }
   results: { inlineTokenBudget: number; batchTokenBudget: number; maxArtifactMiB: number; sessionStorageMiB: number }
-  agents: { maxAgents: number; maxTurns: number }
+  agents: { maxAgents: number; maxDepth: number; maxTurns: number; maxTotalTurns: number; maxRetained: number; autoWake: boolean }
   external: { mcpServers: { name: string; url: string }[]; searchUrl: string }
   tools: string[]
   skills: { sources: string[]; enabled: string[]; implicitInvocation: false }
@@ -15,6 +15,8 @@ export type Config = {
 type Session = {
   id: string; root: string; reports: string; config: Config; model: string
   messages: {role: 'assistant' | 'user' | 'tool'; text: string}[]
+  agents?: CodingAgent[]
+  team?: TeamState
 }
 type Snapshot = { defaults: Config; tools: string[]; active?: Session }
 type Skill = { id: string; description: string }
@@ -40,7 +42,11 @@ const toolGroups = [
   {title:'子代理协作', note:'子代理共用当前模型，可能增加模型用量。启动时一并启用等待结果。',
     codingNote:'启用启动工具时会勾选等待结果。模型和工具权限在「子代理设置」中配置。', items:{
     spawn_agent: '启动子代理', wait_agent: '等待结果', list_agents: '列出子代理',
-    send_message: '发送消息', followup_task: '继续任务', interrupt_agent: '中断任务', close_agent: '关闭子代理',
+    send_message: '私信、广播与汇报', read_mailbox: '读取收件箱',
+    followup_task: '继续任务', interrupt_agent: '中断任务', close_agent: '关闭子代理',
+  }},
+  {title:'共享任务', note:'代理可领取和更新任务，等待依赖任务完成后再开始。', items:{
+    task_create: '创建任务', task_list: '列出任务', task_get: '查看任务详情', task_update: '领取、更新或完成任务',
   }},
   {title:'上下文与技能', note:'只使用本次会话的历史。启用缓存时一并启用产物读取。', items:{
     search_history: '检索本次对话', compact_context: '压缩对话上下文',
@@ -146,22 +152,36 @@ export function Skills({config, change}: {config: Config['skills']; change: (val
   </details>
 }
 
-export function Limits<T extends Config>({config, change, children}: {config: T; change: (cfg: T) => void; children?: ReactNode}) {
-  function field<T extends 'read' | 'sandbox' | 'results' | 'agents'>(group: T, key: Exclude<keyof Config[T], 'deduplicate'>, label: string, max?: number) {
+export function Limits<T extends Config>({config, change, children, agentsOnly}: {
+  config: T; change: (cfg: T) => void; children?: ReactNode; agentsOnly?: boolean
+}) {
+  function field<T extends 'read' | 'sandbox' | 'results' | 'agents'>(group: T, key: Exclude<keyof Config[T], 'deduplicate' | 'autoWake'>, label: string, max?: number, min = 1) {
     return <label className="field">{label}
-      <input type="number" required min={1} max={max} value={Number(config[group][key]) || ''}
+      <input type="number" required min={min} max={max} value={Number(config[group][key]) || (min === 0 ? 0 : '')}
         onChange={e => change({...config, [group]: {...config[group], [key]: Number(e.target.value)}})} />
     </label>
   }
+  const {maxAgents, maxRetained, autoWake} = config.agents
+  const limits = <details className="analysis-options">
+    <summary>{children ? '子代理设置' : '子代理限制'}</summary>
+    <div className="analysis-grid">
+      {field('agents','maxAgents','最大并发数')}
+      {field('agents','maxDepth','最大委派层数')}
+    </div>
+    <div className="panel-note">只计算正在运行的子代理。委派层数设为 1 时，只有主代理能派发任务。</div>
+    <div className="analysis-grid">
+      {field('agents','maxTurns','每个任务最多轮数',undefined,0)}
+      {field('agents','maxTotalTurns','本轮所有子代理总轮数',undefined,0)}
+      {field('agents','maxRetained','最多保留子代理数',undefined,maxRetained > 0 ? maxAgents : 0)}
+      <label><input type="checkbox" checked={autoWake}
+        onChange={e => change({...config,agents:{...config.agents,autoWake:e.target.checked}})} />有新消息时唤醒空闲代理</label>
+    </div>
+    <div className="panel-note">轮数和保留数设为 0 表示不限。保留数包括运行和空闲的代理，设置上限时不能小于并发数。唤醒会增加模型用量。</div>
+    {children}
+  </details>
+  if (agentsOnly) return limits
   return <>
-    <details className="analysis-options">
-      <summary>{children ? '子代理设置' : '子代理限制'}</summary>
-      <div className="analysis-grid">
-        {field('agents','maxAgents','最多子代理数',8)}
-        {field('agents','maxTurns','每个子代理最多轮数',24)}
-      </div>
-      {children}
-    </details>
+    {limits}
     <details className="analysis-options">
       <summary>{children ? '文件读取与分析器沙箱' : '文件读取与沙箱'}</summary>
       <div className="analysis-grid">
@@ -246,7 +266,7 @@ function ConfigEditor({base, tools, session, disabled, send, done}: {
       <ToolSelection config={cfg} tools={tools} change={next => setDraft({...cfg, tools:next})} />
       <Skills config={cfg.skills} change={skills => setDraft({...cfg, skills})} />
       {!session && <Services config={cfg.external} change={external => setDraft({...cfg, external})} />}
-      {!session && <Limits config={cfg} change={setDraft} />}
+      <Limits config={cfg} change={setDraft} agentsOnly={!!session} />
     </fieldset>
     <div className="panel-buttons">
       {saved && !draft && <span className="panel-note" role="status">已保存</span>}
@@ -267,8 +287,9 @@ function Entry({role, text}: Session['messages'][number]) {
   </details>
 }
 
-function Conversation({active, tools, disabled, running, send, stop}: {
+function Conversation({active, tools, disabled, running, send, stop, live}: {
   active: Session; tools: string[]; disabled: boolean; running: boolean; send: Send; stop: () => void
+  live: Frame['analysisTeam']
 }) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
@@ -294,6 +315,7 @@ function Conversation({active, tools, disabled, running, send, stop}: {
       <div className="panel-note">切换主会话将结束分析，本次对话与临时设置随之清除。</div>
     </details>
     <ServiceNote config={active.config} />
+    <AgentProgress agents={live?.agents ?? active.agents} team={live ?? active.team} />
     <div className="analysis-log" ref={scroll} role="log" aria-label="分析记录">
       {!active.messages.length && <div className="panel-note">
         {active.model ? <>首次调用 {active.model} 前会请求确认。模型可接收问题、所选片段、工具结果和你同意调用的技能正文。原始文件不会自动上传。</>
@@ -368,6 +390,7 @@ export function Analysis({state, locked, global}: {state: Frame; locked: boolean
       ? <>分析中… <button className="secondary" onClick={stop}>停止</button></> : '正在读取分析配置…'}</div>
       : global ? <ConfigEditor tools={data.tools} base={data.defaults} disabled={disabled} send={send} />
       : active ? <Conversation key={active.id} active={active} tools={data.tools} disabled={disabled}
+        live={state.analysisTeam?.sessionId === active.id ? state.analysisTeam : undefined}
         running={busy || pending === 'prompt'} send={send} stop={stop} />
       : <form onSubmit={e => {
         e.preventDefault()

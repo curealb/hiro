@@ -13,15 +13,17 @@ import (
 )
 
 func (a *app) bindCodingTools(s *coding.Session, cfg analysis.CodingConfig) error {
-	ui := analysisUI{&browserUI{app: a, session: s}}
-	return s.ConfigureCodingTools(cfg, ui, func(members []runner.MemberInfo) {
+	ui := teamUI{analysisUI: analysisUI{&browserUI{app: a, session: s}}}
+	ui.progress = func(update runner.TeamSnapshot) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		if a.session == s {
-			a.setCodingAgents(members)
+			a.setCodingAgents(update.Agents)
+			a.codingTeam = &update.TeamState
 			a.signal()
 		}
-	})
+	}
+	return s.ConfigureCodingTools(cfg, ui, nil)
 }
 
 type codingToolsState struct {

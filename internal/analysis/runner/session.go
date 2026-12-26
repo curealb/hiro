@@ -42,6 +42,8 @@ type Message struct {
 }
 
 type State struct {
+	Agents   []MemberInfo    `json:"agents,omitempty"`
+	Team     *TeamState      `json:"team,omitempty"`
 	ID       string          `json:"id"`
 	Root     string          `json:"root"`
 	Reports  string          `json:"reports"`

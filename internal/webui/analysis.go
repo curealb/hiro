@@ -14,6 +14,13 @@ import (
 
 type analysisUI struct{ ui *browserUI }
 
+type teamUI struct {
+	analysisUI
+	progress func(runner.TeamSnapshot)
+}
+
+func (ui teamUI) TeamProgress(update runner.TeamSnapshot) { ui.progress(update) }
+
 func (u analysisUI) Confirm(ctx context.Context, title, message string) (bool, error) {
 	return u.ui.Confirm(ctx, title, message, extension.ExtensionUIDialogOptions{})
 }
@@ -87,12 +94,18 @@ func (a *app) changeAnalysis(w http.ResponseWriter, r *http.Request) {
 	done := make(chan error, 1)
 	err := a.startOperation(id, "analysis", func(ctx context.Context, s *coding.Session) error {
 		err := a.runAnalysis(ctx, s, in)
+		var team runner.TeamSnapshot
+		if a.analysis != nil {
+			team = a.analysis.TeamSnapshot()
+		}
 		a.mu.Lock()
 		a.analysisState = nil
 		if a.analysis != nil {
 			snapshot := a.analysis.State
+			snapshot.Agents, snapshot.Team = team.Agents, &team.TeamState
 			a.analysisState = &snapshot
 		}
+		a.setAnalysisTeam(team)
 		a.mu.Unlock()
 		return err
 	}, done)
@@ -138,7 +151,14 @@ func (a *app) runAnalysis(ctx context.Context, s *coding.Session, in analysisReq
 		a.analysis, err = runner.New(runner.Options{
 			Config: cfg, Root: root, Skills: analysis.SkillCatalog{AgentDir: a.agentDir, ProjectDir: s.CWD()},
 			Model: s.Model(), Runtime: s.ModelRuntime(), Thinking: s.ThinkingLevel(),
-			UI: analysisUI{&browserUI{app: a, session: s}},
+			UI: teamUI{analysisUI: analysisUI{&browserUI{app: a, session: s}}, progress: func(update runner.TeamSnapshot) {
+				a.mu.Lock()
+				defer a.mu.Unlock()
+				if a.session == s {
+					a.setAnalysisTeam(update)
+					a.signal()
+				}
+			}},
 		})
 		return err
 	}

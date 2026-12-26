@@ -20,9 +20,9 @@ function AgentSettings({config, models, tools, change}: {
         {models.map(m => <option key={modelKey(m)} value={modelKey(m)}>{m.provider} / {m.name || m.id}</option>)}
       </select>
     </label>
-    <div className="panel-note">子代理会向所选模型发送任务和工具结果，产生额外模型用量。</div>
-    <div>允许子代理使用的工具</div>
-    <div className="panel-note">只可使用父会话已启用的工具，沿用父会话的沙箱和审批规则。探索与规划角色始终只读。</div>
+    <div className="panel-note">子代理会向所选模型发送任务、收到的团队消息和工具结果，产生额外模型用量。</div>
+    <div>子代理可用的工作区工具</div>
+    <div className="panel-note">只可使用父会话已启用的工具，沿用父会话的沙箱和审批规则。探索与规划角色始终只读。通信和共享任务在「编程工具」中单独开关。</div>
     <div className="analysis-sources">
       {tools.map(name => <label key={name}>
         <input type="checkbox" aria-label={'子代理 ' + name} checked={config.agentTools.includes(name)}

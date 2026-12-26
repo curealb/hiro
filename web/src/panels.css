@@ -317,6 +317,8 @@ header .mode-picker + .new { margin-left: 0; }
 .analysis-config label, .analysis-sources, .analysis-heading, .analysis-actions { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .analysis-config label { min-width: 0; overflow-wrap: anywhere; }
 .analysis-grid .field { align-items: stretch; }
+.analysis-grid + .panel-note { margin: -8px 0 16px; }
+.analysis .coding-agents { margin-bottom: 10px; }
 .analysis-config input[type=checkbox] { flex: none; }
 .analysis-config span.panel-note { display: block; font-size: 12px; margin-top: 2px; }
 .settings-content:has(.analysis-config), .analysis:has(.analysis-config) { padding-bottom: 0; scroll-padding-block-end: 76px; }
@@ -351,7 +353,7 @@ header .mode-picker + .new { margin-left: 0; }
 .analysis-actions select { flex: 0 1 auto; }
 @media (max-width: 520px) {
   .analysis { padding-inline: 16px; }
-  .analysis-group .analysis-grid { grid-template-columns: minmax(0,1fr); }
+  .analysis-grid { grid-template-columns: minmax(0,1fr); }
   .analysis-server { grid-template-columns: minmax(0,1fr) auto; }
   .analysis-server .field:nth-child(2) { grid-area: 2 / 1 / 3 / -1; }
   .analysis-heading { flex-wrap: wrap; }

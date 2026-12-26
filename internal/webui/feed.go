@@ -117,22 +117,28 @@ type status struct {
 // changes coalesce while the network is slow. A reconnect starts at zero.
 type feed struct {
 	status
-	changed        chan struct{}
-	generation     uint64
-	agentRevision  uint64
-	codingAgents   []runner.MemberInfo
-	history        []message
-	text, thinking strings.Builder
-	tools          map[string]result
+	changed          chan struct{}
+	generation       uint64
+	agentRevision    uint64
+	codingAgents     []runner.MemberInfo
+	codingTeam       *runner.TeamState
+	analysisTeam     *runner.TeamSnapshot
+	analysisRevision uint64
+	history          []message
+	text, thinking   strings.Builder
+	tools            map[string]result
 }
 
 type cursor struct {
-	generation    uint64
-	agentRevision uint64
-	count         int
+	analysisRevision uint64
+	generation       uint64
+	agentRevision    uint64
+	count            int
 }
 
 type frame struct {
+	CodingTeam   *runner.TeamState    `json:"codingTeam,omitempty"`
+	AnalysisTeam *runner.TeamSnapshot `json:"analysisTeam,omitempty"`
 	status
 	From         int                 `json:"from"`
 	Messages     []message           `json:"messages"`
@@ -154,6 +160,11 @@ func (a *app) snapshot(c *cursor) (frame, <-chan struct{}) {
 	if c.agentRevision != a.agentRevision {
 		c.agentRevision = a.agentRevision
 		update.CodingAgents = a.codingAgents
+		update.CodingTeam = a.codingTeam
+	}
+	if c.analysisRevision != a.analysisRevision {
+		c.analysisRevision = a.analysisRevision
+		update.AnalysisTeam = a.analysisTeam
 	}
 	c.count = len(a.history)
 	if a.text.Len()+a.thinking.Len() != 0 {
@@ -173,6 +184,7 @@ func (f *feed) signal() {
 func (f *feed) reset(history []message) {
 	f.generation++
 	f.setCodingAgents(nil)
+	f.setAnalysisTeam(runner.TeamSnapshot{})
 	f.Modified = 0
 	f.history = history
 	f.tools = make(map[string]result)
@@ -180,8 +192,23 @@ func (f *feed) reset(history []message) {
 	f.thinking.Reset()
 }
 
+func (f *feed) setAnalysisTeam(team runner.TeamSnapshot) {
+	f.analysisRevision++
+	if team.Agents == nil {
+		team.Agents = []runner.MemberInfo{}
+	}
+	if team.Messages == nil {
+		team.Messages = []runner.TeamMessage{}
+	}
+	if team.Tasks == nil {
+		team.Tasks = []runner.TeamTask{}
+	}
+	f.analysisTeam = &team
+}
+
 func (f *feed) setCodingAgents(members []runner.MemberInfo) {
 	f.agentRevision++
+	f.codingTeam = nil
 	f.codingAgents = append([]runner.MemberInfo{}, members...)
 }
 

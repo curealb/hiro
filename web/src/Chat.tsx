@@ -2,7 +2,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, 
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ArrowDown, Brain, Check, Copy } from 'lucide-react'
-import type { Call, CodingAgent, Message, Result } from './api'
+import type { Call, CodingAgent, Message, Result, TeamState } from './api'
 import { DisclosureRow } from './harness/DisclosureRow'
 import { ToolRow } from './harness/ToolRow'
 import { UserMessageBubble } from './harness/UserMessageBubble'
@@ -55,28 +55,84 @@ function Thinking({ children, active }: { children: ReactNode; active: boolean }
   </DisclosureRow>
 }
 
-const agentStatus = {running:'运行中',completed:'已完成',cancelled:'已取消',failed:'失败'}
-const AgentProgress = memo(function AgentProgress({agents}: {agents: CodingAgent[]}) {
-  const running = agents.some(a => a.status === 'running')
-  return <details className="coding-agents" open={running}>
-    <summary aria-live="polite">子代理 · {agents.length}
+const agentStatus = {running:'运行中',completed:'已完成',partial:'部分完成',cancelled:'已取消',failed:'失败'}
+const taskStatus = {pending:'待领取',in_progress:'进行中',completed:'已完成'}
+const messageTime = new Intl.DateTimeFormat('zh-CN', {timeStyle:'medium',hour12:false})
+function recipient(id: string) {
+  return id === 'parent' ? '主代理' : id === '*' ? '全体成员' : id
+}
+
+function TeamActivity({team}: {team: TeamState}) {
+  const messages = team.messages ?? []
+  const tasks = team.tasks ?? []
+  const done = new Set(tasks.filter(t => t.status === 'completed').map(t => t.id))
+  return <>
+    {!!messages.length && <details className="team-section" open>
+      <summary>团队消息 · {messages.length}{!!team.unread && <span className="team-unread">主代理未读 {team.unread}</span>}</summary>
+      <ol className="team-list" aria-label="团队消息，最新在前">
+        {messages.toReversed().map(m => <li key={m.id}>
+          <div className="team-label">
+            <strong>{recipient(m.from)} → {recipient(m.to)}</strong>
+            <span className={m.read ? '' : 'team-unread'}>{m.read ? '已读' : '未读'}</span>
+            <time title={new Date(m.at).toLocaleString()}>{messageTime.format(m.at)}</time>
+          </div>
+          <div className="team-text">{m.text}</div>
+        </li>)}
+      </ol>
+    </details>}
+    {!!tasks.length && <details className="team-section" open>
+      <summary>共享任务 · 已完成 {done.size} / {tasks.length}</summary>
+      <ul className="team-list" aria-label="共享任务">
+        {tasks.map(t => {
+          const blockers = t.dependsOn?.filter(id => !done.has(id))
+          const status = blockers?.length ? '等待依赖' : t.status === 'pending' && t.owner ? '待开始' : taskStatus[t.status]
+          return <li key={t.id}>
+            <div className="team-label">
+              <span data-status={t.status}>{status}</span>
+              <strong>{t.id} · {t.subject}</strong>
+              {t.owner && <span>{recipient(t.owner)}</span>}
+            </div>
+            {!!t.dependsOn?.length && <div className="team-deps">依赖 {t.dependsOn.join('、')}</div>}
+            {t.description && <div className="team-text">{t.description}</div>}
+            {t.result && <div className="team-text">结果 · {t.result}</div>}
+          </li>
+        })}
+      </ul>
+    </details>}
+  </>
+}
+
+function Member({agent: a}: {agent: CodingAgent}) {
+  const [open,setOpen] = useState(false)
+  return <details onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary>
+      <span data-status={a.status}>{agentStatus[a.status]}</span>
+      <strong>{a.id}</strong> · {a.role} · {a.turns || 0} 轮{a.tool && ' · ' + a.tool}
+      {!!a.unread && <span className="team-unread">未读 {a.unread}</span>}
+      <span className="agent-task">{a.task}</span>
+    </summary>
+    <div className="agent-detail">
+      {a.parentId && <div>由 {recipient(a.parentId)} 委派{a.depth && ' · 第 ' + a.depth + ' 层'}</div>}
+      <div className="muted">{a.model}</div>
+      {a.error && <div className="error">{a.error}</div>}
+      {open && a.result && <Body text={a.result} />}
+    </div>
+  </details>
+}
+
+export const AgentProgress = memo(function AgentProgress({agents = [], team}: {agents?: CodingAgent[]; team?: TeamState}) {
+  if (!agents.length && !team?.messages?.length && !team?.tasks?.length) return null
+  return <details className="coding-agents" open={agents.some(a => a.status === 'running')}>
+    <summary aria-live="polite">{agents.length ? '子代理 · ' + agents.length : '团队协作'}
       {Object.entries(agentStatus).map(([status,label]) => {
         const count = agents.filter(a => a.status === status).length
         return count > 0 && <span key={status} data-status={status}>{count} {label}</span>
       })}
+      {!!team?.messages?.length && <span>{team.messages.length} 条消息</span>}
+      {!!team?.tasks?.length && <span>{team.tasks.length} 项任务</span>}
     </summary>
-    {agents.map(a => <details key={a.id}>
-      <summary>
-        <span data-status={a.status}>{agentStatus[a.status]}</span>
-        <strong>{a.id}</strong> · {a.role} · {a.turns || 0} 轮{a.tool && ' · ' + a.tool}
-        <span className="agent-task">{a.task}</span>
-      </summary>
-      <div className="agent-detail">
-        <div className="muted">{a.model}</div>
-        {a.error && <div className="error">{a.error}</div>}
-        {a.result && <Body text={a.result} />}
-      </div>
-    </details>)}
+    {team && <TeamActivity team={team} />}
+    {!!agents.length && <div className="agent-members">{agents.map(a => <Member key={a.id} agent={a} />)}</div>}
   </details>
 })
 
@@ -86,6 +142,7 @@ type Props = {
   messages: Message[]
   tools?: Record<string, Result>
   agents?: CodingAgent[]
+  team?: TeamState
   waiting?: string
   partial?: Message
   busy: boolean
@@ -99,7 +156,7 @@ function previousPage(messages: Message[], end: number) {
   return start
 }
 
-export function Chat({ messages, tools, agents, partial, busy, waiting, showThinking, expandTools }: Props) {
+export function Chat({ messages, tools, agents, team, partial, busy, waiting, showThinking, expandTools }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const [away, setAway] = useState(false)
@@ -141,7 +198,7 @@ export function Chat({ messages, tools, agents, partial, busy, waiting, showThin
   useLayoutEffect(() => {
     const el = scroller.current!
     if (pinned.current) el.scrollTop = el.scrollHeight
-  }, [last, partial, tools, agents, busy])
+  }, [last, partial, tools, agents, team, busy])
   useLayoutEffect(() => {
     const el = scroller.current!
     const observer = new ResizeObserver(() => {
@@ -186,7 +243,7 @@ export function Chat({ messages, tools, agents, partial, busy, waiting, showThin
             </div>}
           </div>
         })}
-        {!!agents?.length && <AgentProgress agents={agents} />}
+        <AgentProgress agents={agents} team={team} />
         {busy && !waiting && <div role="status" aria-label="生成中" className="typing"><i /><i /><i /></div>}
       </div>
     </div>

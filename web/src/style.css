@@ -158,10 +158,23 @@ header strong { font-weight: 500; }
 .coding-agents { border: 1px solid var(--rule); border-radius: 12px; font-size: 13px; color: var(--soft); overflow-wrap: anywhere; }
 .coding-agents summary { padding: 9px 14px; cursor: pointer; }
 .coding-agents > summary span { margin-left: 12px; white-space: nowrap; }
-.coding-agents [data-status=running] { color: var(--blue); }
+.coding-agents :is([data-status=running],[data-status=in_progress],.team-unread) { color: var(--blue); }
+.coding-agents [data-status=partial] { color: var(--dsw-alias-state-warn-label); }
+.coding-agents [data-status=completed] { color: var(--dsw-alias-state-success-primary); }
 .coding-agents [data-status=failed] { color: var(--dsw-alias-state-error-primary); }
-.coding-agents > details { border-top: 1px solid var(--rule); }
+.coding-agents > details, .agent-members > details { border-top: 1px solid var(--rule); }
 .coding-agents strong { font-weight: 500; color: var(--ink); margin-left: 10px; }
+.agent-members, .team-list { max-height: min(36dvh, 350px); overflow: auto; scrollbar-width: thin; }
+.team-list { margin: 0 0 10px; padding: 0 14px; list-style: none; }
+.team-list li { border-left: 2px solid var(--rule); padding: 2px 0 2px 12px; }
+.team-list li + li { margin-top: 10px; }
+.team-list li:has(.team-unread) { border-color: var(--blue); }
+.team-label { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
+.team-label strong { margin: 0; }
+.team-label time { margin-left: auto; font-variant-numeric: tabular-nums; }
+.team-text { white-space: pre-wrap; color: var(--ink); }
+.team-deps, .team-unread { font-size: 12px; }
+summary .team-unread { margin-left: 12px; }
 .agent-task { display: block; color: var(--ink); margin-left: 14px; }
 .coding-agents details:not([open]) .agent-task { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-detail { padding: 0 14px 12px 28px; color: var(--ink); }
