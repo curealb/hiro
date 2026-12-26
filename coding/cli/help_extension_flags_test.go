@@ -11,6 +11,7 @@ import (
 
 // Pi main.ts:857-863 reports the startup settings diagnostics, then printHelp(extensionFlags) (args.ts:261-271,333) appends an "Extension CLI Flags:" section after the extension note. Flags follow extension load order and first registration, a repeated name keeps its last declaration, the name column pads to 30 UTF-16 units without truncation, and a flag without a description names its extension path. Expected text is pinned Pi 0.87.1 output for the same fixtures.
 func TestHelpListsExtensionFlagsAfterSettingsDiagnostics(t *testing.T) {
+	clearAuthEnvForNoAuthTest(t)
 	binary := buildPigBinaryForSignalTest(t)
 	first, err := filepath.Abs(filepath.Join("testdata", "help-flags.mjs"))
 	if err != nil {
