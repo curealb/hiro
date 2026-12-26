@@ -66,6 +66,8 @@ type Controller struct {
 	previousMode permissions.Mode
 	engine       *permissions.Engine
 	approver     PlanApprover
+	managed      bool
+	draft        *managedDraft
 }
 
 // NewController constructs a Plan Mode controller wired to engine, planFile,
@@ -98,11 +100,21 @@ func (c *Controller) Enter() (Status, error) {
 	if c.planFile == "" || c.planFile == "." {
 		return Status{}, errors.New("planmode: plan file path is required")
 	}
-	if err := os.MkdirAll(filepath.Dir(c.planFile), 0o755); err != nil {
+	if c.managed {
+		if c.engine == nil || (c.engine.Mode() == permissions.ModePlan) != c.active {
+			return Status{}, errors.New("planmode: cannot take over a different permission policy")
+		}
+		root, err := openPlanDirectory(c.planFile, true)
+		if err != nil {
+			return Status{}, err
+		}
+		root.Close()
+	} else if err := os.MkdirAll(filepath.Dir(c.planFile), 0o755); err != nil {
 		return Status{}, fmt.Errorf("planmode: create plan dir: %w", err)
 	}
 
 	if !c.active {
+		c.draft = nil
 		if c.engine != nil {
 			prev := c.engine.Mode()
 			if prev == "" || prev == permissions.ModePlan {
@@ -116,7 +128,11 @@ func (c *Controller) Enter() (Status, error) {
 	}
 
 	if c.engine != nil {
-		c.engine.SetPlanFilePath(c.planFile)
+		path := c.planFile
+		if c.managed {
+			path = "" // Only the controller may save the submitted Markdown.
+		}
+		c.engine.SetPlanFilePath(path)
 		c.engine.SetMode(permissions.ModePlan)
 	}
 
@@ -130,6 +146,10 @@ func (c *Controller) Enter() (Status, error) {
 // ReadPlan returns the current markdown plan content from disk.
 func (c *Controller) ReadPlan() (string, error) {
 	c.mu.Lock()
+	if c.managed {
+		defer c.mu.Unlock()
+		return c.draft.read(c.planFile)
+	}
 	planFile := c.planFile
 	c.mu.Unlock()
 
@@ -143,6 +163,9 @@ func (c *Controller) ReadPlan() (string, error) {
 // Exit validates that a non-empty plan file has been written, asks PlanApprover
 // for explicit approval, and restores the prior permission mode only when approved.
 func (c *Controller) Exit(ctx context.Context) (ExitDecision, string, error) {
+	if c.managed {
+		return c.review(ctx, nil)
+	}
 	c.mu.Lock()
 	active := c.active
 	planFile := c.planFile

@@ -66,3 +66,39 @@ func TestEnterAndExitPlanModeTools(t *testing.T) {
 		t.Fatalf("expected approval and restored default mode, got text=%q mode=%q", text, engine.Mode())
 	}
 }
+
+func TestManagedPlanModeTools(t *testing.T) {
+	p := permissions.NewEngine(permissions.Policy{})
+	path := planmode.PlanFilePath(t.TempDir(), "session")
+	var seen []string
+	c := planmode.NewManagedController(p, path, planmode.PlanApproverFunc(func(_ context.Context, file, text string) (planmode.ExitDecision, error) {
+		if data, err := os.ReadFile(file); err != nil || string(data) != text || file != path {
+			t.Fatalf("reviewed unsaved content %q: %v", text, err)
+		}
+		seen = append(seen, text)
+		return planmode.ExitDecision{Approved: len(seen) == 2, Feedback: "more tests"}, nil
+	}))
+	enter, exit := NewEnterPlanModeTool(c), NewExitPlanModeTool(c)
+	if !strings.Contains(enter.Schema().Description, "exit_plan_mode") || exit.Schema().Parameters["required"] == nil {
+		t.Fatal("missing managed input schema")
+	}
+	res, err := enter.Execute(t.Context(), "enter", json.RawMessage(`{}`), nil)
+	if err != nil || !strings.Contains((agent.ToolResultMessage{Content: res.Content}).Text(), "plan field") {
+		t.Fatalf("missing plan directions, %v", err)
+	}
+	for _, bad := range []string{`{}`, `{"plan":"  "}`, `{"plan":"a","plan":"b"}`, `{"plan":123}`, `{"plan":"x","path":"elsewhere"}`} {
+		if _, err := exit.Execute(t.Context(), "bad", json.RawMessage(bad), nil); err == nil {
+			t.Fatalf("accepted %s", bad)
+		}
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) || len(seen) != 0 {
+		t.Fatal("invalid proposal wrote or requested approval")
+	}
+	res, err = exit.Execute(t.Context(), "first", json.RawMessage(`{"plan":"# Draft"}`), nil)
+	if err != nil || !strings.Contains((agent.ToolResultMessage{Content: res.Content}).Text(), "more tests") || p.Mode() != permissions.ModePlan {
+		t.Fatalf("failed to stay in plan mode: %v", err)
+	}
+	if _, err = exit.Execute(t.Context(), "revision", json.RawMessage(`{"plan":"# With tests"}`), nil); err != nil || p.Mode() != permissions.ModeDefault || strings.Join(seen, ",") != "# Draft,# With tests" {
+		t.Fatalf("revised plan review = %q, %v", seen, err)
+	}
+}
