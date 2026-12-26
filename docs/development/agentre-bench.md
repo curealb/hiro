@@ -1,4 +1,6 @@
-# AgentRE-Bench V3 静态识别测评
+# AgentRE-Bench V3 静态识别初测
+
+本文保留初测配置与成绩。使用严格 JSON Schema 和两种评分口径的最新结果见 [hiro 与 PiG SDK 配对测评](agentre-comparison.md)。
 
 本次测评考察 hiro 的只读分析会话。每个会话只提供一个匿名 PE 文件，模型通过工具读取局部信息，识别文件类型并标注有证据支持的行为。每个文件独立测一次。
 

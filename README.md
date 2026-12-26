@@ -2,7 +2,7 @@
 
 hiro 是基于 [Pi-in-Go/PiG](https://github.com/Pi-in-Go/PiG) 二次开发的编程与逆向分析 Agent，使用 Go 实现。通过终端或浏览器，你可以让多个子代理协作检查项目、修改代码和运行测试，也可以开启独立的只读会话，分析 ELF、PE、反编译文本和日志。
 
-[快速开始](#快速开始) · [只读分析](#本地只读分析) · [子代理协作](#编程工具与子代理) · [权限与沙箱](#权限和计划模式) · [浏览器界面](#浏览器界面) · [核心架构](#核心架构) · [测试与验收](#运行测试与静态检查) · [AgentRE-Bench 测评](docs/development/agentre-bench.md)
+[快速开始](#快速开始) · [只读分析](#本地只读分析) · [子代理协作](#编程工具与子代理) · [权限与沙箱](#权限和计划模式) · [浏览器界面](#浏览器界面) · [核心架构](#核心架构) · [测试与验收](#运行测试与静态检查) · [AgentRE-Bench 测评](docs/development/agentre-comparison.md)
 
 | 场景 | 普通编程会话 | 只读分析会话 |
 | --- | --- | --- |
@@ -466,7 +466,7 @@ ssh -N -L 3080:127.0.0.1:3080 user@host
 
 验证工具调用、子代理协作、沙箱权限或 Web 状态时，参见 [Agent 验收规范](docs/development/acceptance.md)。其中列出了针对性测试、真实模型验收示例，以及每种测试能证明的行为。
 
-在 [AgentRE-Bench V3 静态识别测评](docs/development/agentre-bench.md)中，hiro 使用 GPT-6.3 Astra 和五项只读工具，对 20 个 Windows PE 样本各测一次。20 份回答均符合 JSON 格式要求，19 份符合工具预算，样本均分 **17.16 / 100**。测评范围和评分流程与公开榜单不同。
+[AgentRE-Bench V3 配对测评](docs/development/agentre-comparison.md)采用 GPT-6.3 Astra 和相同的五项只读工具，对 20 个 Windows PE 样本各测一次。hiro 全量均分 **9.41**、静态分类专项均分 **14.15**，PiG SDK 对照分别为 **11.90** 和 **18.32**。满分 100，hiro 两次会话失败计零。结果仅适用于本次配置。可查看[逐题脱敏记录](bench/agentre/paired.jsonl)、[复现方式](bench/agentre/README.md)和[初测报告](docs/development/agentre-bench.md)。
 
 <details>
 <summary>按模块选择 Go 测试或静态检查</summary>

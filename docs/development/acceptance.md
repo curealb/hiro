@@ -102,6 +102,15 @@ node --test tests/agent-progress.test.mjs
 
 ## 真实模型与独立复核
 
+仓库内置两组按需运行的验收。第一组在 Linux 编程会话里实际写入测试文件、启动隔离 Bash、拒绝沙箱外命令并检查落盘结果。第二组调用真实 GPT-6.3 Astra，发送临时合成数据和选中的内置 Skill，使用本机 Codex 登录并消耗模型额度。默认 `go test` 会跳过这两组，跳过不能算通过。
+
+```bash
+HIRO_SANDBOX_ACCEPTANCE=1 GOTOOLCHAIN=local go test -count=1 -v -timeout=60s ./test/hiroaccept -run '^TestWorkspacePolicy$'
+HIRO_LIVE_ACCEPTANCE=1 GOTOOLCHAIN=local go test -count=1 -v -timeout=5m ./test/hiroaccept -run '^TestLive$'
+```
+
+[实时验收](../../test/hiroaccept/live_test.go)核对显式 Skill 正文、禁用项拒绝、三个子代理同时运行、成员工具与读取结果、原 ID 跟进和无效成员拒绝。[工作区验收](../../test/hiroaccept/workspace_linux_test.go)直接调用权限绑定后的工具，配合上面的内核隔离测试判断。逆向分析的独立配对测评见 [AgentRE-Bench 运行说明](../../bench/agentre/README.md)。
+
 - 真实调用须在用户授权的数据、模型、网络和费用范围内进行，包含子代理和重试的消耗。优先用合成样本和临时配置。不得复制个人凭据、自动上传原始样本或把令牌、私密链接、完整请求写入报告。缺少授权或依赖时继续本地验证，明确缺口。
 - 只有评估可靠性时才预先约定重复次数、预算和标准。相同条件下用独立会话记录每次结果和失败原因。`pass@3` 表示三次至少成功一次，`pass^3` 表示三次全部成功。任一越权、泄露或未获允许的写入都判失败，后续成功不能抵消。
 - 权限、隔离、跨层或重要交互改动优先交给未参与实现的验收者。提供版本或工作区差异、目标、测试数据、授权边界和证据。验收者独立检查结果，必要时从真实入口复现，避免重复付费。发现问题交回开发者修复，仅复核受影响的结论。无法独立复核时注明自验。
