@@ -52,7 +52,7 @@ func TestLoginDialogMaskedPreview(t *testing.T) {
 			answer := d.ShowSecretInput("API key", "")
 			d.HandleInput(tc.value)
 			got := strings.Join(d.Render(150), "\n")
-			for _, want := range []string{tc.preview, tc.count, "Input hidden (PiG default). Show like Pi: /settings → Mask secret input"} {
+			for _, want := range []string{tc.preview, tc.count, "Input hidden (Hiro default). Show plain text: /settings → Mask secret input"} {
 				if !strings.Contains(got, want) {
 					t.Errorf("missing %q in masked editing frame", want)
 				}

@@ -79,7 +79,7 @@ func configOracleResource1(path string, enabled bool, source, scope, origin, bas
 
 // config-selector.ts ConfigSelectorComponent/ResourceList against pinned Pi: group/subgroup layout and labels, item display names,
 // up/down/page navigation over item rows only, search filtering, space/enter toggling, Escape/Ctrl+C callbacks and Tab switching
-// of the write scope; the callbacks after each key and every frame's rows must agree byte for byte (colours included; only Pi's .pi/ directory is read as .pig/).
+// of the write scope; the callbacks after each key and every frame's rows must agree byte for byte (colours included; only Pi's .pi/ directory is read as .hiro/).
 func TestConfigSelectorMatchesPi(t *testing.T) {
 	user := func(path string, enabled bool) configOracleResource {
 		return configOracleResource1(path, enabled, "local", "user", "top-level", "")
@@ -97,7 +97,7 @@ func TestConfigSelectorMatchesPi(t *testing.T) {
 		Themes:     []configOracleResource{user("/agent/themes/solar.json", false)},
 	}
 	projectSmall := configOracleResolved{
-		Extensions: []configOracleResource{configOracleResource1("/proj/.pig/extensions/zeta.ts", true, "local", "project", "top-level", ""), pkg("/work/pack/extensions/tool.ts", false, "project")},
+		Extensions: []configOracleResource{configOracleResource1("/proj/.hiro/extensions/zeta.ts", true, "local", "project", "top-level", ""), pkg("/work/pack/extensions/tool.ts", false, "project")},
 		Skills:     []configOracleResource{auto("/work/proj/skills/deep/SKILL.md", true, "project")},
 	}
 	var large configOracleResolved
@@ -268,8 +268,8 @@ func TestConfigSelectorMatchesPi(t *testing.T) {
 		for k, f := range want.Frames {
 			wantFrames[k] = make([]string, len(f))
 			for l, line := range f {
-				// pig divergence (D80-family brand): Pig's config directory is .pig, Pi's is .pi (D1 brand rename).
-				wantFrames[k][l] = strings.ReplaceAll(line, ".pi/", ".pig/")
+				// pig divergence (D80-family brand): Hiro's config directory is .hiro, Pi's is .pi (D1 brand rename).
+				wantFrames[k][l] = strings.ReplaceAll(line, ".pi/", ".hiro/")
 			}
 		}
 		if !reflect.DeepEqual(got.Steps, want.Steps) || !reflect.DeepEqual(got.Frames, wantFrames) {
@@ -279,7 +279,7 @@ func TestConfigSelectorMatchesPi(t *testing.T) {
 				for at < len(got.Frames) && at < len(wantFrames) && reflect.DeepEqual(got.Frames[at], wantFrames[at]) {
 					at++
 				}
-				t.Errorf("probe %d scope=%s avail=%v h=%d keys=%q\nsteps differ=%v; first frame difference at %d\nPig:\n%s\nPi:\n%s", i, probe.WriteScope, probe.ProjectModeAvailable, probe.Height, probe.Keys, !reflect.DeepEqual(got.Steps, want.Steps), at, joinFrame(got.Frames, at), joinFrame(wantFrames, at))
+				t.Errorf("probe %d scope=%s avail=%v h=%d keys=%q\nsteps differ=%v; first frame difference at %d\nHiro:\n%s\nPi:\n%s", i, probe.WriteScope, probe.ProjectModeAvailable, probe.Height, probe.Keys, !reflect.DeepEqual(got.Steps, want.Steps), at, joinFrame(got.Frames, at), joinFrame(wantFrames, at))
 			}
 		}
 	}

@@ -23,7 +23,7 @@ type configContractProbe struct {
 	TrueColor bool   `json:"trueColor"`
 }
 
-// newConfigContractSelector builds Pig's selector for a probe the way coding/cli newScopedConfigSelector builds `pig config`: the project list carries each
+// newConfigContractSelector builds Hiro's selector for a probe the way coding/cli newScopedConfigSelector builds `hiro config`: the project list carries each
 // item's inheritance from the global list (the same type and path means inherited, a user-scope item inherits by scope, a project-scope item the
 // project list alone has inherits as enabled) and every project item starts with no override.
 func newConfigContractSelector(probe configContractProbe) *ConfigSelectorComponent {
@@ -79,7 +79,7 @@ func runConfigContractOracle(t *testing.T, probes []configContractProbe) []confi
 	return expected
 }
 
-// compareConfigContractProbes runs probes through Pig's selector and fails on the first rows that differ from pinned Pi (Pi's .pi/ directory read as .pig/, D2).
+// compareConfigContractProbes runs probes through Hiro's selector and fails on the first rows that differ from pinned Pi (Pi's .pi/ directory read as .hiro/, D2).
 func compareConfigContractProbes(t *testing.T, probes []configContractProbe) {
 	t.Helper()
 	expected := runConfigContractOracle(t, probes)
@@ -122,8 +122,8 @@ func compareConfigContractProbes(t *testing.T, probes []configContractProbe) {
 		for k, f := range want.Frames {
 			wantFrames[k] = make([]string, len(f))
 			for l, line := range f {
-				wantFrames[k][l] = strings.ReplaceAll(line, ".pi/", ".pig/")
-				// The scope hint row names the settings file: Pi's `.pi/` is one cell shorter than Pig's `.pig/` (D2), so a width that truncates the
+				wantFrames[k][l] = strings.ReplaceAll(line, ".pi/", ".hiro/")
+				// The scope hint row names the settings file: Pi's `.pi/` is two cells shorter than Hiro's `.hiro/` (D2), so a width that truncates the
 				// row cuts them at different characters. Below that width the row is compared for fitting the width, not for its characters.
 				if l == configScopeHintRow && probe.Width < configScopeHintCells {
 					wantFrames[k][l] = ""
@@ -142,7 +142,7 @@ func compareConfigContractProbes(t *testing.T, probes []configContractProbe) {
 				for at < len(got.Frames) && at < len(wantFrames) && reflect.DeepEqual(got.Frames[at], wantFrames[at]) {
 					at++
 				}
-				t.Errorf("probe %d scope=%s avail=%v w=%d h=%d theme=%s trueColor=%v bindings=%v keys=%q\nsteps differ=%v; first frame difference at %d\nPig:\n%s\nPi:\n%s", i, probe.WriteScope, probe.ProjectModeAvailable, probe.Width, probe.Height, probe.Theme, probe.TrueColor, probe.Bindings, probe.Keys, !reflect.DeepEqual(got.Steps, want.Steps), at, joinFrame(got.Frames, at), joinFrame(wantFrames, at))
+				t.Errorf("probe %d scope=%s avail=%v w=%d h=%d theme=%s trueColor=%v bindings=%v keys=%q\nsteps differ=%v; first frame difference at %d\nHiro:\n%s\nPi:\n%s", i, probe.WriteScope, probe.ProjectModeAvailable, probe.Width, probe.Height, probe.Theme, probe.TrueColor, probe.Bindings, probe.Keys, !reflect.DeepEqual(got.Steps, want.Steps), at, joinFrame(got.Frames, at), joinFrame(wantFrames, at))
 			}
 		}
 	}
@@ -151,7 +151,7 @@ func compareConfigContractProbes(t *testing.T, probes []configContractProbe) {
 	}
 }
 
-// configScopeHintCells is the width of the widest scope hint row (the project scope's), in Pig's wording.
+// configScopeHintCells is the width of the widest scope hint row (the project scope's), in Hiro's wording.
 const configScopeHintCells = 70
 
 // configScopeHintRow is the scope hint's row in a frame: the spacer, the border, a spacer, the title row, then the hint.
