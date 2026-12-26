@@ -47,7 +47,7 @@ func TestAuthLogoutRequiresExactlyOneProvider(t *testing.T) {
 	runtime, _ := authTestRuntime(t, nil)
 	for _, args := range [][]string{{}, {"--api-key"}, {"radius", "extra"}} {
 		terminal, code := runAuthLogoutForTest(t, runtime, args...)
-		if code != 1 || !reflect.DeepEqual(terminal.errors, []string{"Usage: pig auth logout <provider>"}) {
+		if code != 1 || !reflect.DeepEqual(terminal.errors, []string{"Usage: hiro auth logout <provider>"}) {
 			t.Fatalf("%v: code %d, errors %q", args, code, terminal.errors)
 		}
 	}

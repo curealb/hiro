@@ -69,8 +69,8 @@ func TestAuthCommandMatchesPi(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Pi oracle: %v\n%s", err, &stderr)
 	}
-	// Pi's messages name the program `pi` (APP_NAME); this program is `pig`.
-	output = bytes.ReplaceAll(output, []byte(`\"pi auth`), []byte(`\"pig auth`))
+	// Pi's messages name the program `pi` (APP_NAME); this program is `hiro`.
+	output = bytes.ReplaceAll(output, []byte(`\"pi auth`), []byte(`\"hiro auth`))
 	var expected []map[string]any
 	if err := json.Unmarshal(output, &expected); err != nil {
 		t.Fatal(err)
@@ -78,7 +78,7 @@ func TestAuthCommandMatchesPi(t *testing.T) {
 	failures := 0
 	report := func(what any, got, want map[string]any) {
 		if failures++; failures <= 6 {
-			t.Errorf("%v:\n  Pig %v\n  Pi  %v", what, got, want)
+			t.Errorf("%v:\n  Hiro %v\n  Pi  %v", what, got, want)
 		}
 	}
 	for i, vector := range vectors {

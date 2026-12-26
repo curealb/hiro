@@ -2,7 +2,7 @@ package cli
 
 // pi: packages/coding-agent/src/cli/auth-login.ts
 
-// Ports packages/coding-agent/test/auth-login.test.ts and, with auth_logout_test.go, the shared model-runtime setup. Expected texts name the command `pig`
+// Ports packages/coding-agent/test/auth-login.test.ts and, with auth_logout_test.go, the shared model-runtime setup. Expected texts name the command `hiro`
 // where Pi's name `pi` (D2).
 
 import (
@@ -159,7 +159,7 @@ const nonexistentAgentDir = "/nonexistent-agent-dir"
 
 func TestAuthLoginRequiresExactlyOneProviderAndKnownOptions(t *testing.T) {
 	runtime, _ := authTestRuntime(t, nil, authTestProvider(bothMethods(), authLoginTestProviderID))
-	usage := "Usage: pig auth login <provider> [--api-key] [--no-browser]"
+	usage := "Usage: hiro auth login <provider> [--api-key] [--no-browser]"
 	for _, args := range [][]string{{}, {"--api-key"}, {"--provider", authLoginTestProviderID}, {authLoginTestProviderID, "extra"}} {
 		terminal := newScriptedTerminal()
 		if code := runAuthLoginForTest(t.Context(), args, runtime, terminal, nonexistentAgentDir); code != 1 || !reflect.DeepEqual(terminal.errors, []string{usage}) {
@@ -193,7 +193,7 @@ func TestAuthLoginRequiresAnInteractiveTerminalAfterCheckingTheArguments(t *test
 	terminal := newScriptedTerminal()
 	terminal.interactive = false
 	code := runAuthLoginForTest(t.Context(), []string{authLoginTestProviderID}, runtime, terminal, nonexistentAgentDir)
-	want := []string{`"pig auth login <provider> [--api-key] [--no-browser]" requires an interactive terminal`}
+	want := []string{`"hiro auth login <provider> [--api-key] [--no-browser]" requires an interactive terminal`}
 	if code != 1 || !reflect.DeepEqual(terminal.errors, want) {
 		t.Fatalf("code %d, errors %q", code, terminal.errors)
 	}
@@ -212,7 +212,7 @@ func TestAuthLoginSignsInWithAnAccountInTheBrowserWithoutAskingForAMethod(t *tes
 	for _, line := range []string{
 		"Open this URL to sign in:\n  https://example.test/authorize",
 		"Finish in the browser",
-		`To use "Sign in with device code" instead, run "pig auth login login-test --no-browser"`,
+		`To use "Sign in with device code" instead, run "hiro auth login login-test --no-browser"`,
 	} {
 		if !terminal.contains(line) {
 			t.Fatalf("lines %q lack %q", terminal.lines, line)
@@ -263,7 +263,7 @@ func TestAuthLoginListsSeveralOtherSignInMethods(t *testing.T) {
 	if code := runAuthLoginForTest(t.Context(), []string{authLoginTestProviderID}, runtime, terminal, nonexistentAgentDir); code != 0 {
 		t.Fatalf("code %d, errors %q", code, terminal.errors)
 	}
-	if want := `Other sign-in methods: "Device code", "Copy code". Run "pig auth login login-test --no-browser" to choose one.`; !terminal.contains(want) {
+	if want := `Other sign-in methods: "Device code", "Copy code". Run "hiro auth login login-test --no-browser" to choose one.`; !terminal.contains(want) {
 		t.Fatalf("lines %q", terminal.lines)
 	}
 }
@@ -479,7 +479,7 @@ func TestAuthLoginReportsProvidersConfiguredOutsidePig(t *testing.T) {
 	runtime, _ := authTestRuntime(t, nil, authTestProvider(auth, authLoginTestProviderID))
 	terminal := newScriptedTerminal()
 	code := runAuthLoginForTest(t.Context(), []string{authLoginTestProviderID}, runtime, terminal, nonexistentAgentDir)
-	if code != 1 || !reflect.DeepEqual(terminal.errors, []string{"Login Test is configured outside pig (AWS profile)."}) {
+	if code != 1 || !reflect.DeepEqual(terminal.errors, []string{"Login Test is configured outside hiro (AWS profile)."}) {
 		t.Fatalf("code %d, errors %q", code, terminal.errors)
 	}
 }
@@ -497,7 +497,7 @@ func TestAuthLoginCtrlCDuringTheCatalogRefreshSkipsItAndKeepsTheLogin(t *testing
 	if code := runAuthLoginForTest(ctx, []string{authLoginTestProviderID}, override, terminal, nonexistentAgentDir); code != 0 {
 		t.Fatalf("code %d, errors %q", code, terminal.errors)
 	}
-	if !terminal.contains("Skipped the Login Test model catalog refresh; pig refreshes it on next start.") {
+	if !terminal.contains("Skipped the Login Test model catalog refresh; hiro refreshes it on next start.") {
 		t.Fatalf("lines %q", terminal.lines)
 	}
 	if got := readStoredCredential(t, store, authLoginTestProviderID); got == nil || got.Key != "sk-test" {
