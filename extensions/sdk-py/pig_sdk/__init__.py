@@ -2891,15 +2891,15 @@ def _expand_home(path: str) -> str:
 
 
 def _config_home() -> str:
-    pig_home = os.environ.get("PIG_HOME", "")
-    if pig_home:
-        return _expand_home(pig_home)
+    override = os.environ.get("HIRO_HOME") or os.environ.get("PIG_HOME")
+    if override:
+        return _expand_home(override)
     xdg = os.environ.get("XDG_CONFIG_HOME", "")
     if xdg:
         base = _expand_home(xdg)
         if os.path.isabs(base):
-            return _join(base, "pig")
-    return _join(_home_directory(), ".pig")
+            return _join(base, "hiro")
+    return _join(_home_directory(), ".hiro")
 
 
 class FooterData:
@@ -3470,7 +3470,7 @@ class Context:
 
     @property
     def config_home(self) -> str:
-        """The pig config root: PIG_HOME, else XDG_CONFIG_HOME/pig, else ~/.pig.
+        """The Hiro config root: HIRO_HOME, PIG_HOME, XDG_CONFIG_HOME/hiro, else ~/.hiro.
 
         An empty variable falls through to the next choice, a leading ``~`` or ``~/`` expands to the home directory, and any other value stays
         literal. Raises ``RuntimeError``, never returns a relative path, when the home directory is needed and cannot be found. The host's

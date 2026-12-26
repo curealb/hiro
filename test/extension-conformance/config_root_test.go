@@ -115,7 +115,7 @@ func rustProbeBinary(t *testing.T, root string) string {
 	return ""
 }
 
-// The host's internal/configroot and the Go, Python, Rust and Node SDK getters answer one env matrix identically: PIG_HOME set/empty/tilde/literal,
+// The host's internal/configroot and the Go, Python, Rust and Node SDK getters answer one env matrix identically: HIRO_HOME and PIG_HOME set/empty/tilde/literal,
 // XDG_CONFIG_HOME set/empty, and a failing home directory. Each case also matches the matrix's stated answer, so an agreement on a wrong value fails.
 func TestConfigRootGettersAgreeAcrossLanguages(t *testing.T) {
 	root := findModuleRoot(t)
@@ -148,7 +148,7 @@ except RuntimeError as error:
 				want = "ok:" + strings.ReplaceAll(*tc.Want, "<HOME>", filepath.ToSlash(home))
 			}
 
-			for _, name := range []string{"PIG_HOME", "XDG_CONFIG_HOME"} {
+			for _, name := range []string{"HIRO_HOME", "PIG_HOME", "XDG_CONFIG_HOME"} {
 				t.Setenv(name, "")
 				_ = os.Unsetenv(name)
 			}

@@ -2328,7 +2328,7 @@ func (c Context) SetToolsExpanded(expanded bool) {
 
 // ── Local state (cached from ready message) ──────────────────────────────────
 
-// ConfigHome returns the pig config root directory: PIG_HOME, else XDG_CONFIG_HOME/pig, else ~/.pig. An empty variable falls through to the next choice, a leading ~ or ~/ expands to the home directory, a relative XDG_CONFIG_HOME (after ~ expansion) is ignored per the XDG Base Directory Specification and falls through to ~/.pig, and any other PIG_HOME value stays literal. It returns an error, never a relative path, when the home directory is needed and cannot be found. It is the same policy as the host's internal/configroot and the Python, Rust, Lisp and Node SDKs; test/extension-conformance runs one env matrix through all of them.
+// ConfigHome returns the Hiro config root directory: HIRO_HOME, PIG_HOME, XDG_CONFIG_HOME/hiro, else ~/.hiro. An empty variable falls through to the next choice, a leading ~ or ~/ expands to the home directory, a relative XDG_CONFIG_HOME (after ~ expansion) is ignored per the XDG Base Directory Specification and falls through to ~/.hiro, and any other home override stays literal. It returns an error, never a relative path, when the home directory is needed and cannot be found. It is the same policy as the host's internal/configroot and the Python, Rust, Lisp and Node SDKs; test/extension-conformance runs one env matrix through all of them.
 func (c Context) ConfigHome() (string, error) {
 	home := func() (string, error) {
 		dir, err := os.UserHomeDir()
@@ -2351,6 +2351,9 @@ func (c Context) ConfigHome() (string, error) {
 		}
 		return filepath.Join(dir, rest), nil
 	}
+	if v := os.Getenv("HIRO_HOME"); v != "" {
+		return expand(v)
+	}
 	if v := os.Getenv("PIG_HOME"); v != "" {
 		return expand(v)
 	}
@@ -2360,14 +2363,14 @@ func (c Context) ConfigHome() (string, error) {
 			return "", err
 		}
 		if filepath.IsAbs(base) || strings.HasPrefix(base, "/") {
-			return filepath.Join(base, "pig"), nil
+			return filepath.Join(base, "hiro"), nil
 		}
 	}
 	dir, err := home()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, ".pig"), nil
+	return filepath.Join(dir, ".hiro"), nil
 }
 
 // assertActive panics with the Host's stale message once the session was replaced or reloaded, as Pi's ExtensionContext getters throw it (runner.ts:571-600, assertActive). A replacement context belongs to the new session and is not stale. The handler dispatcher reports the panic as the handler's error.

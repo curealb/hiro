@@ -254,15 +254,10 @@ func selfUpdateUninstallStep(command string, argsPrefix []string, installedPacka
 
 // ─── Config Root ──────────────────────────────────────────────────────────────
 
-// ConfigRoot returns the pig configuration root directory (internal/configroot, the one resolver the host and every extension SDK share).
-//
-// Resolution order:
-//  1. $PIG_HOME if set and non-empty
-//  2. $XDG_CONFIG_HOME/pig if XDG_CONFIG_HOME is set and non-empty
-//  3. ~/.pig (default)
-//
-// A leading ~ expands to the home directory. PiG-owned state stays here even when the agent and project directories are shared with Pi. It panics with
-// a [configroot.UnresolvedError] when the home directory is needed and unavailable.
+// ConfigRoot returns Hiro's configuration directory. HIRO_HOME takes precedence
+// over PIG_HOME, an absolute XDG_CONFIG_HOME/hiro and finally ~/.hiro.
+// Sharing Pi's agent and project directories leaves this choice unchanged.
+// It panics with [configroot.UnresolvedError] if a required home is unavailable.
 func ConfigRoot() string { return configroot.Dir() }
 
 // GetDocsPath is the directory of this binary's documentation bundle, which the system prompt, the login help and the codemode description point

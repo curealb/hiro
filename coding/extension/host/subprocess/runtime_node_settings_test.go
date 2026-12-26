@@ -222,12 +222,13 @@ func TestNodeSettingsManagerSharesPigSettings(t *testing.T) {
 		return strings.TrimSpace(string(output))
 	}
 	for _, env := range [][2]string{
+		{"HIRO_HOME", filepath.Join(home, "hirohome")},
 		{"PIG_HOME", filepath.Join(home, "pighome")},
 		{"XDG_CONFIG_HOME", filepath.Join(home, "xdg")},
 		{"PIG_CODING_AGENT_DIR", "~/custom-agent"},
 		{"", ""},
 	} {
-		for _, key := range []string{"PIG_HOME", "XDG_CONFIG_HOME", "PIG_CODING_AGENT_DIR"} {
+		for _, key := range []string{"HIRO_HOME", "PIG_HOME", "XDG_CONFIG_HOME", "PIG_CODING_AGENT_DIR"} {
 			t.Setenv(key, "")
 			if err := os.Unsetenv(key); err != nil {
 				t.Fatal(err)

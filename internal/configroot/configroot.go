@@ -1,9 +1,9 @@
-// Package configroot resolves PiG's config root, the directory PiG keeps its settings, documentation bundle and state under. It is a leaf package so
+// Package configroot resolves Hiro's config root, the directory Hiro keeps its settings, documentation bundle and state under. It is a leaf package so
 // that code the coding agent imports (the system prompt builder) and the coding agent itself name one directory through one implementation.
 //
-// The policy is the same in the host and in every extension SDK (Go, Python, Rust, Node, Lisp): PIG_HOME, else XDG_CONFIG_HOME/pig, else ~/.pig.
+// The policy is the same in the host and in every extension SDK (Go, Python, Rust, Node, Lisp): HIRO_HOME, PIG_HOME, XDG_CONFIG_HOME/hiro, else ~/.hiro.
 // An empty variable falls through to the next choice. A leading ~ or ~/ expands to the home directory. Per the XDG Base Directory Specification, a
-// relative XDG_CONFIG_HOME (after ~ expansion) is ignored and falls through to ~/.pig; any other PIG_HOME value stays literal. When the home directory
+// relative XDG_CONFIG_HOME (after ~ expansion) is ignored and falls through to ~/.hiro; any other home override stays literal. When the home directory
 // is needed and cannot be found, resolution fails; it never yields a relative path. Pi-sharing mode (PIG_USE_PI_DIRS=1) moves only the agent and
 // project directories (D2), so nothing here reads it.
 package configroot
@@ -51,8 +51,8 @@ func isAbsolutePath(path string) bool {
 	return filepath.IsAbs(path) || strings.HasPrefix(path, "/")
 }
 
-// Resolve is the config root: PIG_HOME, else XDG_CONFIG_HOME/pig, else ~/.pig. An empty variable is ignored and a leading ~ in either is expanded.
-// A relative XDG_CONFIG_HOME (after ~ expansion) is ignored per the XDG Base Directory Specification and falls through to ~/.pig. It returns an error,
+// Resolve is the config root: HIRO_HOME, PIG_HOME, XDG_CONFIG_HOME/hiro, else ~/.hiro. An empty variable is ignored and a leading ~ in either is expanded.
+// A relative XDG_CONFIG_HOME (after ~ expansion) is ignored per the XDG Base Directory Specification and falls through to ~/.hiro. It returns an error,
 // never a relative path, when the home directory is needed and cannot be found.
 func Resolve() (string, error) {
 	if v := os.Getenv("HIRO_HOME"); v != "" {

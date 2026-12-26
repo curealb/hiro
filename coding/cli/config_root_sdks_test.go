@@ -14,11 +14,11 @@ import (
 )
 
 // Issue #200: with XDG_CONFIG_HOME set, no PIG_HOME and Pi-sharing mode (PIG_USE_PI_DIRS=1), a fresh CLI writes its documentation bundle (before
-// its first tool call) and stages the extension SDKs (`pig reload`, or before its first extension) under $XDG_CONFIG_HOME/pig, never under ~/.pig. Pi-sharing mode moves only the agent directory (PI_CODING_AGENT_DIR) and the
+// its first tool call) and stages the extension SDKs (`hiro reload`, or before its first extension) under $XDG_CONFIG_HOME/hiro, never under ~/.hiro. Pi-sharing mode moves only the agent directory (PI_CODING_AGENT_DIR) and the
 // project directory (D2). The staged Python SDK then names the same root through Context.config_home, where it used to answer ~/.pig.
 func TestFreshCLIInPiSharingModeUsesTheXDGConfigRoot(t *testing.T) {
 	if testing.Short() {
-		t.Skip("builds the pig binary")
+		t.Skip("builds the Hiro binary")
 	}
 	bin := buildPigBinaryForSignalTest(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
@@ -37,7 +37,7 @@ func TestFreshCLIInPiSharingModeUsesTheXDGConfigRoot(t *testing.T) {
 		"PIG_TEST_FAUX=1", "PIG_TEST_FAUX_SCENARIO=parity-basic", "PIG_OFFLINE=1", "PI_OFFLINE=1",
 	}
 	ctx := testbudget.Context(t)
-	// A run writes the documentation bundle before its first tool call, and `pig reload` stages the SDKs an extension load would stage.
+	// A run writes the documentation bundle before its first tool call, and `hiro reload` stages the SDKs an extension load would stage.
 	for _, args := range [][]string{
 		{"--model", "test-faux/faux-1", "--no-extensions", "--tools", "ls", "--print", "Run: ls here"},
 		{"reload"},
@@ -45,16 +45,16 @@ func TestFreshCLIInPiSharingModeUsesTheXDGConfigRoot(t *testing.T) {
 		cmd := exec.CommandContext(ctx, bin, args...)
 		cmd.Dir, cmd.Env = cwd, env
 		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("pig %q: %v\n%s", args, err, out)
+			t.Fatalf("hiro %q: %v\n%s", args, err, out)
 		}
 	}
 
-	pigRoot := filepath.Join(xdg, "pig")
+	hiroRoot := filepath.Join(xdg, "hiro")
 	for _, want := range []string{
-		filepath.Join(pigdocs.DocsDir(pigRoot), "README.md"),
-		filepath.Join(stagedSDKDir(t, pigRoot, "go"), "go.mod"),
-		filepath.Join(stagedSDKDir(t, pigRoot, "python"), "pig_sdk", "__init__.py"),
-		filepath.Join(stagedSDKDir(t, pigRoot, "rust"), "Cargo.toml"),
+		filepath.Join(pigdocs.DocsDir(hiroRoot), "README.md"),
+		filepath.Join(stagedSDKDir(t, hiroRoot, "go"), "go.mod"),
+		filepath.Join(stagedSDKDir(t, hiroRoot, "python"), "pig_sdk", "__init__.py"),
+		filepath.Join(stagedSDKDir(t, hiroRoot, "rust"), "Cargo.toml"),
 		filepath.Join(piAgent, "auth.json"),
 	} {
 		if _, err := os.Stat(want); err != nil {
@@ -68,12 +68,12 @@ func TestFreshCLIInPiSharingModeUsesTheXDGConfigRoot(t *testing.T) {
 	// sys.stdout.write, not print: on Windows Python's text-mode stdout turns print's "\n" into "\r\n", which is the console's line ending and
 	// not part of config_home.
 	py := exec.CommandContext(ctx, "python3", "-c", "import sys, pig_sdk; sys.stdout.write(pig_sdk.Context(extension=None).config_home)")
-	py.Env = append(slices.Clone(env), "PYTHONPATH="+stagedSDKDir(t, pigRoot, "python"), "PYTHONDONTWRITEBYTECODE=1")
+	py.Env = append(slices.Clone(env), "PYTHONPATH="+stagedSDKDir(t, hiroRoot, "python"), "PYTHONDONTWRITEBYTECODE=1")
 	out, err := py.Output()
 	if err != nil {
 		t.Fatalf("python SDK: %v", err)
 	}
-	if got := string(out); got != pigRoot {
-		t.Errorf("the staged Python SDK's config_home = %q, want %q", got, pigRoot)
+	if got := string(out); got != hiroRoot {
+		t.Errorf("the staged Python SDK's config_home = %q, want %q", got, hiroRoot)
 	}
 }

@@ -1,6 +1,32 @@
 {
- "comment": "Shared env matrix for the PiG config root policy: PIG_HOME, else XDG_CONFIG_HOME/pig, else ~/.pig. Env values: absent = unset, \"\" = set and empty. <HOME> stands for the HOME (USERPROFILE on Windows) of the run; HOME \"\" makes the home directory unavailable. want null = resolution fails. Per the XDG Base Directory Specification, a relative XDG_CONFIG_HOME (after ~ expansion) is ignored and falls through to ~/.pig. Read by internal/configroot, the Go, Python and Rust SDK tests, the Node getter test and the cross-language comparison in test/extension-conformance. A tilde expansion and the XDG and default joins are lexically cleaned as Go's filepath.Join cleans them (repeated, trailing and . separators, name/..), and an absolute remainder after ~/ stays under the home directory; a literal PIG_HOME is never cleaned.",
+ "comment": "Shared env matrix for the Hiro config root policy: HIRO_HOME, PIG_HOME, XDG_CONFIG_HOME/hiro, else ~/.hiro. Env values: absent = unset, \"\" = set and empty. <HOME> stands for the HOME (USERPROFILE on Windows) of the run; HOME \"\" makes the home directory unavailable. want null = resolution fails. Per the XDG Base Directory Specification, a relative XDG_CONFIG_HOME (after ~ expansion) is ignored and falls through to ~/.hiro. Read by internal/configroot, the Go, Python and Rust SDK tests, the Node getter test and the cross-language comparison in test/extension-conformance. A tilde expansion and the XDG and default joins are lexically cleaned as Go's filepath.Join cleans them (repeated, trailing and . separators, name/..), and an absolute remainder after ~/ stays under the home directory; a literal home override is never cleaned.",
  "cases": [
+  {
+   "name": "hiro-home-beats-pig-home-and-xdg",
+   "env": {
+    "HIRO_HOME": "~/hiro-data",
+    "PIG_HOME": "/srv/pig",
+    "XDG_CONFIG_HOME": "/srv/xdg"
+   },
+   "want": "<HOME>/hiro-data"
+  },
+  {
+   "name": "empty-hiro-home-keeps-legacy-override",
+   "env": {
+    "HIRO_HOME": "",
+    "PIG_HOME": "~/legacy"
+   },
+   "want": "<HOME>/legacy"
+  },
+  {
+   "name": "home-failure-hiro-home-tilde",
+   "env": {
+    "HOME": "",
+    "HIRO_HOME": "~/h",
+    "PIG_HOME": "/fallback"
+   },
+   "want": null
+  },
   {
    "name": "pig-home-absolute",
    "env": {
@@ -22,14 +48,14 @@
     "PIG_HOME": "",
     "XDG_CONFIG_HOME": "/srv/xdg"
    },
-   "want": "/srv/xdg/pig"
+   "want": "/srv/xdg/hiro"
   },
   {
    "name": "pig-home-unset-xdg-set",
    "env": {
     "XDG_CONFIG_HOME": "/srv/xdg"
    },
-   "want": "/srv/xdg/pig"
+   "want": "/srv/xdg/hiro"
   },
   {
    "name": "both-empty-falls-to-home",
@@ -37,19 +63,19 @@
     "PIG_HOME": "",
     "XDG_CONFIG_HOME": ""
    },
-   "want": "<HOME>/.pig"
+   "want": "<HOME>/.hiro"
   },
   {
    "name": "both-unset-falls-to-home",
    "env": {},
-   "want": "<HOME>/.pig"
+   "want": "<HOME>/.hiro"
   },
   {
    "name": "pig-home-empty-xdg-unset",
    "env": {
     "PIG_HOME": ""
    },
-   "want": "<HOME>/.pig"
+   "want": "<HOME>/.hiro"
   },
   {
    "name": "pig-home-tilde",
@@ -98,21 +124,21 @@
    "env": {
     "XDG_CONFIG_HOME": "~/cfg"
    },
-   "want": "<HOME>/cfg/pig"
+   "want": "<HOME>/cfg/hiro"
   },
   {
    "name": "xdg-tilde",
    "env": {
     "XDG_CONFIG_HOME": "~"
    },
-   "want": "<HOME>/pig"
+   "want": "<HOME>/hiro"
   },
   {
    "name": "xdg-relative-literal",
    "env": {
     "XDG_CONFIG_HOME": "rel"
    },
-   "want": "<HOME>/.pig"
+   "want": "<HOME>/.hiro"
   },
   {
    "name": "pig-home-empty-xdg-tilde",
@@ -120,7 +146,7 @@
     "PIG_HOME": "",
     "XDG_CONFIG_HOME": "~/x"
    },
-   "want": "<HOME>/x/pig"
+   "want": "<HOME>/x/hiro"
   },
   {
    "name": "home-failure-default",
@@ -168,7 +194,7 @@
     "HOME": "",
     "XDG_CONFIG_HOME": "/srv/xdg"
    },
-   "want": "/srv/xdg/pig"
+   "want": "/srv/xdg/hiro"
   },
   {
    "name": "pig-home-tilde-slash-only",
@@ -210,28 +236,28 @@
    "env": {
     "XDG_CONFIG_HOME": "/srv/xdg/"
    },
-   "want": "/srv/xdg/pig"
+   "want": "/srv/xdg/hiro"
   },
   {
    "name": "xdg-dotdot-and-double-slash",
    "env": {
     "XDG_CONFIG_HOME": "/srv//a/../xdg"
    },
-   "want": "/srv/xdg/pig"
+   "want": "/srv/xdg/hiro"
   },
   {
    "name": "xdg-relative-dot",
    "env": {
     "XDG_CONFIG_HOME": "./rel/"
    },
-   "want": "<HOME>/.pig"
+   "want": "<HOME>/.hiro"
   },
   {
    "name": "gopi-home-is-not-read",
    "env": {
     "GOPI_HOME": "/srv/gopi"
    },
-   "want": "<HOME>/.pig"
+   "want": "<HOME>/.hiro"
   },
   {
    "name": "home-failure-relative-xdg",

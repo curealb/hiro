@@ -153,7 +153,7 @@
     (unless settings (error "settings are not available: the host has not sent them"))
     (clone-stream-value settings)))
 
-;;; ---------------------------------------------------------------- the pig config root
+;;; ---------------------------------------------------------------- the Hiro config root
 
 (defun core-home-directory ()
   (let ((home (sb-posix:getenv "HOME")))
@@ -186,16 +186,19 @@
   (and (plusp (length path)) (char= (char path 0) #\/)))
 
 (defun ctx-config-home (ctx)
-  "The pig config root: PIG_HOME, else XDG_CONFIG_HOME/pig, else ~/.pig. An empty variable or relative XDG_CONFIG_HOME falls through; a leading ~ or ~/ expands."
+  "The Hiro config root: HIRO_HOME, PIG_HOME, XDG_CONFIG_HOME/hiro, else ~/.hiro. An empty variable or relative XDG_CONFIG_HOME falls through; a leading ~ or ~/ expands."
   (declare (ignore ctx))
-  (let ((pig-home (sb-posix:getenv "PIG_HOME")) (xdg (sb-posix:getenv "XDG_CONFIG_HOME")))
-    (cond ((and pig-home (plusp (length pig-home))) (core-expand-home pig-home))
+  (let ((hiro-home (sb-posix:getenv "HIRO_HOME"))
+        (pig-home (sb-posix:getenv "PIG_HOME"))
+        (xdg (sb-posix:getenv "XDG_CONFIG_HOME")))
+    (cond ((and hiro-home (plusp (length hiro-home))) (core-expand-home hiro-home))
+          ((and pig-home (plusp (length pig-home))) (core-expand-home pig-home))
           ((and xdg (plusp (length xdg)))
            (let ((base (core-expand-home xdg)))
              (if (core-absolute-path-p base)
-                 (core-clean-path (concatenate 'string base "/pig"))
-                 (core-clean-path (concatenate 'string (core-home-directory) "/.pig")))))
-          (t (core-clean-path (concatenate 'string (core-home-directory) "/.pig"))))))
+                 (core-clean-path (concatenate 'string base "/hiro"))
+                 (core-clean-path (concatenate 'string (core-home-directory) "/.hiro")))))
+          (t (core-clean-path (concatenate 'string (core-home-directory) "/.hiro"))))))
 
 ;;; ---------------------------------------------------------------- tool arguments in JavaScript's order
 

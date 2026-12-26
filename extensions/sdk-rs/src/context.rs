@@ -2842,7 +2842,7 @@ impl Context {
         self.tool_call_id.as_deref()
     }
 
-    /// Returns the pig config root: `PIG_HOME`, else `XDG_CONFIG_HOME/pig`, else `~/.pig`. An empty variable falls through to the next choice, a
+    /// Returns the Hiro config root: `HIRO_HOME`, `PIG_HOME`, `XDG_CONFIG_HOME/hiro`, else `~/.hiro`. An empty variable falls through to the next choice, a
     /// leading `~` or `~/` expands to the home directory, and any other value stays literal. It fails, and never returns a relative path, when the
     /// home directory is needed and cannot be found. The host's `internal/configroot` and the Go, Python and Node SDKs follow the same policy.
     pub fn config_home(&self) -> io::Result<String> {
@@ -6446,16 +6446,16 @@ fn config_home_from(get: impl Fn(&str) -> Option<String>) -> io::Result<String> 
             None => Ok(path),
         }
     };
-    if let Some(root) = var("PIG_HOME") {
+    if let Some(root) = var("HIRO_HOME").or_else(|| var("PIG_HOME")) {
         return expand(root);
     }
     if let Some(root) = var("XDG_CONFIG_HOME") {
         let base = expand(root)?;
         if std::path::Path::new(&base).is_absolute() || base.starts_with('/') {
-            return Ok(join_clean(&base, "pig"));
+            return Ok(join_clean(&base, "hiro"));
         }
     }
-    Ok(join_clean(&home()?, ".pig"))
+    Ok(join_clean(&home()?, ".hiro"))
 }
 
 /// Go's `filepath.Join(base, rest)` as the host's `internal/configroot` uses it: the elements joined by the separator, then lexically cleaned

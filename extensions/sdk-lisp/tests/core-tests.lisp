@@ -51,16 +51,18 @@
     (check-equal "settings are not available: the host has not sent them" *core-result*)))
 
 (deftest config-home-follows-the-environment
-  (flet ((home (pig-home xdg home)
+  (flet ((home (pig-home xdg home &optional (hiro-home ""))
+           (sb-posix:setenv "HIRO_HOME" hiro-home 1)
            (sb-posix:setenv "PIG_HOME" pig-home 1) (sb-posix:setenv "XDG_CONFIG_HOME" xdg 1) (sb-posix:setenv "HOME" home 1)
            (pig:ctx-config-home nil)))
-    (check-equal "/h/.pig" (home "" "" "/h"))
-    (check-equal "/x/pig" (home "" "/x//y/.." "/h"))
+    (check-equal "/h/.hiro" (home "" "" "/h"))
+    (check-equal "/h/h" (home "/legacy" "/x" "/h" "~/h"))
+    (check-equal "/x/hiro" (home "" "/x//y/.." "/h"))
     (check-equal "/h/a" (home "~/a/../a" "/x" "/h"))
     (check-equal "~u/a" (home "~u/a" "" "/h"))
     (check-equal "/h" (home "~" "" "/h"))
-    (check-equal "/h/.pig" (home "" "rel" "/h"))
-    (check-equal "/h/.pig" (home "" "./rel/" "/h"))))
+    (check-equal "/h/.hiro" (home "" "rel" "/h"))
+    (check-equal "/h/.hiro" (home "" "./rel/" "/h"))))
 
 (deftest tool-input-and-params-keep-javascripts-key-order
   (with-host (host (core-extension))

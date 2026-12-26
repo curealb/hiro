@@ -18,7 +18,7 @@ func TestPromptDocsSectionNamesGetDocsPathWithATildeConfigRoot(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	for _, tc := range []struct{ name, pigHome, xdg, want string }{
 		{"PIG_HOME", "~/x", "", pigdocs.DocsDir(filepath.Join(home, "x"))},
-		{"XDG_CONFIG_HOME", "", "~/cfg", pigdocs.DocsDir(filepath.Join(home, "cfg", "pig"))},
+		{"XDG_CONFIG_HOME", "", "~/cfg", pigdocs.DocsDir(filepath.Join(home, "cfg", "hiro"))},
 	} {
 		t.Setenv("PIG_HOME", tc.pigHome)
 		t.Setenv("XDG_CONFIG_HOME", tc.xdg)

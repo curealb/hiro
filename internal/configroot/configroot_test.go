@@ -12,7 +12,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/pigdocs"
 )
 
-// matrixCase is one row of the env matrix every PiG config root getter (host, Go, Python, Rust and Node SDKs) must answer identically.
+// matrixCase is one row of the env matrix every Hiro config root getter (host, Go, Python, Rust and Node SDKs) must answer identically.
 type matrixCase struct {
 	Name string             `json:"name"`
 	Env  map[string]*string `json:"env"`
@@ -37,13 +37,13 @@ func loadMatrix(t *testing.T) []matrixCase {
 	return matrix.Cases
 }
 
-// The shared matrix: PIG_HOME, else XDG_CONFIG_HOME/pig, else ~/.pig; an empty override falls through; a leading ~ or ~/ expands; a non-tilde value is literal;
+// The shared matrix: HIRO_HOME, PIG_HOME, XDG_CONFIG_HOME/hiro, else ~/.hiro; an empty override falls through; a leading ~ or ~/ expands; a non-tilde value is literal;
 // an unavailable home directory is an error, never a relative path.
 func TestResolveMatchesTheSharedMatrix(t *testing.T) {
 	for _, tc := range loadMatrix(t) {
 		t.Run(tc.Name, func(t *testing.T) {
 			home := t.TempDir()
-			for _, name := range []string{"PIG_HOME", "XDG_CONFIG_HOME"} {
+			for _, name := range []string{"HIRO_HOME", "PIG_HOME", "XDG_CONFIG_HOME"} {
 				t.Setenv(name, "")
 				_ = os.Unsetenv(name)
 			}
@@ -97,6 +97,7 @@ func TestExpandHomeFailsWithoutAHomeDirectoryOnlyWhenItIsNeeded(t *testing.T) {
 
 // Dir cannot report a failure, so it panics instead of returning a path relative to the working directory.
 func TestDirPanicsInsteadOfReturningARelativePath(t *testing.T) {
+	t.Setenv("HIRO_HOME", "")
 	t.Setenv("PIG_HOME", "")
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("HOME", "")
@@ -122,8 +123,9 @@ func TestExpandTilde(t *testing.T) {
 	}
 }
 
-// The config root is PIG_HOME, else XDG_CONFIG_HOME/pig, else ~/.pig, and a leading ~ in the variables is expanded.
+// The config root is HIRO_HOME, PIG_HOME, XDG_CONFIG_HOME/hiro, else ~/.hiro, and a leading ~ in the variables is expanded.
 func TestDirPrefersPigHomeThenXDGThenTheHomeDirectory(t *testing.T) {
+	t.Setenv("HIRO_HOME", "")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
@@ -133,11 +135,11 @@ func TestDirPrefersPigHomeThenXDGThenTheHomeDirectory(t *testing.T) {
 		t.Fatalf("PIG_HOME wins: %q, want %q", got, want)
 	}
 	t.Setenv("PIG_HOME", "")
-	if got, want := configroot.Dir(), filepath.Join(home, "x", "pig"); got != want {
+	if got, want := configroot.Dir(), filepath.Join(home, "x", "hiro"); got != want {
 		t.Fatalf("XDG_CONFIG_HOME next: %q, want %q", got, want)
 	}
 	t.Setenv("XDG_CONFIG_HOME", "")
-	if got, want := configroot.Dir(), filepath.Join(home, ".pig"); got != want {
+	if got, want := configroot.Dir(), filepath.Join(home, ".hiro"); got != want {
 		t.Fatalf("the home directory last: %q, want %q", got, want)
 	}
 }
@@ -158,6 +160,7 @@ func TestDocsDirIsThePigdocsBundleUnderTheConfigRoot(t *testing.T) {
 // CacheRoot honors an absolute XDG_CACHE_HOME (after ~ expansion) when PIG_HOME is unset and configRoot is the ambient config root,
 // ignores relative XDG_CACHE_HOME values per the XDG Base Directory Specification, and keeps isolated PIG_HOME or explicit roots self-contained.
 func TestCacheRootHonorsAbsoluteXDGCacheHome(t *testing.T) {
+	t.Setenv("HIRO_HOME", "")
 	home := t.TempDir()
 	xdgConfig := filepath.Join(home, "xdg-cfg")
 	xdgCache := filepath.Join(home, "xdg-cache")
@@ -167,16 +170,16 @@ func TestCacheRootHonorsAbsoluteXDGCacheHome(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", xdgConfig)
 	t.Setenv("XDG_CACHE_HOME", xdgCache)
 
-	ambientRoot := filepath.Join(xdgConfig, "pig")
-	if got, want := configroot.CacheRoot(ambientRoot), filepath.Join(xdgCache, "pig"); got != want {
+	ambientRoot := filepath.Join(xdgConfig, "hiro")
+	if got, want := configroot.CacheRoot(ambientRoot), filepath.Join(xdgCache, "hiro"); got != want {
 		t.Fatalf("absolute XDG_CACHE_HOME: got %q, want %q", got, want)
 	}
-	if got, want := configroot.CacheRoot(""), filepath.Join(xdgCache, "pig"); got != want {
+	if got, want := configroot.CacheRoot(""), filepath.Join(xdgCache, "hiro"); got != want {
 		t.Fatalf("empty configRoot uses ambient: got %q, want %q", got, want)
 	}
 
 	t.Setenv("XDG_CACHE_HOME", "~/my-cache")
-	if got, want := configroot.CacheRoot(ambientRoot), filepath.Join(home, "my-cache", "pig"); got != want {
+	if got, want := configroot.CacheRoot(ambientRoot), filepath.Join(home, "my-cache", "hiro"); got != want {
 		t.Fatalf("tilde XDG_CACHE_HOME: got %q, want %q", got, want)
 	}
 

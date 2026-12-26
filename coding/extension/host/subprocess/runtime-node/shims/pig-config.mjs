@@ -41,18 +41,18 @@ function expandHome(path) {
   return path;
 }
 
-// internal/configroot Resolve: PIG_HOME, else XDG_CONFIG_HOME/pig, else ~/.pig. An empty variable or a relative XDG_CONFIG_HOME (after ~ expansion)
+// internal/configroot Resolve: HIRO_HOME, PIG_HOME, XDG_CONFIG_HOME/hiro, else ~/.hiro. An empty variable or a relative XDG_CONFIG_HOME (after ~ expansion)
 // falls through to the next choice. It throws, and never returns a relative path, when the home directory is needed and cannot be found. Pi-sharing
 // mode (PIG_USE_PI_DIRS=1) does not move it (D2).
 export function getConfigRoot() {
-  const pigHome = process.env.PIG_HOME;
-  if (pigHome) return expandHome(pigHome);
+  const override = process.env.HIRO_HOME || process.env.PIG_HOME;
+  if (override) return expandHome(override);
   const xdgConfigHome = process.env.XDG_CONFIG_HOME;
   if (xdgConfigHome) {
     const base = expandHome(xdgConfigHome);
-    if (isAbsolute(base)) return joinClean(base, "pig");
+    if (isAbsolute(base)) return joinClean(base, "hiro");
   }
-  return joinClean(homeDirectory(), ".pig");
+  return joinClean(homeDirectory(), ".hiro");
 }
 
 export function getRuntimeCacheDir() {
