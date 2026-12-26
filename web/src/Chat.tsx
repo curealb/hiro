@@ -137,7 +137,12 @@ export function Chat({ messages, tools, partial, busy, waiting, showThinking, ex
           if (m.role === 'tool') return null
           if (m.role === 'user') return <div key={start + i} className={css.userRow}>
             <div className={css.userStack}>
-              <UserMessageBubble>{m.text || '[非文本消息]'}</UserMessageBubble>
+              <UserMessageBubble>
+                {m.text || '[非文本消息]'}
+                {m.attached && <details className="attached-content">
+                  <summary>附件内容</summary><pre>{m.attached.trim()}</pre>
+                </details>}
+              </UserMessageBubble>
               {m.text && <CopyButton text={m.text} />}
             </div>
           </div>

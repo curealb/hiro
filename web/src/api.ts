@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 
-export type Model = { provider: string; id: string; name: string }
+export type Model = { images?: boolean; provider: string; id: string; name: string }
 export type Workspace = { path: string; name?: string }
 export type Summary = { cwd: string; id: string; name: string; modified: number }
 export type Call = { id: string; name: string; args?: Record<string, unknown> }
@@ -8,6 +8,7 @@ export type Result = { id: string; name: string; output: string; failed?: boolea
 export type Message = {
   role: 'user' | 'assistant' | 'tool'
   text?: string
+  attached?: string
   thinking?: string
   calls?: Call[]
   result?: Result

@@ -5,6 +5,7 @@ import { $getRoot, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, createEditor, K
 import { createEmptyHistoryState, registerHistory } from '@lexical/history'
 import { registerPlainText } from '@lexical/plain-text'
 import { ArrowUp, Square } from 'lucide-react'
+import { useAttachments } from '../Attachments'
 import { ModelControls, PermissionPicker } from '../Controls'
 import type { Frame, Model, Post } from '../api'
 import { ComposerContentEditable } from './ComposerContentEditable'
@@ -29,11 +30,14 @@ export function InputBar({ ref, settings, showUsage, mode, permission, hero, mod
   const [editor] = useState(() => createEditor({ namespace: 'hiro', onError: error => { throw error } }))
   const [draft, setDraft] = useState<'empty' | 'command' | 'prompt'>('empty')
   const [sending, setSending] = useState(false)
+  const files = useAttachments(sending)
   const pending = useRef(false)
   const submit = useRef(() => {})
   const prompt = busy === 'prompt'
   const disabled = !connected || !!busy || sending || blocked
-  const canSend = !disabled && (draft === 'command' || (draft === 'prompt' && models.length > 0))
+  const conflict = files.files.length && draft === 'command' ? '请将附件和斜杠指令分开发送'
+    : files.hasImage && !model.images ? '当前模型不支持图片，请切换模型或移除图片' : ''
+  const canSend = !disabled && !conflict && (draft === 'command' || ((draft === 'prompt' || files.files.length > 0) && models.length > 0))
   const placeholder = hero ? '描述你想要构建的内容' : '给 hiro 发消息'
 
   useLayoutEffect(() => {
@@ -70,21 +74,51 @@ export function InputBar({ ref, settings, showUsage, mode, permission, hero, mod
   async function send() {
     if (!canSend || pending.current) return
     const message = editor.getEditorState().read(() => $getRoot().getTextContent())
-    if (!message.trim()) return
+    if (!message.trim() && !files.files.length) return
     pending.current = true
     setSending(true)
-    if (await post('prompt', { message })) {
-      editor.update(() => $getRoot().clear(), { discrete: true })
-      editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined)
+    try {
+      if (await post('prompt', { message, attachments: await files.read() })) {
+        editor.update(() => $getRoot().clear(), { discrete: true })
+        editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined)
+        files.clear()
+      }
+    } catch (e) {
+      files.setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      pending.current = false
+      setSending(false)
+      editor.focus()
     }
-    pending.current = false
-    setSending(false)
-    editor.focus()
   }
   useLayoutEffect(() => { submit.current = send })
 
   return <div className={css.root + (hero ? ' ' + css.hero : '')}>
-    <div className={css.card}>
+    <div className={css.card} data-dragging={files.drag}
+      onPasteCapture={e => {
+        if (e.clipboardData.files.length) {
+          e.preventDefault()
+          e.stopPropagation()
+          files.add(e.clipboardData.files)
+        }
+      }}
+      onDragOver={e => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault()
+          files.setDrag(true)
+        }
+      }}
+      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) files.setDrag(false) }}
+      onDropCapture={e => {
+        files.setDrag(false)
+        if (e.dataTransfer.files.length) {
+          e.preventDefault()
+          e.stopPropagation()
+          files.add(e.dataTransfer.files)
+        }
+      }}>
+      {files.preview}
+      {conflict && <div className="attachment-note error" role="alert">{conflict}</div>}
       <div className={css.scroll}>
         <div className={css.grow}>
           <ComposerContentEditable editor={editor} editable={!sending} aria-label="消息" spellCheck={false} className={css.input} />
@@ -93,6 +127,7 @@ export function InputBar({ ref, settings, showUsage, mode, permission, hero, mod
       </div>
       <div className={css.row}>
         <div className={css.tools}>
+          {files.button}
           <PermissionPicker mode={mode} permission={permission} locked={disabled} post={post} />
         </div>
         <div className={css.trailing}>

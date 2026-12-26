@@ -39,6 +39,7 @@ type app struct {
 }
 
 type model struct {
+	Images   bool   `json:"images,omitempty"`
 	Provider string `json:"provider"`
 	ID       string `json:"id"`
 	Name     string `json:"name"`
@@ -48,7 +49,7 @@ func modelInfo(m *ai.Model) model {
 	if m == nil {
 		return model{}
 	}
-	return model{m.ProviderMeta.ProviderID, m.ID, m.DisplayName}
+	return model{Images: slices.Contains(m.Input, ai.ModelInputImage), Provider: m.ProviderMeta.ProviderID, ID: m.ID, Name: m.DisplayName}
 }
 
 func newApp(ctx context.Context, rt *coding.Runtime) *app {
@@ -223,7 +224,7 @@ func (a *app) list(ctx context.Context, cwd string, ungrouped bool) ([]summary, 
 		}
 		name := info.Name
 		if name == "" {
-			name = strings.TrimSpace(info.FirstMessage)
+			name, _ = splitAttachments(strings.TrimSpace(info.FirstMessage))
 		}
 		name = fmt.Sprintf("%.100s", name)
 		list = append(list, summary{info.CWD, info.ID, name, info.Modified.UnixMilli()})

@@ -209,3 +209,20 @@ header .mode-picker + .new { margin-left: 0; }
 @container (max-width: 330px) {
   .model-controls .usage { display: none; }
 }
+
+.attach { border-radius: 50%; background: var(--hover); margin-right: 8px; color: var(--ink); width: 32px; height: 32px; }
+.attach:not(:disabled):hover { background: var(--rule); }
+[data-dragging=true] { outline: 2px dashed var(--blue); }
+.attachment-list, .attachment, .attachment-note { display: flex; align-items: center; gap: 6px; }
+.attachment-list { margin: 2px 12px 0; flex-wrap: wrap; max-height: 98px; overflow: auto; }
+.attachment { min-width: 0; max-width: min(220px, 100%); padding: 4px 5px 4px 9px; border: 1px solid var(--rule); border-radius: 10px; font-size: 13px; }
+.attachment > svg { color: var(--blue); }
+.attachment span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.attachment .icon { width: 21px; height: 21px; }
+.attachment-note { margin: 0 14px; font-size: 12px; justify-content: space-between; }
+.attached-content { color: var(--soft); font-size: 13px; margin-top: 6px; }
+.attached-content summary { cursor: pointer; }
+.attached-content pre { max-height: 240px; overflow: auto; white-space: pre-wrap; margin: 4px 0 0; }
+@container (max-width: 430px) {
+  .attach { margin-right: 1px; width: 28px; height: 28px; }
+}

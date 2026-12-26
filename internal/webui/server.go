@@ -115,27 +115,7 @@ func (a *app) handler(token string) http.Handler {
 		}))
 	})
 	api.HandleFunc("POST /api/sessions/{id}/activate", a.changeSession)
-	api.HandleFunc("POST /api/prompt", func(w http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Message string `json:"message"`
-		}
-		if !decode(w, r, &in) {
-			return
-		}
-		if strings.TrimSpace(in.Message) == "" {
-			http.Error(w, "empty message", http.StatusBadRequest)
-			return
-		}
-		accepted(w, a.start(r.Header.Get("X-Hiro-Session"), "prompt", func(ctx context.Context, s *coding.Session) error {
-			a.mu.Lock()
-			plan := a.Mode == "plan"
-			a.mu.Unlock()
-			if plan && !strings.HasPrefix(in.Message, "/") {
-				in.Message += "\n\n[本轮为计划模式。只进行只读调查，给出可执行的计划，等待确认后再实施。]"
-			}
-			return s.Prompt(ctx, in.Message)
-		}))
-	})
+	api.HandleFunc("POST /api/prompt", a.prompt)
 	api.HandleFunc("GET /api/tasks", a.listTasks)
 	api.HandleFunc("POST /api/tasks", a.changeTask)
 	api.HandleFunc("POST /api/abort", func(w http.ResponseWriter, r *http.Request) {
@@ -241,10 +221,14 @@ func accepted(w http.ResponseWriter, err error) {
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20))
+	return decodeLimited(w, r, v, 2)
+}
+
+func decodeLimited(w http.ResponseWriter, r *http.Request, v any, mib int64) bool {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, mib<<20))
 	d.DisallowUnknownFields()
 	if d.Decode(v) != nil || d.Decode(new(any)) != io.EOF {
-		http.Error(w, "invalid JSON (2 MiB limit)", http.StatusBadRequest)
+		http.Error(w, fmt.Sprintf("invalid JSON (%d MiB limit)", mib), http.StatusBadRequest)
 		return false
 	}
 	return true

@@ -14,6 +14,7 @@ import (
 // Publish only display data. In particular, do not marshal provider configs,
 // hidden system messages, thinking signatures or tool-private metadata.
 type message struct {
+	Attached string  `json:"attached,omitempty"`
 	Role     string  `json:"role"`
 	Text     string  `json:"text,omitempty"`
 	Thinking string  `json:"thinking,omitempty"`
@@ -49,7 +50,8 @@ func display(m agent.AgentMessage) message {
 		case ai.UserContentBlocks:
 			text = ai.ContentText(content)
 		}
-		return message{Role: "user", Text: text}
+		body, attached := splitAttachments(text)
+		return message{Role: "user", Text: body, Attached: attached}
 	case m.Assistant != nil:
 		reply := m.Assistant.Observe()
 		out := message{Role: "assistant", Text: ai.ContentText(reply.Content), Error: reply.ErrorMessage, Aborted: reply.StopReason == ai.StopReasonAborted}

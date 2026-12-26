@@ -1,0 +1,57 @@
+import { useRef, useState } from 'react'
+import { FileText, Image, Plus, X } from 'lucide-react'
+
+const isImage = (file: File) => /^image\/(png|gif|jpeg|webp|bmp)$/i.test(file.type)
+
+function upload(file: File) {
+  return new Promise<{name:string;data:string}>((resolve,reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve({name:file.name, data:String(reader.result).split(',')[1]})
+    reader.onerror = () => reject(new Error('无法读取 ' + file.name))
+    reader.readAsDataURL(file)
+  })
+}
+
+export function useAttachments(sending: boolean) {
+  const [files, setFiles] = useState<File[]>([])
+  const [error, setError] = useState('')
+  const picker = useRef<HTMLInputElement>(null)
+  const [drag, setDrag] = useState(false)
+  function add(input: FileList | null) {
+    if (!input?.length || sending) return
+    const next = files.concat(Array.from(input))
+    if (next.length > 8 || next.reduce((n,f) => n + f.size,0) > 8 * 1024 * 1024) {
+      setError('一次最多添加 8 个附件，总大小不能超过 8 MiB')
+      return
+    }
+    setError('')
+    setFiles(next)
+  }
+  function clear() { setFiles([]); setError('') }
+  const button = <>
+    <input ref={picker} type="file" aria-label="选择附件" hidden multiple onChange={e => {
+      add(e.target.files)
+      e.target.value=''
+    }} />
+    <button className="icon attach" type="button" disabled={sending} aria-label="添加附件"
+      title="添加文本或图片，也可以拖入文件、粘贴截图" onClick={() => picker.current?.click()}>
+      <Plus />
+    </button>
+  </>
+  const preview = <>
+    {!!files.length && <div className="attachment-list">
+      {files.map((file,i) => <div key={i} className="attachment" title={file.name}>
+        {isImage(file) ? <Image size={16} /> : <FileText size={16} />}
+        <span>{file.name}</span>
+        <button type="button" className="icon" aria-label={'移除 ' + file.name} disabled={sending}
+          onClick={() => {setFiles(files.filter((_,k) => k !== i)); setError('')}}><X size={14} /></button>
+      </div>)}
+    </div>}
+    {error && <div className="attachment-note error" role="alert">{error}
+      <button className="icon" aria-label="关闭附件提示" onClick={() => setError('')}><X size={14} /></button></div>}
+  </>
+  return {
+    files, clear, drag, setDrag, button, preview, add, setError,
+    hasImage:files.some(isImage), read: () => Promise.all(files.map(upload)),
+  }
+}

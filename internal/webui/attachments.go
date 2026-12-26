@@ -1,0 +1,113 @@
+package webui
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"html"
+	"net/http"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/coding"
+	"github.com/Pi-in-Go/PiG/internal/imageprocessing"
+)
+
+const attachmentsStart = "\n\n<attachments>\n"
+const attachmentsEnd = "</attachments>"
+
+func splitAttachments(text string) (string, string) {
+	body, tail, ok := strings.Cut(text, attachmentsStart)
+	if ok && strings.HasSuffix(tail, attachmentsEnd) && strings.HasPrefix(tail, "<file name=") {
+		return body, strings.TrimSuffix(tail, attachmentsEnd)
+	}
+	return text, ""
+}
+
+type upload struct {
+	Name string `json:"name"`
+	Data []byte `json:"data"` // base64 on the wire
+}
+
+type promptInput struct {
+	Message     string   `json:"message"`
+	Attachments []upload `json:"attachments"`
+}
+
+// Keep the CLI's <file> convention without staging browser uploads on disk.
+// The submitted name is a label, never a path to open on the host.
+func (in promptInput) prepare(vision, plan bool) (string, []ai.ImageContent, error) {
+	if len(in.Attachments) > 8 {
+		return "", nil, errors.New("最多添加 8 个附件")
+	}
+	if strings.HasPrefix(in.Message, "/") && len(in.Attachments) > 0 {
+		return "", nil, errors.New("请将附件和斜杠指令分开发送")
+	}
+	text := in.Message
+	if strings.TrimSpace(text) == "" {
+		if len(in.Attachments) == 0 {
+			return "", nil, errors.New("empty message")
+		}
+		text = "请查看附件。"
+	}
+	if plan && !strings.HasPrefix(text, "/") {
+		text += "\n\n[本轮为计划模式。只进行只读调查，给出可执行的计划，等待确认后再实施。]"
+	}
+	if len(in.Attachments) == 0 {
+		return text, nil, nil
+	}
+	var images []ai.ImageContent
+	var files strings.Builder
+	total := 0
+	for _, file := range in.Attachments {
+		total += len(file.Data)
+		if total > 8<<20 {
+			return "", nil, errors.New("附件合计不能超过 8 MiB")
+		}
+		if file.Name == "" || strings.ContainsAny(file.Name, "\\/\x00\r\n") || len(file.Name) > 1024 {
+			return "", nil, errors.New("附件名称无效")
+		}
+		fmt.Fprintf(&files, "<file name=\"%s\">", html.EscapeString(file.Name))
+		if mime := imageprocessing.DetectSupportedImageMimeType(file.Data); mime != "" {
+			if !vision {
+				return "", nil, errors.New("当前模型不支持图片，请切换模型或移除图片")
+			}
+			data, kind, hint, err := imageprocessing.PrepareCLIImageAttachment(file.Data, mime)
+			if err != nil {
+				return "", nil, fmt.Errorf("无法读取图片 %s", file.Name)
+			}
+			images = append(images, ai.ImageContent{MimeType: kind, Data: base64.StdEncoding.EncodeToString(data)})
+			files.WriteString(hint)
+		} else {
+			if len(file.Data) > 256<<10 || !utf8.Valid(file.Data) || bytes.IndexByte(file.Data, 0) >= 0 {
+				return "", nil, fmt.Errorf("%s 仅支持图片和 256 KiB 以内的 UTF-8 文本", file.Name)
+			}
+			files.WriteByte('\n')
+			files.WriteString(strings.TrimPrefix(string(file.Data), "\ufeff"))
+			files.WriteByte('\n')
+		}
+		files.WriteString("</file>\n")
+	}
+	return text + attachmentsStart + files.String() + attachmentsEnd, images, nil
+}
+
+func (a *app) prompt(w http.ResponseWriter, r *http.Request) {
+	var in promptInput
+	if !decodeLimited(w, r, &in, 14) {
+		return
+	}
+	a.mu.Lock()
+	vision, plan := a.Model.Images, a.Mode == "plan"
+	a.mu.Unlock()
+	text, images, err := in.prepare(vision, plan)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	accepted(w, a.start(r.Header.Get("X-Hiro-Session"), "prompt", func(ctx context.Context, s *coding.Session) error {
+		return s.Prompt(ctx, text, &coding.PromptOptions{Images: images})
+	}))
+}
