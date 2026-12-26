@@ -430,7 +430,7 @@ func TestNpmInstalledPigUpdatesThroughRealNpm(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pig update --self: %v\n%s", err, output)
 	}
-	if !strings.Contains(string(output), "Updated to pig 9.9.9.") {
+	if !strings.Contains(string(output), "Updated to hiro 9.9.9.") {
 		t.Fatalf("pig update --self output:\n%s", output)
 	}
 	if data, err := os.ReadFile(native); err != nil || !bytes.Equal(data, newBinary) {

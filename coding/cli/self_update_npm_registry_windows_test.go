@@ -135,7 +135,7 @@ func TestWindowsNpmInstalledPigUpdatesThroughRealNpm(t *testing.T) {
 	}
 
 	output := runPig("update", "--self")
-	if !strings.Contains(output, "Updated to pig 9.9.9.") {
+	if !strings.Contains(output, "Updated to hiro 9.9.9.") {
 		t.Fatalf("pig update --self output:\n%s", output)
 	}
 	if strings.Contains(output, "npm warn cleanup") {
