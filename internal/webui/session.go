@@ -13,6 +13,8 @@ import (
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding"
 	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/internal/analysis"
+	"github.com/Pi-in-Go/PiG/internal/analysis/runner"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/permissions"
 )
@@ -30,14 +32,17 @@ type app struct {
 	wg           sync.WaitGroup
 	queue        taskQueue
 
-	mu          sync.Mutex
-	session     *coding.Session
-	models      []model
-	plugins     catalog
-	abort       context.CancelFunc
-	stopping    bool
-	pending     []*dialog
-	loginPrompt *dialog
+	mu            sync.Mutex
+	session       *coding.Session
+	analysis      *runner.Session
+	analysisState *runner.State
+	codingConfig  analysis.CodingConfig
+	models        []model
+	plugins       catalog
+	abort         context.CancelFunc
+	stopping      bool
+	pending       []*dialog
+	loginPrompt   *dialog
 	feed
 }
 
@@ -72,7 +77,24 @@ func newApp(ctx context.Context, rt *coding.Runtime) *app {
 
 func (a *app) bind(ctx context.Context, s *coding.Session) error {
 	ui := &browserUI{UIContext: extension.NoopUIContext, app: a, session: s}
-	s.EnablePermissions(permissions.Policy{Mode: permissions.ModeDefault}, ui)
+	if err := s.SetBoundPermissions(ctx, permissions.ModeDefault, false, ui); err != nil {
+		return err
+	}
+	cfg, cfgErr := s.SettingsManager().GetCodingToolsConfig()
+	if cfgErr == nil {
+		cfgErr = a.bindCodingTools(s, cfg)
+	}
+	if cfgErr != nil {
+		// A removed provider or invalid settings must leave the UI usable.
+		// Do not send delegated work to a different model as a fallback.
+		cfg = analysis.DefaultCodingConfig()
+		cfg.Tools = []string{}
+		cfg.Skills.Enabled = []string{}
+		if err := a.bindCodingTools(s, cfg); err != nil {
+			return err
+		}
+	}
+	active := s.CodingToolsConfig()
 	actions := a.rt.ExtensionCommandActions(s)
 	if host := s.ExtensionHost(); host != nil {
 		if bridge := host.UIBridge(); bridge != nil {
@@ -93,7 +115,12 @@ func (a *app) bind(ctx context.Context, s *coding.Session) error {
 	history := transcript(s.Messages())
 	a.mu.Lock()
 	a.cancelDialogs()
+	a.endAnalysis()
 	a.session = s
+	a.codingConfig = active
+	if cfgErr != nil {
+		a.Notice, a.NoticeKind = "编程工具配置无效，已停用额外工具。请在设置中重新保存。"+cfgErr.Error(), "warning"
+	}
 	a.Mode, a.Permission = "standard", "ask"
 	a.reset(history)
 	a.SessionID, a.CWD, a.Name = s.ID(), s.CWD(), s.SessionName()
@@ -135,6 +162,10 @@ var errBusy = errors.New("session is busy or has changed")
 // A POST only admits an operation. Its lifetime belongs to the server, so
 // refreshing a tab cannot abort a turn or implicitly answer an approval.
 func (a *app) start(id, op string, f func(context.Context, *coding.Session) error) error {
+	return a.startOperation(id, op, f, nil)
+}
+
+func (a *app) startOperation(id, op string, f func(context.Context, *coding.Session) error, done chan<- error) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s := a.session
@@ -142,15 +173,27 @@ func (a *app) start(id, op string, f func(context.Context, *coding.Session) erro
 		return errBusy
 	}
 	ctx, cancel := context.WithCancel(a.ctx)
-	a.Busy, a.Error, a.Notice = op, "", ""
-	a.Command, a.NoticeKind = "", ""
-	if op == "prompt" {
+	a.Busy = op
+	if op != "analysis" {
+		a.Error, a.Notice, a.Command, a.NoticeKind = "", "", "", ""
+	}
+	if op == "prompt" || op == "analysis" {
 		a.abort = cancel
 	}
 	a.signal()
 	a.wg.Go(func() {
 		defer cancel()
 		err := f(ctx, s)
+		// Analysis and coding tool configuration reply synchronously. Their
+		// handlers publish snapshots before waking the HTTP request.
+		if done != nil {
+			a.mu.Lock()
+			a.Busy, a.abort = "", nil
+			a.signal()
+			a.mu.Unlock()
+			done <- err
+			return
+		}
 		// A replacement may have installed a different Session. Collect its
 		// immutable catalog after extension callbacks, outside the feed lock.
 		plugins := describePlugins(a.rt.Session())
@@ -178,6 +221,11 @@ func (a *app) stop(id string) error {
 	s := a.session
 	a.abort()
 	a.abort = nil
+	if a.Busy == "analysis" {
+		a.cancelDialogs()
+		a.mu.Unlock()
+		return nil
+	}
 	// Cancellation can finish the prompt before RequestAbort returns. Do
 	// not let that request reach a subsequent turn on the same Session.
 	a.stopping = true
@@ -198,6 +246,9 @@ func (a *app) close() error {
 	a.mu.Unlock()
 	s.RequestAbort()
 	a.wg.Wait()
+	a.mu.Lock()
+	a.endAnalysis()
+	a.mu.Unlock()
 	if a.queue.lock != nil {
 		return errors.Join(a.queue.lock.Unlock(), a.rt.Close())
 	}

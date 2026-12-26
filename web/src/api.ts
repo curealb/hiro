@@ -5,6 +5,10 @@ export type Workspace = { path: string; name?: string }
 export type Summary = { cwd: string; id: string; name: string; modified: number }
 export type Call = { id: string; name: string; args?: Record<string, unknown> }
 export type Result = { id: string; name: string; output: string; failed?: boolean; running?: boolean; duration?: number }
+export type CodingAgent = {
+  id: string; role: string; task: string; model: string; turns: number; tool?: string
+  status: 'running' | 'completed' | 'cancelled' | 'failed'; result?: string; error?: string
+}
 export type Message = {
   role: 'user' | 'assistant' | 'tool'
   text?: string
@@ -58,6 +62,7 @@ export type Frame = {
   messages: Message[]
   from: number
   tools?: Record<string, Result>
+  codingAgents?: CodingAgent[]
   partial?: Message
   dialog?: Dialog
 }
@@ -105,12 +110,18 @@ async function stream(signal: AbortSignal, receive: (frame: Frame) => void) {
     sessionStorage.setItem(storageKey, token)
   }
   let history: Message[] = []
+  let agents: CodingAgent[] = []
+  let session = ''
   await readEvents<Frame>(response, frame => {
     if (frame.from > history.length) throw new Error('消息同步中断')
     if (frame.from !== history.length || frame.messages?.length) {
       history = history.slice(0, frame.from).concat(frame.messages ?? [])
     }
-    receive({ ...frame, messages: history })
+    // Progress snapshots replace the entire team. An omitted snapshot
+    // means no change, while [] clears a previous team's results.
+    agents = frame.codingAgents ?? (frame.sessionId === session ? agents : [])
+    session = frame.sessionId
+    receive({ ...frame, messages: history, codingAgents: agents })
   })
 }
 

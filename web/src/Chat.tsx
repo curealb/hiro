@@ -2,7 +2,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, 
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ArrowDown, Brain, Check, Copy } from 'lucide-react'
-import type { Call, Message, Result } from './api'
+import type { Call, CodingAgent, Message, Result } from './api'
 import { DisclosureRow } from './harness/DisclosureRow'
 import { ToolRow } from './harness/ToolRow'
 import { UserMessageBubble } from './harness/UserMessageBubble'
@@ -35,7 +35,7 @@ function Code({ children }: ComponentProps<'pre'>) {
   </div>
 }
 
-const Body = memo(function Body({ text }: { text: string }) {
+export const Body = memo(function Body({ text }: { text: string }) {
   return <div className="markdown">
     <Markdown remarkPlugins={[remarkGfm]} components={{
       pre: Code,
@@ -55,11 +55,37 @@ function Thinking({ children, active }: { children: ReactNode; active: boolean }
   </DisclosureRow>
 }
 
+const agentStatus = {running:'运行中',completed:'已完成',cancelled:'已取消',failed:'失败'}
+const AgentProgress = memo(function AgentProgress({agents}: {agents: CodingAgent[]}) {
+  const running = agents.some(a => a.status === 'running')
+  return <details className="coding-agents" open={running}>
+    <summary aria-live="polite">子代理 · {agents.length}
+      {Object.entries(agentStatus).map(([status,label]) => {
+        const count = agents.filter(a => a.status === status).length
+        return count > 0 && <span key={status} data-status={status}>{count} {label}</span>
+      })}
+    </summary>
+    {agents.map(a => <details key={a.id}>
+      <summary>
+        <span data-status={a.status}>{agentStatus[a.status]}</span>
+        <strong>{a.id}</strong> · {a.role} · {a.turns || 0} 轮{a.tool && ' · ' + a.tool}
+        <span className="agent-task">{a.task}</span>
+      </summary>
+      <div className="agent-detail">
+        <div className="muted">{a.model}</div>
+        {a.error && <div className="error">{a.error}</div>}
+        {a.result && <Body text={a.result} />}
+      </div>
+    </details>)}
+  </details>
+})
+
 type Props = {
   showThinking: boolean
   expandTools: boolean
   messages: Message[]
   tools?: Record<string, Result>
+  agents?: CodingAgent[]
   waiting?: string
   partial?: Message
   busy: boolean
@@ -73,7 +99,7 @@ function previousPage(messages: Message[], end: number) {
   return start
 }
 
-export function Chat({ messages, tools, partial, busy, waiting, showThinking, expandTools }: Props) {
+export function Chat({ messages, tools, agents, partial, busy, waiting, showThinking, expandTools }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const [away, setAway] = useState(false)
@@ -115,7 +141,7 @@ export function Chat({ messages, tools, partial, busy, waiting, showThinking, ex
   useLayoutEffect(() => {
     const el = scroller.current!
     if (pinned.current) el.scrollTop = el.scrollHeight
-  }, [last, partial, tools, busy])
+  }, [last, partial, tools, agents, busy])
   useLayoutEffect(() => {
     const el = scroller.current!
     const observer = new ResizeObserver(() => {
@@ -160,6 +186,7 @@ export function Chat({ messages, tools, partial, busy, waiting, showThinking, ex
             </div>}
           </div>
         })}
+        {!!agents?.length && <AgentProgress agents={agents} />}
         {busy && !waiting && <div role="status" aria-label="生成中" className="typing"><i /><i /><i /></div>}
       </div>
     </div>

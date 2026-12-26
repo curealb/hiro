@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Check, CircleUserRound, Cpu, Database, FileText, Monitor, Moon, RefreshCw, Search, SlidersHorizontal, Sun } from 'lucide-react'
+import { Check, CircleUserRound, CodeXml, Cpu, Database, FileSearch, FileText, Monitor, Moon, RefreshCw, Search, SlidersHorizontal, Sun } from 'lucide-react'
 import { Accounts } from './Accounts'
+import { Analysis } from './Analysis'
+import { CodingTools } from './CodingTools'
 import { request, type Frame, type Model, type Post } from './api'
 import { Panel } from './Panel'
 
@@ -69,7 +71,7 @@ export function Row({name, note, children}: { name: string; note?: string; child
 }
 
 type PromptOptions = {enabled:boolean; source:string; selected:string; directory:string; templates:string[]}
-const tabs = [['通用', SlidersHorizontal], ['模型', Cpu], ['账号', CircleUserRound], ['上下文', Database], ['DeepSeek', FileText]] as const
+const tabs = [['通用', SlidersHorizontal], ['模型', Cpu], ['账号', CircleUserRound], ['上下文', Database], ['编程工具', CodeXml], ['分析', FileSearch], ['DeepSeek', FileText]] as const
 const themes = [['system','跟随系统', Monitor], ['light','浅色', Sun], ['dark','深色', Moon]] as const
 export const levelNames: Record<string, string> = { off: '关闭思考', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高' }
 
@@ -190,6 +192,8 @@ export function SettingsPanel({state, models, visibleModels, hidden, post, locke
           <button className="settings-reset" onClick={() => update(defaults)}>恢复界面默认设置</button>
         </>}
         {tab === '账号' && <Accounts key={state.sessionId} session={state.sessionId} locked={locked} showModels={() => setTab('模型')} />}
+        {tab === '分析' && <Analysis key={state.sessionId} state={state} locked={locked} global />}
+        {tab === '编程工具' && <CodingTools key={state.sessionId} state={state} models={visibleModels} locked={locked} />}
         {tab === '模型' && <>
           <div className="visibility-heading setting-caption"><span>当前会话</span>
             <button onClick={() => setTab('账号')}><CircleUserRound size={14} /> 管理账号</button>

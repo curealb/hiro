@@ -57,7 +57,7 @@ func (a *app) changeSetting(w http.ResponseWriter, r *http.Request) {
 			a.labelCommand(s, "/purge")
 			return changeDeepSeek(ctx, s, in.Key, in.Value)
 		case "permission", "mode":
-			return a.setControl(s, in.Key, in.Value)
+			return a.setControl(ctx, s, in.Key, in.Value)
 		case "thinking":
 			level := ai.ModelThinkingLevel(in.Value)
 			if !slices.Contains(s.AvailableThinkingLevels(), level) {

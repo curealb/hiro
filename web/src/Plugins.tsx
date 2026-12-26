@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpLeft, Blocks, Network, RefreshCw, Search, Terminal, Wrench } from 'lucide-react'
+import { ArrowUpLeft, Blocks, CodeXml, FileSearch, Network, RefreshCw, Search, Terminal, Wrench } from 'lucide-react'
+import { Analysis } from './Analysis'
+import { CodingTools } from './CodingTools'
 import { CommandChip, commandKind } from './CommandChip'
-import { request, type Frame, type Post } from './api'
+import { request, type Frame, type Model, type Post } from './api'
 import { Panel } from './Panel'
 import { Switch } from './Settings'
 
@@ -26,18 +28,18 @@ export function useCatalog(revision: number, enabled = true) {
   return {catalog, error}
 }
 
-const tabs = [['all', '全部', Blocks], ['tools', '工具', Wrench], ['commands', '指令与技能', Terminal], ['mcp','MCP',Network]] as const
+const tabs = [['all', '全部', Blocks], ['tools', '工具', Wrench], ['commands', '指令与技能', Terminal], ['mcp','MCP',Network], ['coding', '编程工具', CodeXml], ['analysis', '分析', FileSearch]] as const
 const sections = [['extensions','已加载的扩展'], ['commands','指令与技能'], ['tools','会话工具']] as const
 const sources: Record<string,string> = { project:'项目', user:'用户', temporary:'临时' }
 const notes = {
   all:'查看当前工作区的扩展、指令和工具。工具开关仅影响本次会话。',
-  tools:'选择本次会话向模型提供的工具，仍需遵守审批设置。',
+  tools:'工具仍需遵守审批设置。子代理和其他内置能力请在「编程工具」中配置。',
   commands:'点击指令旁的箭头插入输入框，发送后运行。',
   mcp:'这里列出当前会话可用的 MCP 指令和工具。',
 }
 
-export function PluginsPanel({state, post, locked, close, insert}: {
-  state: Frame; post: Post; locked: boolean; close: () => void; insert: (name: string) => void
+export function PluginsPanel({state, models, post, locked, close, insert, onChoose}: {
+  state: Frame; models: Model[]; post: Post; locked: boolean; close: () => void; insert: (name: string) => void; onChoose: () => void
 }) {
   const [tab, setTab] = useState<typeof tabs[number][0]>('all')
   const [query, setQuery] = useState('')
@@ -57,9 +59,12 @@ export function PluginsPanel({state, post, locked, close, insert}: {
         {tabs.map(([key,label,Icon]) => <button key={key} aria-pressed={tab === key}
           onClick={() => {setTab(key); setQuery('')}}><Icon size={15} />{label}</button>)}
       </div>
-      <button className="icon" disabled={locked} title="重新加载插件" aria-label="重新加载插件"
-        onClick={() => post('plugins',{action:'reload'})}><RefreshCw /></button>
+      {tab !== 'analysis' && tab !== 'coding' && <button className="icon" disabled={locked} title="重新加载插件" aria-label="重新加载插件"
+        onClick={() => post('plugins',{action:'reload'})}><RefreshCw /></button>}
     </div>
+    {tab === 'analysis' ? <Analysis key={state.sessionId} state={state} locked={locked} />
+    : tab === 'coding' ? <CodingTools key={state.sessionId} state={state} models={models} locked={locked}
+        onSkillSent={() => {close(); onChoose()}} /> : <>
     <div className="plugin-search"><Search size={16} />
       <input type="search" value={query} aria-label="搜索插件" placeholder="搜索名称或描述" onChange={e => setQuery(e.target.value)} />
     </div>
@@ -90,5 +95,6 @@ export function PluginsPanel({state, post, locked, close, insert}: {
       </section>)}
       {!groups.length && !error && <div className="empty">{!catalog ? '正在读取…' : query ? '没有匹配的结果' : '当前工作区没有此类资源'}</div>}
     </div>
+    </>}
   </Panel>
 }

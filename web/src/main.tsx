@@ -14,6 +14,7 @@ import { TasksPanel } from './Tasks'
 import type { View } from './Suggestions'
 import { More, SessionInfo, Shortcuts } from './More'
 import { PluginsPanel } from './Plugins'
+import { Panel } from './Panel'
 import { InputBar, type DraftActions } from './harness/InputBar'
 import layout from './harness/AppFrame.module.css'
 import sidebar from './harness/SidebarRoot.module.css'
@@ -42,7 +43,8 @@ function App() {
   const { dark, prefs, update } = preferences
   const [panel, setPanel] = useState<View>()
   const editor = useRef<DraftActions>(null)
-  useEffect(() => { if (state?.dialog) setPanel(undefined) }, [state?.dialog])
+  const analysisDialog = state?.busy === 'analysis' && panel === 'plugins' && state.dialog
+  useEffect(() => { if (state?.dialog && !analysisDialog) setPanel(undefined) }, [state?.dialog, analysisDialog])
   const narrow = useNarrow()
   const [show, setShow] = useState(!narrow)
   const [editing, setEditing] = useState<EditWorkspace>()
@@ -131,7 +133,7 @@ function App() {
         {!show && <button className="icon new" title="新建会话" aria-label="新建会话" onClick={() => choose()} disabled={locked}><SquarePen /></button>}
       </header>
       <section className={blank ? 'conversation blank' : 'conversation'}>
-        {!blank && <Chat key={state.sessionId} messages={state.messages} showThinking={prefs.thinking} expandTools={prefs.expandTools} partial={state.partial} tools={state.tools} waiting={state.dialog?.callId} busy={state.busy === 'prompt'} />}
+        {!blank && <Chat key={state.sessionId} messages={state.messages} showThinking={prefs.thinking} expandTools={prefs.expandTools} partial={state.partial} tools={state.tools} agents={state.codingAgents} waiting={state.dialog?.callId} busy={state.busy === 'prompt'} />}
         <div className="composer">
           {blank && <div className="workspace-row">
             <WorkspacePicker {...workspaceProps} />{modePicker}
@@ -140,7 +142,7 @@ function App() {
           {alert && alert !== dismissed && <Output key={alert} text={alert} command={error ? undefined : state.command}
             kind={error || state.error ? 'error' : state.noticeKind} close={() => setDismissed(alert)} />}
           {!alert && models?.length === 0 && <Output text="暂无可用模型。请在「设置 → 账号」中登录或配置 API Key。" />}
-          {state.dialog && <ApprovalCard dialog={state.dialog} call={pendingCall} post={post} connected={connected} />}
+          {state.dialog && !analysisDialog && <ApprovalCard dialog={state.dialog} call={pendingCall} post={post} connected={connected} />}
           <InputBar ref={editor} sessions={sessions.filter(s => s.id !== state.sessionId)} settings={state.settings} open={setPanel} pluginRevision={state.pluginRevision} mode={state.mode} permission={state.permission} key={state.sessionId} hero={blank} modifierSend={prefs.sendKey === 'modifier'} model={state.model} models={preferences.visibleModels} hasModels={!!models?.length}
             busy={state.busy} connected={connected} post={post} blocked={!!state.dialog} />
         </div>
@@ -149,7 +151,7 @@ function App() {
     {panel === 'tasks' && <TasksPanel state={state} models={models ?? []} hidden={preferences.hidden} post={post} locked={locked} onChoose={onChoose} close={() => setPanel(undefined)} />}
     {panel === 'shortcuts' && <Shortcuts close={() => setPanel(undefined)} modifier={prefs.sendKey === 'modifier'} />}
     {panel === 'info' && <SessionInfo key={state.sessionId} state={state} name={name} post={post} locked={locked} close={() => setPanel(undefined)} />}
-    {panel === 'plugins' && <PluginsPanel state={state} post={post} locked={locked}
+    {panel === 'plugins' && <PluginsPanel state={state} models={preferences.visibleModels} post={post} locked={locked} onChoose={onChoose}
       close={() => setPanel(undefined)} insert={name => {
         setPanel(undefined)
         onChoose()
@@ -158,6 +160,11 @@ function App() {
     {panel === 'settings' && <SettingsPanel {...preferences} state={state} post={post} locked={locked} models={models ?? []}
       error={error || state.error || ''} close={() => setPanel(undefined)} />}
     {editing && <WorkspaceDialog change={editing} close={() => setEditing(undefined)} post={post} locked={locked} onChoose={onChoose} />}
+    {analysisDialog && <Panel title="分析会话" className="analysis-dialog"
+      close={() => post('ui-response', {id: analysisDialog.id, cancelled: true})}>
+      <ApprovalCard dialog={analysisDialog} post={post} connected={connected} />
+      {error && <div role="alert" className="error plugin-note">{error}</div>}
+    </Panel>}
   </div>
 }
 

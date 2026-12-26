@@ -102,18 +102,12 @@ func (ui *browserUI) ask(ctx context.Context, d dialog, opts extension.Extension
 	return answer{}, context.Canceled
 }
 
-func (ui *browserUI) Prompt(ctx context.Context, req permissions.Request, decision permissions.Decision) (permissions.PromptResult, error) {
-	if req.BuiltinEditPath != "" && decision.Source == "default" {
-		a := ui.app
-		a.mu.Lock()
-		allowed := ui.session == a.session && a.Mode == "standard" && a.Permission == "workspace"
-		cwd := a.CWD
-		a.mu.Unlock()
-		if allowed && workspaceFile(cwd, req.BuiltinEditPath) {
-			return permissions.PromptResult{Choice: permissions.ChoiceAllowOnce}, nil
-		}
+func (ui *browserUI) Prompt(ctx context.Context, req permissions.Request, _ permissions.Decision) (permissions.PromptResult, error) {
+	message := req.Subject
+	if req.HostReason != "" {
+		message = "在沙箱外执行一次，可访问主机文件和网络。\n\n" + req.Subject + "\n\n申请理由\n" + req.HostReason
 	}
-	r, err := ui.ask(ctx, dialog{Kind: "permission", CallID: req.ToolCallID, Title: req.ToolName, Message: req.Subject}, extension.ExtensionUIDialogOptions{})
+	r, err := ui.ask(ctx, dialog{Kind: "permission", CallID: req.ToolCallID, Title: req.ToolName, Message: message}, extension.ExtensionUIDialogOptions{})
 	choice := permissions.ChoiceDeny
 	if err == nil && r.Confirmed {
 		choice = permissions.ChoiceAllowOnce

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/internal/analysis/runner"
 )
 
 // Publish only display data. In particular, do not marshal provider configs,
@@ -118,23 +119,27 @@ type feed struct {
 	status
 	changed        chan struct{}
 	generation     uint64
+	agentRevision  uint64
+	codingAgents   []runner.MemberInfo
 	history        []message
 	text, thinking strings.Builder
 	tools          map[string]result
 }
 
 type cursor struct {
-	generation uint64
-	count      int
+	generation    uint64
+	agentRevision uint64
+	count         int
 }
 
 type frame struct {
 	status
-	From     int               `json:"from"`
-	Messages []message         `json:"messages"`
-	Partial  *message          `json:"partial,omitempty"`
-	Tools    map[string]result `json:"tools,omitempty"`
-	Dialog   *dialog           `json:"dialog,omitempty"`
+	From         int                 `json:"from"`
+	Messages     []message           `json:"messages"`
+	Partial      *message            `json:"partial,omitempty"`
+	Tools        map[string]result   `json:"tools,omitempty"`
+	Dialog       *dialog             `json:"dialog,omitempty"`
+	CodingAgents []runner.MemberInfo `json:"codingAgents,omitzero"`
 }
 
 func (a *app) snapshot(c *cursor) (frame, <-chan struct{}) {
@@ -144,6 +149,12 @@ func (a *app) snapshot(c *cursor) (frame, <-chan struct{}) {
 		c.generation, c.count = a.generation, 0
 	}
 	update := frame{status: a.status, From: c.count, Messages: slices.Clone(a.history[c.count:]), Tools: maps.Clone(a.tools)}
+	// Child answers can be large. Send a replacement snapshot only when
+	// one changed, including an explicit empty array on session changes.
+	if c.agentRevision != a.agentRevision {
+		c.agentRevision = a.agentRevision
+		update.CodingAgents = a.codingAgents
+	}
 	c.count = len(a.history)
 	if a.text.Len()+a.thinking.Len() != 0 {
 		update.Partial = &message{Role: "assistant", Text: a.text.String(), Thinking: a.thinking.String()}
@@ -161,11 +172,17 @@ func (f *feed) signal() {
 
 func (f *feed) reset(history []message) {
 	f.generation++
+	f.setCodingAgents(nil)
 	f.Modified = 0
 	f.history = history
 	f.tools = make(map[string]result)
 	f.text.Reset()
 	f.thinking.Reset()
+}
+
+func (f *feed) setCodingAgents(members []runner.MemberInfo) {
+	f.agentRevision++
+	f.codingAgents = append([]runner.MemberInfo{}, members...)
 }
 
 func (f *feed) observe(ev agent.AgentEvent) {

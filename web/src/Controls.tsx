@@ -10,7 +10,7 @@ const modes = {
 const permissions = {
   readonly: ['只读', '仅允许读取和搜索，拒绝写入和执行命令', Eye],
   ask: ['逐次审批', '写入、编辑和命令执行前请求确认', ShieldQuestion],
-  workspace: ['工作区内修改', '自动允许项目内文件编辑，命令和其他写入仍需确认', ShieldCheck],
+  workspace: ['工作区内修改', '内置 Bash 在 Linux / WSL2 断网沙箱内自动执行，可写工作区和私有 /tmp。沙箱外执行需单独确认', ShieldCheck],
   full: ['完全访问', '无需逐次审批，可执行命令、修改工作区内外的文件', ShieldAlert],
 } as const
 

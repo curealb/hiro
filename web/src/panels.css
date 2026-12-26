@@ -299,3 +299,62 @@ header .mode-picker + .new { margin-left: 0; }
   background: var(--dsw-alias-bg-base); border: 1px solid var(--rule);
 }
 .suggestion-note { padding: 8px 10px; font-size: 13px; color: var(--muted); }
+
+/* Global analysis defaults and the isolated session inside Plugins. */
+.plugin-header .choices { min-width: 0; flex-wrap: wrap; }
+.analysis-dialog {
+  --dsh-composer-card-max-width: 100%;
+  --dsh-composer-side-clearance: 0px;
+  --dsh-composer-text-max-height: 48dvh;
+}
+.analysis-settings { padding-top: 12px; }
+.analysis { padding: 4px 22px 20px; overflow: auto; overflow-wrap: anywhere; }
+.analysis .panel-buttons, .analysis-config .panel-buttons { margin-top: 14px; flex-wrap: wrap; }
+.analysis-config fieldset { border: 0; padding: 0; margin: 12px 0; min-width: 0; }
+.analysis-options { border-block-start: 1px solid var(--rule); }
+.analysis-options summary { cursor: pointer; padding-block: 12px; font-weight: 500; }
+.analysis-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; margin: 4px 0 16px; }
+.analysis-config label, .analysis-sources, .analysis-heading, .analysis-actions { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.analysis-config label { min-width: 0; overflow-wrap: anywhere; }
+.analysis-grid .field { align-items: stretch; }
+.analysis-config input[type=checkbox] { flex: none; }
+.analysis-config span.panel-note { display: block; font-size: 12px; margin-top: 2px; }
+.settings-content:has(.analysis-config), .analysis:has(.analysis-config) { padding-bottom: 0; scroll-padding-block-end: 76px; }
+.analysis-config .panel-buttons {
+  position: sticky; bottom: 0; background: var(--dsw-alias-bg-base); border-top: 1px solid var(--rule);
+  padding: 10px 0 14px; margin-top: 0;
+}
+.analysis-group { margin: 0 0 6px; border-radius: 10px; background: var(--hover); padding-inline: 12px; }
+.analysis-group summary { font-size: 13px; padding-block: 10px; }
+.analysis-group .analysis-grid { margin: 0; padding: 12px 0; }
+.analysis-group-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.analysis-group-actions .secondary { padding: 5px 9px; font-size: 12px; }
+.analysis-group-actions .secondary:hover { background: var(--dsw-alias-bg-base); }
+.analysis-notice { color: var(--dsw-alias-state-warn-label); margin-block: 8px; }
+.analysis-services { display: grid; gap: 10px; margin-bottom: 16px; font-size: 13px; }
+.analysis-services .field { align-items: stretch; }
+.analysis-server { display: grid; grid-template-columns: 1fr 2fr auto; align-items: end; gap: 6px; }
+.analysis-sources { flex-wrap: wrap; gap: 12px; padding: 12px 0; }
+.analysis-config .analysis-skill { align-items: flex-start; padding-bottom: 10px; }
+.analysis-skill input { margin-top: 2px; }
+.analysis-heading strong { margin-right: auto; font-size: 15px; }
+.analysis-heading .secondary { padding: 5px 9px; }
+.analysis-paths { font-size: 13px; color: var(--soft); margin: 8px 0; }
+.analysis summary { cursor: pointer; }
+.analysis-paths:not([open]) summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.analysis-log { overflow: auto; height: min(330px, 36dvh); padding: 10px 0; border-top: 1px solid var(--rule); }
+.analysis-log details { margin-block: 6px; color: var(--soft); font-size: 13px; }
+.analysis-log pre, .analysis-user { white-space: pre-wrap; }
+.analysis-user { background: var(--hover); margin: 10px 0 10px auto; width: fit-content; max-width: 90%; padding: 8px 12px; border-radius: 12px; }
+.analysis textarea { width: 100%; resize: vertical; }
+.analysis-actions { margin-top: 6px; justify-content: space-between; }
+.analysis-actions select { flex: 0 1 auto; }
+@media (max-width: 520px) {
+  .analysis { padding-inline: 16px; }
+  .analysis-group .analysis-grid { grid-template-columns: minmax(0,1fr); }
+  .analysis-server { grid-template-columns: minmax(0,1fr) auto; }
+  .analysis-server .field:nth-child(2) { grid-area: 2 / 1 / 3 / -1; }
+  .analysis-heading { flex-wrap: wrap; }
+  .analysis .panel-buttons, .analysis-config .panel-buttons { gap: 6px; }
+  .analysis .panel-buttons button, .analysis-actions button { padding-inline: 10px; }
+}

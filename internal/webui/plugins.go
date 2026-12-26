@@ -10,6 +10,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/coding"
 	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/internal/analysis"
 )
 
 type resource struct {
@@ -82,8 +83,9 @@ func describePlugins(s *coding.Session) catalog {
 	}
 	active := s.ActiveToolNames()
 	var scope extension.ToolScope
+	managed := analysis.CodingToolNames()
 	for _, tool := range s.GetAllTools() {
-		if tool.Exposure == extension.ToolExposureHidden {
+		if tool.Exposure == extension.ToolExposureHidden || tool.SourceInfo.Source == "builtin" && slices.Contains(managed, tool.Name) {
 			continue
 		}
 		class, _ := scope.KindOf(tool)
@@ -126,6 +128,14 @@ func (a *app) completeCommand(w http.ResponseWriter, r *http.Request) {
 }
 
 func toggleTool(s *coding.Session, name string, enabled bool) error {
+	// Related tools must be changed together via the validated configuration.
+	if slices.Contains(analysis.CodingToolNames(), name) {
+		for _, tool := range s.GetAllTools() {
+			if tool.Name == name && tool.SourceInfo.Source == "builtin" {
+				return errors.New("请在编程工具面板调整此工具")
+			}
+		}
+	}
 	tool, ok := s.GetToolDefinition(name)
 	if !ok || tool.Exposure == extension.ToolExposureHidden {
 		return errors.New("找不到工具")
