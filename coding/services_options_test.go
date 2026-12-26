@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 func flagExtension(flags ...extension.ExtensionFlag) extension.Extension {
@@ -106,8 +107,9 @@ func TestServicesShareAnInjectedModelRuntimeAndDoNotCloseIt(t *testing.T) {
 // resolveProjectTrust runs first and sets the project trust the load sees, and a Session built from the Services uses that loader.
 // Pi: packages/coding-agent/src/core/agent-session-services.ts:44 (CreateAgentSessionServicesOptions.resourceLoaderOptions); packages/coding-agent/src/core/agent-session-services.ts:45 (CreateAgentSessionServicesOptions.resourceLoaderReloadOptions).
 func TestServicesLoadResourcesWithTheirOptionsAndTheSessionUsesTheLoader(t *testing.T) {
+	testenv.SetHome(t, t.TempDir())
 	cwd, agentDir := t.TempDir(), t.TempDir()
-	skill := filepath.Join(cwd, ".pig", "skills", "local", "SKILL.md")
+	skill := filepath.Join(cwd, ".hiro", "skills", "local", "SKILL.md")
 	if err := os.MkdirAll(filepath.Dir(skill), 0o755); err != nil {
 		t.Fatal(err)
 	}

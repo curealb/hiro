@@ -314,12 +314,12 @@ func TestDefaultResourceLoaderWarnsAndKeepsLoadingWhenAConfiguredPackageCannotBe
 	}
 	warnings := loader.GetExtensions().Warnings
 	if len(warnings) != 1 || warnings[0].Path != "npm:broken-package" || !strings.HasPrefix(warnings[0].Warning, "failed to install (") ||
-		!strings.Contains(warnings[0].Warning, `Run "pig remove npm:broken-package" to remove it from settings.json.`) {
-		t.Fatalf("warnings = %+v, want one failed-to-install warning naming pig remove", warnings)
+		!strings.Contains(warnings[0].Warning, `Run "hiro remove npm:broken-package" to remove it from settings.json.`) {
+		t.Fatalf("warnings = %+v, want one failed-to-install warning naming hiro remove", warnings)
 	}
 }
 
-// D215: a configured local Package whose directory does not exist warns with the path it resolved to and the pig remove hint, as a failed npm
+// D215: a configured local Package whose directory does not exist warns with the path it resolved to and the hiro remove hint, as a failed npm
 // install does, and the load goes on; Pi skips it without a word. The pig command reports it the same way (TestStartupWarnsAboutAConfiguredLocalPackageThatDoesNotExist).
 func TestDefaultResourceLoaderWarnsAboutAConfiguredLocalPackageThatDoesNotExist(t *testing.T) {
 	loader := installFailureLoader(t, map[string]string{"agent/settings.json": `{"packages": ["../gone-package"]}`}, DefaultResourceLoaderOptions{})
@@ -328,8 +328,8 @@ func TestDefaultResourceLoaderWarnsAboutAConfiguredLocalPackageThatDoesNotExist(
 	}
 	resolved := filepath.Join(filepath.Dir(loader.agentDir), "gone-package")
 	warnings := loader.GetExtensions().Warnings
-	if len(warnings) != 1 || warnings[0].Path != "../gone-package" || warnings[0].Warning != `failed to install (Path does not exist: `+resolved+`). Run "pig remove ../gone-package" to remove it from settings.json.` {
-		t.Fatalf("warnings = %+v, want one warning naming %s and pig remove", warnings, resolved)
+	if len(warnings) != 1 || warnings[0].Path != "../gone-package" || warnings[0].Warning != `failed to install (Path does not exist: `+resolved+`). Run "hiro remove ../gone-package" to remove it from settings.json.` {
+		t.Fatalf("warnings = %+v, want one warning naming %s and hiro remove", warnings, resolved)
 	}
 }
 
@@ -348,16 +348,16 @@ func TestDefaultResourceLoaderPointsTemporaryExtensionSourcesAtTheSource(t *test
 // Pi 6dfb54678 resource-loader.test.ts "should point project extension packages at pi remove --local".
 func TestDefaultResourceLoaderPointsProjectPackagesAtRemoveLocal(t *testing.T) {
 	loader := installFailureLoader(t, map[string]string{
-		"agent/settings.json":        `{` + failingNpmCommand(t) + `}`,
-		"project/.pig/settings.json": `{"packages": ["npm:broken-package"]}`,
+		"agent/settings.json":         `{` + failingNpmCommand(t) + `}`,
+		"project/.hiro/settings.json": `{"packages": ["npm:broken-package"]}`,
 	}, DefaultResourceLoaderOptions{})
 	trusted := func(context.Context, ResolveProjectTrustInput) (bool, error) { return true, nil }
 	if err := loader.Reload(ResourceLoaderReloadOptions{ResolveProjectTrust: trusted}); err != nil {
 		t.Fatal(err)
 	}
 	warnings := loader.GetExtensions().Warnings
-	if len(warnings) != 1 || !strings.Contains(warnings[0].Warning, `Run "pig remove npm:broken-package --local"`) {
-		t.Fatalf("warnings = %+v, want one warning naming pig remove --local", warnings)
+	if len(warnings) != 1 || !strings.Contains(warnings[0].Warning, `Run "hiro remove npm:broken-package --local"`) {
+		t.Fatalf("warnings = %+v, want one warning naming hiro remove --local", warnings)
 	}
 }
 

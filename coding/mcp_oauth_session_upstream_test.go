@@ -324,8 +324,8 @@ func TestAgentSessionMCPOAuthRegistersWithTheConfiguredClientName(t *testing.T) 
 
 	fallback := setupMCPOAuth(t, "follow", nil)
 	fallback.prompt(t, "/mcp login issues")
-	// The fallback is the app name: `pig`, where Pi sends `pi` (docs/design/builtin-mcp.md).
-	requireEqual(t, "client names", fallback.server.registrationClientNames(), []any{"pig"})
+	// The fallback is the app name: `hiro`, where Pi sends `pi` (docs/design/builtin-mcp.md).
+	requireEqual(t, "client names", fallback.server.registrationClientNames(), []any{"hiro"})
 }
 
 func TestAgentSessionMCPOAuthAddsTheListeningPortToACallbackURLWithoutOne(t *testing.T) {

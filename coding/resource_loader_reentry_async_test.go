@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Pi-in-Go/PiG/internal/pioracle"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 // awaitReload fails the test when a reload started on another goroutine does not return: a call made from one of its callbacks waits for the operation it is made from.
@@ -194,6 +195,7 @@ func TestDefaultResourceLoaderContextOfAnEndedReloadDoesNotBypassTheOperationLoc
 
 // D632, recorded from Pi: resource-loader.ts reload() has no lock. A reload suspended in its extension load (:618) lets a later reload run to its end, and when it resumes it assigns the skill paths it resolved before the await (:585-590, :635) next to a system prompt it reads after it (:689-691): the loader ends with the first reload's skills and the second reload's system prompt. PiG's reloads wait for each other and end in the state of the reload that started last (TestDefaultResourceLoaderOverlappingReloadsEndInTheLastInputsState). This test fails when Pi stops mixing, which is when D632 goes.
 func TestPiOverlappingReloadsMixTheirResultsD632(t *testing.T) {
+	testenv.SetHome(t, t.TempDir())
 	var pi struct {
 		AfterSecond string `json:"afterSecond"`
 		Final       string `json:"final"`

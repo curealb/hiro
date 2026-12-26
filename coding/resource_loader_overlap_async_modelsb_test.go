@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 )
 
 // reloadFixture is a loader whose skills come from the settings' skill directory and whose system prompt from agentDir/SYSTEM.md, so a test changes
@@ -32,6 +33,7 @@ func newReloadFixture(t *testing.T, hook func(context.Context, ExtensionLoadRequ
 // newReloadFixtureWith is newReloadFixture whose loader options configure may change before the loader is built.
 func newReloadFixtureWith(t *testing.T, hook func(context.Context, ExtensionLoadRequest) error, configure func(*DefaultResourceLoaderOptions)) *reloadFixture {
 	t.Helper()
+	testenv.SetHome(t, t.TempDir())
 	root := t.TempDir()
 	f := &reloadFixture{root: root, agent: filepath.Join(root, "agent")}
 	for _, dir := range []string{"project", "agent"} {

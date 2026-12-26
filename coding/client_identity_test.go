@@ -66,7 +66,7 @@ func TestSDKIdentifiesPiGWithADetailedUserAgentAndAttributionAsACLIAgent(t *test
 	if !reflect.DeepEqual(options.Identity, want) {
 		t.Fatalf("identity = %#v, want %#v", options.Identity, want)
 	}
-	wantHeaders := map[string]string{"HTTP-Referer": "https://github.com/Pi-in-Go/PiG", "X-OpenRouter-Title": "PiG", "X-OpenRouter-Categories": "cli-agent"}
+	wantHeaders := map[string]string{"HTTP-Referer": "https://github.com/curealb/hiro", "X-OpenRouter-Title": "Hiro", "X-OpenRouter-Categories": "cli-agent"}
 	if got := ai.GetAttributionHeaders(ai.ClientIdentityTarget{Provider: "openrouter", BaseURL: "https://openrouter.ai/api/v1"}, options.Identity); !reflect.DeepEqual(got, wantHeaders) {
 		t.Fatalf("attribution headers = %v, want %v", got, wantHeaders)
 	}
@@ -79,13 +79,13 @@ func TestSDKAlwaysSendsProviderAttributionHeaders(t *testing.T) {
 		t.Fatalf("nvidia identity = %+v, want %+v", nvidia.Identity, want)
 	}
 	nvidiaModel := ai.ClientIdentityTarget{Provider: "nvidia", BaseURL: "https://integrate.api.nvidia.com/v1"}
-	if got := ai.GetAttributionHeaders(nvidiaModel, nvidia.Identity); got["X-BILLING-INVOKE-ORIGIN"] != "PiG" {
+	if got := ai.GetAttributionHeaders(nvidiaModel, nvidia.Identity); got["X-BILLING-INVOKE-ORIGIN"] != "Hiro" {
 		t.Fatalf("nvidia attribution headers = %v", got)
 	}
 
 	opencode := captureIdentityOptions(t, identityCaptureCase{provider: "opencode", baseURL: "https://opencode.ai/zen/v1"})
 	opencodeModel := ai.ClientIdentityTarget{Provider: "opencode", BaseURL: "https://opencode.ai/zen/v1"}
-	if got := ai.GetAttributionHeaders(opencodeModel, opencode.Identity); got["x-opencode-client"] != "PiG" {
+	if got := ai.GetAttributionHeaders(opencodeModel, opencode.Identity); got["x-opencode-client"] != "Hiro" {
 		t.Fatalf("opencode attribution headers = %v", got)
 	}
 }
