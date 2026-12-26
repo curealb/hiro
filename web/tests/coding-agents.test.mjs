@@ -245,3 +245,39 @@ test('nested coding agents inherit read-only ancestry and the depth ceiling',asy
     for(const denied of ['bash','edit','write']) assert.ok(!names(r).includes(denied))
   }
 })
+
+test('default delegation permits four concurrent agents and forty total model turns', async t=>{
+  // Hold all four initial worker requests until the last one arrives. A serial
+  // dispatcher or the old three-slot limit cannot pass by recycling slots.
+  const barrier=Promise.withResolvers()
+  const timeout=setTimeout(()=>barrier.resolve(false),5000)
+  t.after(()=>clearTimeout(timeout))
+  let arrived=0
+  const h=await codingChat(t,async r=>{
+    if (r.model==='parent') {
+      if (r.messages.at(-1).role==='tool') return 'collected'
+      const ids=[1,2,3,4]
+      return [...ids.map(n=>['spawn_agent',{message:'worker '+n}]),
+        ...ids.map(n=>['wait_agent',{id:'agent-'+n}])]
+    }
+    const count=r.messages.filter(m=>m.role==='tool').length
+    if (count===0) {
+      if (++arrived===4) barrier.resolve(true)
+      if (!await barrier.promise) return 'concurrency limit'
+    }
+    return count<9?[['list_agents',{}]]:'finished'
+  })
+  assert.ok(h.active.agents.maxAgents>=4)
+  assert.equal(h.active.agents.maxTurns,0)
+  assert.equal(h.active.agents.maxTotalTurns,0)
+  await h.configure({...h.active,agentModel:'local/worker',agentTools:[]})
+  await h.request('prompt',{message:'check default limits'})
+  const s=await h.wait()
+  assert.equal(s.codingAgents.length,4)
+  for (const a of s.codingAgents) {
+    assert.equal(a.status,'completed')
+    assert.equal(a.result,'finished')
+    assert.equal(a.turns,10)
+  }
+  assert.equal(h.requests.filter(r=>r.model==='worker').length,40)
+})
