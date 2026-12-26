@@ -262,12 +262,12 @@ func TestCLIInventoryConfigCommandFlagsAsPi(t *testing.T) {
 	}
 	assert.Equal(t, 4, configRows, "pi-config rows: --approve, --help, --local, --no-approve")
 
-	wantHelp := "Usage:\n  pig config [-l] [--approve|--no-approve]\n\n" +
+	wantHelp := "Usage:\n  hiro config [-l] [--approve|--no-approve]\n\n" +
 		"Open the resource configuration TUI to enable or disable package resources.\n" +
-		"Without -l, starts in global settings (~/.pig/agent/settings.json).\n" +
+		"Without -l, starts in global settings (~/.hiro/agent/settings.json).\n" +
 		"Press Tab in the TUI to switch between global and project-local modes.\n\n" +
 		"Options:\n" +
-		"  -l, --local       Edit project overrides (.pig/settings.json)\n" +
+		"  -l, --local       Edit project overrides (.hiro/settings.json)\n" +
 		"  -a, --approve     Trust project-local files for this command with -l\n" +
 		"  -na, --no-approve Ignore project-local files for this command with -l\n\n"
 	for _, args := range [][]string{{"--help"}, {"-h"}, {"-l", "--bogus", "-h"}} {
@@ -276,10 +276,10 @@ func TestCLIInventoryConfigCommandFlagsAsPi(t *testing.T) {
 		assert.Empty(t, stderr)
 		assert.Equal(t, wantHelp, stdout, "%v", args)
 	}
-	usage := "pig config [-l] [--approve|--no-approve]"
+	usage := "hiro config [-l] [--approve|--no-approve]"
 	for _, tc := range []struct{ arg, want string }{
-		{"--bogus", "Unknown option --bogus for \"config\".\nUse \"pig --help\" or \"" + usage + "\".\n"},
-		{"-x", "Unknown option -x for \"config\".\nUse \"pig --help\" or \"" + usage + "\".\n"},
+		{"--bogus", "Unknown option --bogus for \"config\".\nUse \"hiro --help\" or \"" + usage + "\".\n"},
+		{"-x", "Unknown option -x for \"config\".\nUse \"hiro --help\" or \"" + usage + "\".\n"},
 		{"extra", "Unexpected argument extra.\nUsage: " + usage + "\n"},
 	} {
 		stdout, stderr, code := captureStdoutStderr(t, func() int { return runConfigCommand([]string{tc.arg}) })
