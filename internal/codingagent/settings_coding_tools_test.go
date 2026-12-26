@@ -36,3 +36,22 @@ func TestCodingToolsConfig(t *testing.T) {
 		t.Fatalf("analysis configuration changed: %+v, %v", got, err)
 	}
 }
+
+func TestAgentLimitSettings(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", "40")
+	t.Setenv("CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", "2")
+	sm := writeSettingsLayers(t, `{"codingTools":{"agents":{"maxAgents":3,"maxTurns":8}}}`, "")
+	cfg, err := sm.GetCodingToolsConfig()
+	want := analysis.AgentConfig{MaxAgents: 3, MaxTurns: 8, MaxDepth: 2, AutoWake: true}
+	if err != nil || cfg.Agents != want {
+		t.Fatalf("legacy limits: %+v, %v", cfg.Agents, err)
+	}
+	cfg.Agents = analysis.AgentConfig{MaxAgents: 48, MaxDepth: 1, MaxTotalTurns: 500, MaxRetained: 128}
+	if err := sm.SetCodingToolsConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	sm.Reload()
+	if got, err := sm.GetCodingToolsConfig(); err != nil || got.Agents != cfg.Agents {
+		t.Fatalf("saved limits: %+v, %v", got.Agents, err)
+	}
+}

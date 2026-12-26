@@ -75,6 +75,7 @@ type analysisRequest struct {
 
 func (a *app) changeAnalysis(w http.ResponseWriter, r *http.Request) {
 	var in analysisRequest
+	in.Config.Agents.MaxDepth = 1 // Older clients did not opt into nested delegation.
 	if !decode(w, r, &in) {
 		return
 	}

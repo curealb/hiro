@@ -42,8 +42,8 @@ func TestAnalysisCatalog(t *testing.T) {
 	next := cfg
 	next.External = analysis.ExternalConfig{SearchURL: "http://localhost:3030/search"}
 	next.Agents.MaxTurns = 24
-	if err := s.Configure(next); err != nil || s.Config.External.SearchURL != "" || s.Config.Agents != cfg.Agents {
-		t.Fatalf("session overrode global endpoints or limits: %v", err)
+	if err := s.Configure(next); err != nil || s.Config.External.SearchURL != "" || s.Config.Agents != next.Agents {
+		t.Fatalf("session changed endpoints or ignored agent limits: %v", err)
 	}
 }
 

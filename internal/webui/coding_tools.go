@@ -57,6 +57,7 @@ type codingToolsRequest struct {
 
 func (a *app) changeCodingTools(w http.ResponseWriter, r *http.Request) {
 	var in codingToolsRequest
+	in.Config.Agents.MaxDepth = 1 // Older clients did not opt into nested delegation.
 	if !decode(w, r, &in) {
 		return
 	}

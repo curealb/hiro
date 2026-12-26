@@ -3,8 +3,11 @@ package analysis
 
 import (
 	"fmt"
+	"os"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 )
 
 // Config contains user defaults for a new analysis session. Selecting the
@@ -20,8 +23,35 @@ type Config struct {
 }
 
 type AgentConfig struct {
-	MaxAgents int `json:"maxAgents"`
-	MaxTurns  int `json:"maxTurns"`
+	MaxAgents     int  `json:"maxAgents"`     // Concurrent agents, including nested work.
+	MaxDepth      int  `json:"maxDepth"`      // The first layer below the main agent is 1.
+	MaxTurns      int  `json:"maxTurns"`      // Model calls per assignment, 0 for unlimited.
+	MaxTotalTurns int  `json:"maxTotalTurns"` // Shared across a parent prompt, 0 for unlimited.
+	MaxRetained   int  `json:"maxRetained"`   // Includes idle agents, 0 for unlimited.
+	AutoWake      bool `json:"autoWake"`
+}
+
+var agentMemory = sync.OnceValue(agentMemoryBytes)
+
+// Environment values provide startup defaults only. A saved user setting
+// or an explicit session selection takes precedence.
+func defaultAgents(memory uint64) AgentConfig {
+	concurrency := 32
+	if memory > 4<<30 {
+		concurrency = 64
+	}
+	return AgentConfig{
+		MaxAgents: positiveEnv("CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", concurrency),
+		MaxDepth:  positiveEnv("CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", 3),
+		AutoWake:  true,
+	}
+}
+
+func positiveEnv(name string, fallback int) int {
+	if n, err := strconv.ParseUint(os.Getenv(name), 10, strconv.IntSize-1); err == nil && n > 0 {
+		return int(n)
+	}
+	return fallback
 }
 
 type ReadConfig struct {
@@ -88,7 +118,7 @@ func DefaultConfig() Config {
 			InlineTokenBudget: 16000, BatchTokenBudget: 32000, MaxArtifactMiB: 32, SessionStorageMiB: 512,
 		},
 		Tools:    defaultTools(),
-		Agents:   AgentConfig{MaxAgents: 3, MaxTurns: 8},
+		Agents:   defaultAgents(agentMemory()),
 		External: ExternalConfig{MCPServers: []MCPServer{}},
 		Skills: SkillConfig{
 			Sources: []string{"builtin"},
@@ -109,6 +139,15 @@ func (c Config) Validate() error {
 	if c.Results.SessionStorageMiB < 1 {
 		return fmt.Errorf("analysis.results.sessionStorageMiB must be positive")
 	}
+	if c.Agents.MaxAgents < 1 || c.Agents.MaxDepth < 1 {
+		return fmt.Errorf("analysis.agents.maxAgents and maxDepth must be positive")
+	}
+	if c.Agents.MaxTurns < 0 || c.Agents.MaxTotalTurns < 0 {
+		return fmt.Errorf("analysis.agents.maxTurns and maxTotalTurns must be nonnegative")
+	}
+	if c.Agents.MaxRetained != 0 && c.Agents.MaxRetained < c.Agents.MaxAgents {
+		return fmt.Errorf("analysis.agents.maxRetained must be zero or at least maxAgents")
+	}
 	for _, limit := range []struct {
 		field string
 		value int
@@ -121,8 +160,6 @@ func (c Config) Validate() error {
 		{"sandbox.maxMemoryMiB", c.Sandbox.MaxMemoryMiB, 4096},
 		{"sandbox.maxConcurrency", c.Sandbox.MaxConcurrency, 8},
 		{"sandbox.tempSpaceMiB", c.Sandbox.TempSpaceMiB, 1024},
-		{"agents.maxAgents", c.Agents.MaxAgents, 8},
-		{"agents.maxTurns", c.Agents.MaxTurns, 24},
 		{"results.inlineTokenBudget", c.Results.InlineTokenBudget, c.Results.BatchTokenBudget},
 		{"results.maxArtifactMiB", c.Results.MaxArtifactMiB, min(64, c.Results.SessionStorageMiB)},
 	} {

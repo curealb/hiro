@@ -129,11 +129,14 @@ func (s *Session) Close() error {
 	return s.workspace.Close()
 }
 
-// Configure replaces only the selection, preserving this session's original
-// resource limits even if the global defaults changed while it was open.
+// Configure changes tool selection and team limits. Local analyzers retain
+// their original sandbox, workspace and external connections.
 func (s *Session) Configure(cfg analysis.Config) error {
 	next := s.Config
 	next.Tools, next.Skills = cfg.Tools, cfg.Skills
+	if cfg.Agents.MaxAgents != 0 {
+		next.Agents = cfg.Agents
+	}
 	if err := next.Validate(); err != nil {
 		return err
 	}

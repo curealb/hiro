@@ -65,6 +65,7 @@ func testTeam(t *testing.T, turns int) (*Session, teamRuntime) {
 	t.Helper()
 	cfg := analysis.DefaultConfig()
 	cfg.Agents.MaxAgents = 1
+	cfg.Agents.MaxDepth = 1
 	cfg.Agents.MaxTurns = turns
 	cfg.Sandbox.MaxConcurrency = 1
 	cfg.Tools = []string{
@@ -97,7 +98,7 @@ func TestAnalysisTeam(t *testing.T) {
 		if child.id == s.ID {
 			parent, child = child, parent
 		}
-		if !slices.Equal(child.tools, []string{"read", "search_files"}) || strings.Contains(child.body, "private parent") || !strings.Contains(child.body, "check log") {
+		if !slices.Equal(child.tools, []string{"read", "search_files", "list_agents"}) || strings.Contains(child.body, "private parent") || !strings.Contains(child.body, "check log") {
 			t.Fatalf("child tools %v transcript %s", child.tools, child.body)
 		}
 		parent.reply(t, ai.ToolCall{ID: "b", Name: "wait_agent", Arguments: ai.JsonObject{"timeoutMs": 2000}})
@@ -119,6 +120,7 @@ func TestAnalysisTeam(t *testing.T) {
 
 	t.Run("steering followup and quotas", func(t *testing.T) {
 		s, rt := testTeam(t, 3)
+		s.Config.Agents.MaxTotalTurns = 3
 		ctx := t.Context()
 		s.beginAgents(ctx)
 		defer s.endAgents()
@@ -220,7 +222,9 @@ func TestCodingTeam(t *testing.T) {
 	}
 	var snapshots [][]MemberInfo
 	var tokens atomic.Int64
-	s := NewCoding(Options{Root: parent.Root, Config: analysis.DefaultConfig(), Runtime: rt}, parent.agent, CodingOptions{
+	config := analysis.DefaultConfig()
+	config.Agents.MaxAgents = 3
+	s := NewCoding(Options{Root: parent.Root, Config: config, Runtime: rt}, parent.agent, CodingOptions{
 		ChildTools: func() []agent.AgentTool {
 			return []agent.AgentTool{tool{parent, "read"}, tool{parent, "write"}, tool{parent, "bash"}, tool{parent, "spawn_agent"}}
 		},

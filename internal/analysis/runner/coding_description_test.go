@@ -23,7 +23,7 @@ func TestCodingAgentDescriptions(t *testing.T) {
 	})
 	defer s.Close()
 	spawn := (tool{s, "spawn_agent"}).Schema()
-	for _, want := range []string{"local/worker.1", "read, edit", "4 retained agents", "6 model turns", "parallel", "single response", "wait_agent", "close_agent", "read-only", "mock tests"} {
+	for _, want := range []string{"local/worker.1", "read, edit", "4 concurrent agents", "6 model turns", "parallel", "single response", "wait_agent", "close_agent", "read-only", "mock tests"} {
 		if !strings.Contains(spawn.Description, want) {
 			t.Errorf("missing %q in %s", want, spawn.Description)
 		}

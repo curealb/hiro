@@ -20,6 +20,7 @@ type CodingOptions struct {
 	// ChildTools grants actual access at delegation time.
 	AgentModel  string
 	AgentTools  []string
+	Enabled     func(string) bool
 	ChildTools  func() []agent.AgentTool
 	ChildBefore []agent.BeforeToolCallHook
 	ChildAfter  []agent.AfterToolCallHook
@@ -66,7 +67,7 @@ func (s *Session) codingDescription(name, description string) string {
 	case "interrupt_agent":
 		return "Cancel an agent's running task by ID. Its history and slot are retained."
 	case "close_agent":
-		return "Stop the agent, discard its history and release its slot."
+		return "Stop the agent, discard its history and release any retained slot."
 	case "load_skill":
 		if len(s.Config.Skills.Enabled) == 0 {
 			return "No Skills are enabled for this session."
@@ -86,9 +87,18 @@ func (s *Session) spawnDescription() string {
 		tools = "none"
 	}
 	text := fmt.Sprintf("Launch a coding subagent on an independent task and return its ID. Trust current tool declarations over earlier claims. For explicit requests to run or verify live agents, call this tool directly. Never substitute mock tests, scripts or invented results. "+
-		"Each agent uses %s without the parent transcript and cannot delegate. Choose general (default), worker (implementation), explore (read-only research) or plan (read-only planning). "+
-		"Child tool allowlist (%s) is limited by active parent tools, approvals and sandbox. Up to %d retained agents, %d model turns per task. ",
-		model, tools, s.Config.Agents.MaxAgents, s.Config.Agents.MaxTurns)
+		"Each agent uses %s without the parent transcript. Choose general (default), worker (implementation), explore (read-only research) or plan (read-only planning). "+
+		"Child tool allowlist (%s) is limited by active parent tools, approvals and sandbox. Up to %d concurrent agents across %d layers; finished agents free concurrency automatically. ",
+		model, tools, s.Config.Agents.MaxAgents, max(1, s.Config.Agents.MaxDepth))
+	if n := s.Config.Agents.MaxTurns; n > 0 {
+		text += fmt.Sprintf("Up to %d model turns per task. ", n)
+	}
+	if n := s.Config.Agents.MaxTotalTurns; n > 0 {
+		text += fmt.Sprintf("Shared budget of %d model calls per parent turn. ", n)
+	}
+	if n := s.Config.Agents.MaxRetained; n > 0 {
+		text += fmt.Sprintf("Up to %d retained agents. ", n)
+	}
 	if s.Config.Agents.MaxAgents > 1 {
 		text += "For parallel work, issue one spawn_agent call per independent task in a single response, up to the free slots, before waiting. "
 	}
@@ -100,7 +110,7 @@ func (s *Session) spawnDescription() string {
 	}
 	text += " Unfinished agents are cancelled when the parent turn ends."
 	if slices.Contains(s.Config.Tools, "close_agent") {
-		text += " Use close_agent to release finished slots."
+		text += " Use close_agent to discard unneeded history."
 	}
 	return text
 }

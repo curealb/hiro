@@ -115,6 +115,7 @@ func (s *Session) ConfigureCodingTools(cfg analysis.CodingConfig, ui runner.UI, 
 		Skills: analysis.SkillCatalog{AgentDir: s.services.AgentDir(), ProjectDir: s.CWD()},
 	}, s.agent, runner.CodingOptions{
 		AgentModel: c.cfg.AgentModel, AgentTools: c.cfg.AgentTools,
+		Enabled:     func(name string) bool { return c.agentToolActive(s, name) },
 		ChildTools:  func() []agent.AgentTool { return c.childTools(s) },
 		ChildBefore: before, ChildAfter: after, Progress: progress,
 		Usage: func(id, provider, model string, usage ai.Usage) {
@@ -179,10 +180,19 @@ func (c *codingTools) childTools(s *Session) []agent.AgentTool {
 	return result
 }
 
+func (c *codingTools) agentToolActive(s *Session, name string) bool {
+	return s.codingTools.Load() == c && slices.ContainsFunc(s.agent.Tools(), func(t agent.AgentTool) bool {
+		return t.Name() == name && runner.IsCodingTool(boundImplementation(t))
+	})
+}
+
 // Re-check membership at execution as an extension can change the active
 // loadout even in the middle of a parent prompt.
 func (c *codingTools) childGuard(s *Session) agent.BeforeToolCallHook {
 	return func(_ context.Context, _, name string, _ json.RawMessage) agent.ToolCallHookResult {
+		if c.agentToolActive(s, name) {
+			return agent.ToolCallHookResult{}
+		}
 		if s.codingTools.Load() == c && slices.ContainsFunc(c.childTools(s), func(t agent.AgentTool) bool { return t.Name() == name }) {
 			return agent.ToolCallHookResult{}
 		}
