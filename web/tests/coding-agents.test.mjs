@@ -217,3 +217,31 @@ test('coding context tools consult this conversation and only compact model inpu
   assert.doesNotMatch(projected,/unique-evidence/)
   assert.match(last(h.requests.at(-1)),/unique-evidence/)
 })
+
+test('nested coding agents inherit read-only ancestry and the depth ceiling',async t=>{
+  const h=await codingChat(t,r=>{
+    const user=r.messages.find(m=>m.role==='user')
+    const hasResult=r.messages.at(-1).role==='tool'
+    if (r.model==='parent') return hasResult?'done':[
+      ['spawn_agent',{role:'explore',message:'first level'}],['wait_agent',{id:'agent-1'}],
+    ]
+    if (JSON.stringify(user).includes('first level')) return hasResult?'reviewed':[
+      ['spawn_agent',{role:'worker',message:'second level'}],['wait_agent',{id:'agent-2'}],
+    ]
+    return 'inspected'
+  })
+  await h.configure({...h.active,agentModel:'local/worker',agentTools:['read','bash','edit','write'],
+    agents:{...h.active.agents,maxAgents:2,maxDepth:2}})
+  await h.request('prompt',{message:'delegate'})
+  const s=await h.wait()
+  assert.deepEqual(s.codingAgents.map(a=>[a.id,a.parentId,a.depth,a.result]),[
+    ['agent-1','parent',1,'reviewed'],['agent-2','agent-1',2,'inspected'],
+  ])
+  const [first,second]=h.requests.filter(r=>r.model==='worker')
+  assert.ok(names(first).includes('spawn_agent'))
+  assert.ok(!names(second).includes('spawn_agent'))
+  for(const r of [first,second]){
+    assert.ok(names(r).includes('read'))
+    for(const denied of ['bash','edit','write']) assert.ok(!names(r).includes(denied))
+  }
+})
