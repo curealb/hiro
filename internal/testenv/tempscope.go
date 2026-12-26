@@ -25,15 +25,21 @@ func ScopeTempDir(root string) error {
 	if err := IsolateAgentEnv(root); err != nil {
 		return err
 	}
-	// A developer can install the pinned Node and SBCL for this checkout
-	// without changing their shell. Only the test process and its children
-	// should see those tools. A re-executed helper may run outside the module.
-	if module, err := ModuleRootPath(); err == nil {
-		if err := useLocalTestTools(filepath.Join(module, ".upstream", "tools", "bin")); err != nil {
-			return err
-		}
+	if err := PreferLocalTools(); err != nil {
+		return err
 	}
 	return KeepGoBuildCaches()
+}
+
+// PreferLocalTools puts checkout-local tools such as Node, fd and SBCL on
+// PATH for a test process and its children. Re-executed test helpers may run
+// outside the module, in which case they keep the inherited PATH.
+func PreferLocalTools() error {
+	module, err := ModuleRootPath()
+	if err != nil {
+		return nil
+	}
+	return useLocalTestTools(filepath.Join(module, ".upstream", "tools", "bin"))
 }
 
 func useLocalTestTools(bin string) error {

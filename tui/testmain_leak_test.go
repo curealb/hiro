@@ -3,6 +3,7 @@
 package tui
 
 import (
+	"fmt"
 	"os"
 	"testing"
 
@@ -10,4 +11,10 @@ import (
 )
 
 // TestMain fails the package's test run when any test leaks a goroutine.
-func TestMain(m *testing.M) { os.Exit(testenv.RunWithoutGoroutineLeaks(m)) }
+func TestMain(m *testing.M) {
+	if err := testenv.PreferLocalTools(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	os.Exit(testenv.RunWithoutGoroutineLeaks(m))
+}
