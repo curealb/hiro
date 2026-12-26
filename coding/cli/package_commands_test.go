@@ -133,7 +133,7 @@ func TestListConfiguredPackagesPreservesBothSettingsScopesLikePi(t *testing.T) {
 	if err := settings.SetPackages([]codingagent.PackageSource{{Source: packageRoot}}); err != nil {
 		t.Fatal(err)
 	}
-	projectSource, err := filepath.Rel(filepath.Join(cwd, ".pig"), packageRoot)
+	projectSource, err := filepath.Rel(filepath.Join(cwd, ".hiro"), packageRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,9 +241,9 @@ func TestRunPackageCommand_HelpIncludesUpstreamExamples(t *testing.T) {
 	}
 	for _, needle := range []string{
 		"Examples:",
-		"pig install npm:@foo/bar",
-		"pig install ssh://git@github.com/user/repo",
-		"pig install ./local/path",
+		"hiro install npm:@foo/bar",
+		"hiro install ssh://git@github.com/user/repo",
+		"hiro install ./local/path",
 	} {
 		if !strings.Contains(stdout, needle) {
 			t.Fatalf("help missing %q:\n%s", needle, stdout)
@@ -264,7 +264,7 @@ func TestRunPackageCommand_InvalidOptionMatchesUpstreamHint(t *testing.T) {
 	if !strings.Contains(stderr, `Unknown option --local for "list".`) {
 		t.Fatalf("stderr missing unknown-option line:\n%s", stderr)
 	}
-	if !strings.Contains(stderr, `Use "pig --help" or "pig list [--approve|--no-approve]".`) {
+	if !strings.Contains(stderr, `Use "hiro --help" or "hiro list [--approve|--no-approve]".`) {
 		t.Fatalf("stderr missing usage hint:\n%s", stderr)
 	}
 }
@@ -276,19 +276,19 @@ func TestSelfUpdateFallback_PointsAtStandaloneFallback(t *testing.T) {
 	if strings.Contains(got, "legacy-update-host") {
 		t.Fatalf("instruction still references the stale legacy-update-host URL:\n%s", got)
 	}
-	if !strings.Contains(got, "PIG_UPDATE_URL") || !strings.Contains(got, "pig update") {
+	if !strings.Contains(got, "PIG_UPDATE_URL") || !strings.Contains(got, "hiro update") {
 		t.Fatalf("instruction missing standalone-binary fallback:\n%s", got)
 	}
 }
 
 func TestIsSelfUpdateTarget(t *testing.T) {
-	for _, input := range []string{"self", "SELF", "pig"} {
+	for _, input := range []string{"self", "SELF", "hiro"} {
 		if !isSelfUpdateTarget(input) {
 			t.Fatalf("isSelfUpdateTarget(%q) = false, want true", input)
 		}
 	}
-	// "pi" is upstream's app name, not pig's: not a pig self-update target.
-	for _, input := range []string{"", "pi", "npm:example", "example"} {
+	// "pi" is upstream's app name, not Hiro's: not a Hiro self-update target.
+	for _, input := range []string{"", "pig", "pi", "npm:example", "example"} {
 		if isSelfUpdateTarget(input) {
 			t.Fatalf("isSelfUpdateTarget(%q) = true, want false", input)
 		}
@@ -639,7 +639,7 @@ func TestAddSourceToSettings_NormalizesLocalPathsRelativeToScopeBase(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	projectWant, err := filepath.Rel(filepath.Join(cwd, ".pig"), projectPkg)
+	projectWant, err := filepath.Rel(filepath.Join(cwd, ".hiro"), projectPkg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -805,7 +805,7 @@ func TestPigletPackageOriginUsesCoreMaterializerWithoutSettings(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(packageRoot, "package.json"), []byte(`{"name":"base"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	pigletDir := filepath.Join(workspace, ".pig", "piglets")
+	pigletDir := filepath.Join(workspace, ".hiro", "piglets")
 	if err := os.MkdirAll(pigletDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -1178,7 +1178,7 @@ func TestNormalizePackageSourceForSettings_UsesScopeBase(t *testing.T) {
 	}
 
 	relative := filepath.Join("..", "ext", "sysmon")
-	for _, baseDir := range []string{filepath.Join(tmp, "home", ".pig"), filepath.Join(cwd, ".pig")} {
+	for _, baseDir := range []string{filepath.Join(tmp, "home", ".hiro"), filepath.Join(cwd, ".hiro")} {
 		want, err := filepath.Rel(baseDir, pkg)
 		if err != nil {
 			t.Fatal(err)
@@ -1213,20 +1213,20 @@ func TestNormalizePackageSourceForSettings_UsesScopeBase(t *testing.T) {
 }
 
 // TestAC1UpdateRoutingMatchesPi proves the Pi 0.84 update routing contract
-// (R1/R2): bare/self/pig self-update; a positional non-self source updates one
+// (R1/R2): bare/self/hiro self-update; a positional non-self source updates one
 // package; --extensions updates packages only; --all updates packages then
-// self. `pi` is not accepted or advertised as a pig self target. Mirrors
+// self. `pi` is not accepted or advertised as a Hiro self target. Mirrors
 // upstream package-manager-cli.ts updateTarget resolution.
 func TestAC1UpdateRoutingMatchesPi(t *testing.T) {
-	// Self targets are "self" and the app name; "pi" is upstream's name, not pig's.
-	for _, target := range []string{"self", "SELF", "Pig", codingagent.AppName} {
+	// Self targets are "self" and the app name; "pi" is upstream's name, not Hiro's.
+	for _, target := range []string{"self", "SELF", "Hiro", codingagent.AppName} {
 		if !isSelfUpdateTarget(target) {
 			t.Fatalf("isSelfUpdateTarget(%q) = false, want true", target)
 		}
 	}
-	for _, target := range []string{"", "pi", "PI", "npm:example", "some-package"} {
+	for _, target := range []string{"", "pig", "pi", "PI", "npm:example", "some-package"} {
 		if isSelfUpdateTarget(target) {
-			t.Fatalf("isSelfUpdateTarget(%q) = true, want false (pi is not a pig self target)", target)
+			t.Fatalf("isSelfUpdateTarget(%q) = true, want false (pi is not a Hiro self target)", target)
 		}
 	}
 
@@ -1241,7 +1241,7 @@ func TestAC1UpdateRoutingMatchesPi(t *testing.T) {
 	}{
 		{"bare self-update", []string{"update"}, "", false, false},
 		{"explicit self", []string{"update", "self"}, "self", false, false},
-		{"explicit pig", []string{"update", codingagent.AppName}, codingagent.AppName, false, false},
+		{"explicit hiro", []string{"update", codingagent.AppName}, codingagent.AppName, false, false},
 		{"positional package source", []string{"update", "npm:@foo/bar"}, "npm:@foo/bar", false, false},
 		{"extensions only", []string{"update", "--extensions"}, "", false, true},
 		{"all", []string{"update", "--all"}, "", true, false},
@@ -1278,7 +1278,7 @@ func TestAC1UpdateRoutingMatchesPi(t *testing.T) {
 	if strings.Contains(stdout, "legacy-update-host") {
 		t.Fatalf("update help references stale URL:\n%s", stdout)
 	}
-	for _, want := range []string{"pig update", "--self", "--extensions", "--extension", "--all", "--force"} {
+	for _, want := range []string{"hiro update", "--self", "--extensions", "--extension", "--all", "--force"} {
 		if !strings.Contains(stdout, want) {
 			t.Fatalf("update help missing %q:\n%s", want, stdout)
 		}
@@ -1307,7 +1307,7 @@ func TestAC1UpdateRoutingCombinedSelfAndExtensionsMeansAll(t *testing.T) {
 	for _, args := range [][]string{
 		{"update", "--self", "--extensions"},
 		{"update", "self", "--extensions"},
-		{"update", "pig", "--extensions"},
+		{"update", "hiro", "--extensions"},
 	} {
 		opts, ok := parsePackageCommand(args)
 		if !ok || !opts.allPackages || opts.extensionsOnly || opts.source != "" {

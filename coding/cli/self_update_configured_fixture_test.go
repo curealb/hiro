@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// selfUpdateFixtureEnv makes a copy of this test binary the `pi-wrapper` update command or the `pig` on PATH of the
+// selfUpdateFixtureEnv makes a copy of this test binary the `pi-wrapper` update command or the `hiro` on PATH of the
 // configured self-update tests below, as Pi's package-command-paths.test.ts writes node shims named `pi-wrapper` and `pi`.
 // The value is the file that receives the wrapper's arguments as a JSON array.
 const selfUpdateFixtureEnv = "PIG_TEST_SELF_UPDATE_FIXTURE"
@@ -21,7 +21,7 @@ const (
 )
 
 // runSelfUpdateFixture is the program selfUpdateFixtureEnv selects: pi-wrapper records its arguments and exits with the
-// configured code; pig prints the configured version. It reports false for any other name.
+// configured code; hiro prints the configured version. It reports false for any other name.
 func runSelfUpdateFixture(record string) (int, bool) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -41,9 +41,9 @@ func runSelfUpdateFixture(record string) (int, bool) {
 		var code int
 		_, _ = fmt.Sscan(os.Getenv(selfUpdateFixtureExitEnv), &code)
 		return code, true
-	case "pig":
+	case "hiro":
 		if len(os.Args) == 2 && os.Args[1] == "version" {
-			// `pig --version` prints Pi's version, so the fixture answers the command that names PiG's own release.
+			// `hiro --version` prints Pi's version, so the fixture answers the command that names PiG's own release.
 			fmt.Printf("pig: %s\nupstream pi: %s\ngo: go0\nplatform: test/test\nbuild: dev\n", os.Getenv(selfUpdateFixtureVersionEnv), UpstreamVersion)
 			return 0, true
 		}
@@ -52,7 +52,7 @@ func runSelfUpdateFixture(record string) (int, bool) {
 	return 0, false
 }
 
-// prepareSelfUpdateCommand puts a `pi-wrapper` update command and a `pig` whose `version` command names pigVersion first on PATH.
+// prepareSelfUpdateCommand puts a `pi-wrapper` update command and a `hiro` whose `version` command names pigVersion first on PATH.
 func prepareSelfUpdateCommand(t *testing.T, pigVersion string, exitCode int) (wrapper, record string) {
 	t.Helper()
 	bin := t.TempDir()
@@ -62,7 +62,7 @@ func prepareSelfUpdateCommand(t *testing.T, pigVersion string, exitCode int) (wr
 	}
 	wrapper = filepath.Join(bin, "pi-wrapper"+suffix)
 	copyTestBinary(t, wrapper)
-	copyTestBinary(t, filepath.Join(bin, "pig"+suffix))
+	copyTestBinary(t, filepath.Join(bin, "hiro"+suffix))
 	record = filepath.Join(t.TempDir(), "self-update-record.json")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv(selfUpdateFixtureEnv, record)

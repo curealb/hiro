@@ -12,7 +12,7 @@ import (
 // Pi 0.87.1 handlePackageCommand prints "Extensions are skipped. Run pi update --extensions to update extensions."
 // before a bare `update`, and only then: an explicit self target or --self does not print it.
 func TestBareUpdateReportsSkippedExtensionsLikePi(t *testing.T) {
-	const note = "Extensions are skipped. Run pig update --extensions to update extensions.\n"
+	const note = "Extensions are skipped. Run hiro update --extensions to update extensions.\n"
 	for _, tc := range []struct {
 		args []string
 		want string
@@ -20,7 +20,7 @@ func TestBareUpdateReportsSkippedExtensionsLikePi(t *testing.T) {
 		{[]string{"update"}, note},
 		{[]string{"update", "--self"}, ""},
 		{[]string{"update", "self"}, ""},
-		{[]string{"update", "pig"}, ""},
+		{[]string{"update", "hiro"}, ""},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			newPackageCommandPathsFixture(t)
@@ -30,7 +30,7 @@ func TestBareUpdateReportsSkippedExtensionsLikePi(t *testing.T) {
 			stdout, stderr, code := capturePackageCommand(t, tc.args...)
 			assert.Equal(t, 0, code)
 			assert.Equal(t, tc.want, stdout)
-			assert.Equal(t, "pig "+selfUpdateVersion()+" is up to date.\n", stderr)
+			assert.Equal(t, "hiro "+selfUpdateVersion()+" is up to date.\n", stderr)
 		})
 	}
 }
@@ -44,7 +44,7 @@ func TestRunPackageCommand_SelfUpdateTargetWithoutSourceShowsFallback(t *testing
 	}{
 		{[]string{"update", "self"}, ""},
 		// Pi prints the skipped-extensions note before a bare self-update.
-		{[]string{"update"}, "Extensions are skipped. Run pig update --extensions to update extensions.\n"},
+		{[]string{"update"}, "Extensions are skipped. Run hiro update --extensions to update extensions.\n"},
 	} {
 		args := tc.args
 		stdout, stderr, code := captureStdoutStderr(t, func() int {
@@ -61,7 +61,7 @@ func TestRunPackageCommand_SelfUpdateTargetWithoutSourceShowsFallback(t *testing
 		if !strings.Contains(stderr, "cannot self-update this installation") || !strings.Contains(stderr, "Executable:") {
 			t.Fatalf("%v: stderr missing unknown-provenance remediation:\n%s", args, stderr)
 		}
-		if strings.Contains(stderr, "legacy-update-host") || strings.Contains(stderr, "pig update") {
+		if strings.Contains(stderr, "legacy-update-host") || strings.Contains(stderr, "hiro update") {
 			t.Fatalf("%v: stderr contains stale or looping remediation:\n%s", args, stderr)
 		}
 	}

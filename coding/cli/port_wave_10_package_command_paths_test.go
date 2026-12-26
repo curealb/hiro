@@ -201,7 +201,7 @@ func TestPortWave10PackageCommandPaths(t *testing.T) {
 
 		assert.Contains(t, stdout, "Usage:")
 		// D2 changes only the application name in the upstream usage assertion.
-		assert.Contains(t, stdout, "pig install <source> [-l]")
+		assert.Contains(t, stdout, "hiro install <source> [-l]")
 		assert.Empty(t, stderr)
 		assert.Equal(t, 0, code)
 	})
@@ -263,8 +263,8 @@ func TestPortWave10PackageCommandPaths(t *testing.T) {
 		// console.warn writes to stderr, so the warning is the whole of it: upstream's error spy sees no call.
 		assert.Contains(t, stderr, "skipped model catalog for radius: OAuth refresh failed for radius: invalid_grant")
 		// D2 changes only the application name in the upstream login hint.
-		assert.Contains(t, stderr, "pig auth login radius")
-		assert.Equal(t, chalkYellow("Warning: skipped model catalog for radius: OAuth refresh failed for radius: invalid_grant\nLog in again with `pig auth login radius` to refresh it.")+"\n", stderr)
+		assert.Contains(t, stderr, "hiro auth login radius")
+		assert.Equal(t, chalkYellow("Warning: skipped model catalog for radius: OAuth refresh failed for radius: invalid_grant\nLog in again with `hiro auth login radius` to refresh it.")+"\n", stderr)
 		assert.Contains(t, stdout, "Model catalogs refreshed")
 		assert.NotContains(t, stderr, "Could not refresh")
 		assert.Equal(t, 0, code)
@@ -358,7 +358,7 @@ func TestPortWave10PackageCommandPaths(t *testing.T) {
 
 		assert.Contains(t, stderr, `Unknown option --unknown for "install".`)
 		// D2 changes only the application name, not the option/usage contract.
-		assert.Contains(t, stderr, `Use "pig --help" or "pig install <source> [-l] [--approve|--no-approve]".`)
+		assert.Contains(t, stderr, `Use "hiro --help" or "hiro install <source> [-l] [--approve|--no-approve]".`)
 		assert.Equal(t, 1, code)
 	})
 
@@ -370,7 +370,7 @@ func TestPortWave10PackageCommandPaths(t *testing.T) {
 
 		assert.Contains(t, stderr, "Missing install source.")
 		// D2 changes only the application name in the upstream usage assertion.
-		assert.Contains(t, stderr, "Usage: pig install <source> [-l]")
+		assert.Contains(t, stderr, "Usage: hiro install <source> [-l]")
 		assert.NotContains(t, stderr, "at ")
 		assert.Equal(t, 1, code)
 	})

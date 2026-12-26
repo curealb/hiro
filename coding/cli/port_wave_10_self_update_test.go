@@ -43,7 +43,7 @@ func TestPortWave10NativeSelfUpdate(t *testing.T) {
 		assert.Equal(t, int32(1), requests.Load())
 		assert.Equal(t, 0, code)
 		assert.Empty(t, stdout)
-		assert.Equal(t, "pig "+selfUpdateVersion()+" is up to date.\n", stderr)
+		assert.Equal(t, "hiro "+selfUpdateVersion()+" is up to date.\n", stderr)
 	})
 
 	// upstream: packages/coding-agent/test/package-command-paths.test.ts:585
@@ -66,7 +66,7 @@ func TestPortWave10NativeSelfUpdate(t *testing.T) {
 
 		assert.Equal(t, int32(3), attempts.Load())
 		assert.Equal(t, 0, code)
-		assert.Equal(t, "pig "+selfUpdateVersion()+" is up to date.\n", stderr)
+		assert.Equal(t, "hiro "+selfUpdateVersion()+" is up to date.\n", stderr)
 	})
 
 	// upstream: packages/coding-agent/test/package-command-paths.test.ts:638

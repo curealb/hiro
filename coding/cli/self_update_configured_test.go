@@ -21,7 +21,7 @@ func releaseManifestServer(t *testing.T, manifest string) *httptest.Server {
 }
 
 // Pi package-command-paths.test.ts "runs PI_SELF_UPDATE_COMMAND instead of the managed update and the selfUpdateCommand
-// setting": the container tier (Pi's managed install) is replaced, as is the setting, and the pig on PATH confirms the version.
+// setting": the container tier (Pi's managed install) is replaced, as is the setting, and the hiro on PATH confirms the version.
 func TestConfiguredSelfUpdateCommandEnvReplacesTheTierAndTheSetting(t *testing.T) {
 	t.Setenv("PIG_HOME", t.TempDir())
 	t.Setenv("PIG_INSTALL_TIER", "container")
@@ -49,8 +49,8 @@ func TestConfiguredSelfUpdateCommandEnvReplacesTheTierAndTheSetting(t *testing.T
 	if !strings.Contains(stdout, "Read me") {
 		t.Fatalf("the release note did not print first:\n%s", stdout)
 	}
-	// Like mise, the command leaves this installation untouched; the pig on PATH reports the new version.
-	if want := "Updated pig from " + selfUpdateVersion() + " to 9.9.9"; !strings.Contains(stdout, want) {
+	// Like mise, the command leaves this installation untouched; the hiro on PATH reports the new version.
+	if want := "Updated hiro from " + selfUpdateVersion() + " to 9.9.9"; !strings.Contains(stdout, want) {
 		t.Fatalf("stdout lacks %q:\n%s", want, stdout)
 	}
 }
@@ -64,7 +64,7 @@ func TestConfiguredSelfUpdateSettingRunsOnlyForANewerRelease(t *testing.T) {
 	t.Chdir(project)
 	t.Setenv("PI_SELF_UPDATE_COMMAND", "")
 	projectRecord := filepath.Join(t.TempDir(), "project-record.json")
-	for dir, argv := range map[string][]string{agentDir: {wrapper, "{packageName}"}, filepath.Join(project, ".pig"): {wrapper, projectRecord}} {
+	for dir, argv := range map[string][]string{agentDir: {wrapper, "{packageName}"}, filepath.Join(project, ".hiro"): {wrapper, projectRecord}} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -108,10 +108,10 @@ func TestConfiguredSelfUpdateWarnsWhenThePigOnPathDoesNotReportTheNewVersion(t *
 	if code != 0 {
 		t.Fatalf("code=%d", code)
 	}
-	if want := "Ran pi-wrapper upgrade, but `pig version` reports " + selfUpdateVersion() + ", not 9.9.9."; !strings.Contains(stdout, want) {
+	if want := "Ran pi-wrapper upgrade, but `hiro version` reports " + selfUpdateVersion() + ", not 9.9.9."; !strings.Contains(stdout, want) {
 		t.Fatalf("stdout lacks %q:\n%s", want, stdout)
 	}
-	if strings.Contains(stdout, "Updated pig from") {
+	if strings.Contains(stdout, "Updated hiro from") {
 		t.Fatalf("a failed update was reported as done:\n%s", stdout)
 	}
 }

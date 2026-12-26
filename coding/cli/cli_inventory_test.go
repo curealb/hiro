@@ -293,16 +293,16 @@ func TestCLIInventoryConfigCommandFlagsAsPi(t *testing.T) {
 // directory names; the option columns are each command's own width. (`install` adds the --validate-only options of D28.)
 func TestCLIInventoryListAndRemoveHelpMatchPi(t *testing.T) {
 	want := map[string]string{
-		"list": "Usage:\n  pig list [--approve|--no-approve]\n\nList installed packages from user and project settings.\n\n" +
+		"list": "Usage:\n  hiro list [--approve|--no-approve]\n\nList installed packages from user and project settings.\n\n" +
 			"Options:\n" +
 			"  -a, --approve      Trust project-local files for this command\n" +
 			"  -na, --no-approve  Ignore project-local files for this command\n\n",
-		"remove": "Usage:\n  pig remove <source> [-l] [--approve|--no-approve]\n\nRemove a package and its source from settings.\nAlias: pig uninstall <source> [-l]\n\n" +
+		"remove": "Usage:\n  hiro remove <source> [-l] [--approve|--no-approve]\n\nRemove a package and its source from settings.\nAlias: hiro uninstall <source> [-l]\n\n" +
 			"Options:\n" +
-			"  -l, --local       Remove from project settings (.pig/settings.json)\n" +
+			"  -l, --local       Remove from project settings (.hiro/settings.json)\n" +
 			"  -a, --approve     Trust project-local files for this command\n" +
 			"  -na, --no-approve Ignore project-local files for this command\n\n" +
-			"Examples:\n  pig remove npm:@foo/bar\n  pig uninstall npm:@foo/bar\n\n",
+			"Examples:\n  hiro remove npm:@foo/bar\n  hiro uninstall npm:@foo/bar\n\n",
 	}
 	for command, text := range want {
 		newPackageCommandPathsFixture(t)

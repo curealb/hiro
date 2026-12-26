@@ -24,7 +24,7 @@ func TestPackageCommandsStyleOutputLikeChalk(t *testing.T) {
 		t.Errorf("remove missing: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 	stdout, stderr, code = captureStdoutStderr(t, func() int { return runPackageCommand([]string{"install", "--bogus", "x"}) })
-	wantErr := "\x1b[31mUnknown option --bogus for \"install\".\x1b[39m\n\x1b[2mUse \"pig --help\" or \"" + packageUsage(packageInstall) + "\".\x1b[22m\n"
+	wantErr := "\x1b[31mUnknown option --bogus for \"install\".\x1b[39m\n\x1b[2mUse \"hiro --help\" or \"" + packageUsage(packageInstall) + "\".\x1b[22m\n"
 	if code != 1 || stdout != "" || stderr != wantErr {
 		t.Errorf("unknown option: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
@@ -43,7 +43,7 @@ func TestConfigCommandArgumentErrorsStyleLikeChalk(t *testing.T) {
 	t.Setenv("FORCE_COLOR", "1")
 	t.Chdir(t.TempDir())
 	_, stderr, code := captureStdoutStderr(t, func() int { return runConfigCommand([]string{"--bogus"}) })
-	if want := "\x1b[31mUnknown option --bogus for \"config\".\x1b[39m\n\x1b[2mUse \"pig --help\" or \"" + configCommandUsage + "\".\x1b[22m\n"; code != 1 || stderr != want {
+	if want := "\x1b[31mUnknown option --bogus for \"config\".\x1b[39m\n\x1b[2mUse \"hiro --help\" or \"" + configCommandUsage + "\".\x1b[22m\n"; code != 1 || stderr != want {
 		t.Errorf("unknown option: code=%d stderr=%q, want %q", code, stderr, want)
 	}
 	_, stderr, code = captureStdoutStderr(t, func() int { return runConfigCommand([]string{"extra"}) })
@@ -56,11 +56,11 @@ func TestConfigCommandArgumentErrorsStyleLikeChalk(t *testing.T) {
 func TestPackageAndConfigHelpBoldUsageLikeChalk(t *testing.T) {
 	t.Setenv("FORCE_COLOR", "1")
 	stdout, _, _ := captureStdoutStderr(t, func() int { return runConfigCommand([]string{"--help"}) })
-	if !strings.HasPrefix(stdout, "\x1b[1mUsage:\x1b[22m\n  pig config") {
+	if !strings.HasPrefix(stdout, "\x1b[1mUsage:\x1b[22m\n  hiro config") {
 		t.Errorf("config help = %q", stdout)
 	}
 	stdout, _, _ = captureStdoutStderr(t, func() int { return runPackageCommand([]string{"list", "--help"}) })
-	if !strings.HasPrefix(stdout, "\x1b[1mUsage:\x1b[22m\n  pig list") {
+	if !strings.HasPrefix(stdout, "\x1b[1mUsage:\x1b[22m\n  hiro list") {
 		t.Errorf("list help = %q", stdout)
 	}
 }

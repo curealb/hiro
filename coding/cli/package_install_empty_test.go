@@ -147,7 +147,7 @@ func TestInstallRejectsAnExtensionDirectoryAsAPackage(t *testing.T) {
 				t.Fatalf("installing %s, a bare extension root, as a package reported success; it contributes no resources and would never load", source)
 			}
 			// The message has to name the working path, or the user is left knowing only that it failed.
-			for _, want := range []string{"is an extension, not a package", "pig -e " + source} {
+			for _, want := range []string{"is an extension, not a package", "hiro -e " + source} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error %q does not contain %q", err, want)
 				}
@@ -173,7 +173,7 @@ func TestInstallRecordsALocalExtensionDirectoryGivenRelativeToTheWorkingDirector
 			t.Fatalf("local=%v: verify %s from its parent = %v, want no refusal", local, source, err)
 		}
 		if err := packageManagerFor(cwd, sm, nil).InstallAndPersist(source, local); err != nil {
-			t.Fatalf("local=%v: pig install %s from its parent: %v", local, source, err)
+			t.Fatalf("local=%v: hiro install %s from its parent: %v", local, source, err)
 		}
 		packages := slices.Concat(sm.GetGlobalSettings().Packages, sm.GetProjectSettings().Packages)
 		if len(packages) != 1 {

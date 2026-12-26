@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const updateUsageLine = "Usage: pig update [source|self|pig] [--self|--extensions|--models|--all] [--extension <source>] [--approve|--no-approve] [--force]\n"
+const updateUsageLine = "Usage: hiro update [source|self|hiro] [--self|--extensions|--models|--all] [--extension <source>] [--approve|--no-approve] [--force]\n"
 
 // Pi 0.87.1 package-manager-cli.ts parsePackageCommand keeps the first conflict it records: --all is checked before
 // --models, then --extension, then a positional target, and a repeated --extension is recorded while parsing.
@@ -23,13 +23,13 @@ func TestUpdateConflictMessagesMatchPi(t *testing.T) {
 		{"--all --models", "--all cannot be combined with --self, --extensions, --models, or --extension"},
 		{"--all --extension ./nope-a", "--all cannot be combined with --self, --extensions, --models, or --extension"},
 		{"--all ./nope-a", "--all cannot be combined with a positional source"},
-		{"--all pig", "--all cannot be combined with a positional source"},
+		{"--all hiro", "--all cannot be combined with a positional source"},
 		{"--models --self", "--models cannot be combined with --self, --extensions, --all, or --extension"},
 		{"--models --extensions", "--models cannot be combined with --self, --extensions, --all, or --extension"},
 		{"--models --all", "--all cannot be combined with --self, --extensions, --models, or --extension"},
 		{"--models --extension ./nope-a", "--models cannot be combined with --self, --extensions, --all, or --extension"},
 		{"--models ./nope-a", "--models cannot be combined with a positional source"},
-		{"--models pig", "--models cannot be combined with a positional source"},
+		{"--models hiro", "--models cannot be combined with a positional source"},
 		{"--extension ./nope-a --self", "--extension cannot be combined with --self, --extensions, or --all"},
 		{"--extension ./nope-a --extensions", "--extension cannot be combined with --self, --extensions, or --all"},
 		{"--extension ./nope-a --all", "--all cannot be combined with --self, --extensions, --models, or --extension"},
@@ -59,19 +59,19 @@ func TestUpdateConflictMessagesMatchPi(t *testing.T) {
 // Pi 0.87.1 parsePackageCommand records the second positional argument of every package command as invalidArgument,
 // and handlePackageCommand reports it after an unknown option and a missing option value but before a conflict.
 func TestPackageCommandExtraArgumentMatchesPi(t *testing.T) {
-	installUsage := "Usage: pig install <source> [-l] [--approve|--no-approve]\n"
+	installUsage := "Usage: hiro install <source> [-l] [--approve|--no-approve]\n"
 	cases := []struct{ args, want string }{
 		{"install ./nope-a ./nope-b", "Unexpected argument ./nope-b.\n" + installUsage},
 		{"install -l ./nope-a ./nope-b ./nope-c", "Unexpected argument ./nope-b.\n" + installUsage},
-		{"remove ./nope-a ./nope-b", "Unexpected argument ./nope-b.\nUsage: pig remove <source> [-l] [--approve|--no-approve]\n"},
-		{"uninstall ./nope-a ./nope-b", "Unexpected argument ./nope-b.\nUsage: pig remove <source> [-l] [--approve|--no-approve]\n"},
-		{"list ./nope-a ./nope-b", "Unexpected argument ./nope-b.\nUsage: pig list [--approve|--no-approve]\n"},
+		{"remove ./nope-a ./nope-b", "Unexpected argument ./nope-b.\nUsage: hiro remove <source> [-l] [--approve|--no-approve]\n"},
+		{"uninstall ./nope-a ./nope-b", "Unexpected argument ./nope-b.\nUsage: hiro remove <source> [-l] [--approve|--no-approve]\n"},
+		{"list ./nope-a ./nope-b", "Unexpected argument ./nope-b.\nUsage: hiro list [--approve|--no-approve]\n"},
 		{"update ./nope-a ./nope-b", "Unexpected argument ./nope-b.\n" + updateUsageLine},
 		{"update ./nope-a ./nope-b --all", "Unexpected argument ./nope-b.\n" + updateUsageLine},
 		{"update --all ./nope-a ./nope-b", "Unexpected argument ./nope-b.\n" + updateUsageLine},
 		{"update --extension ./nope-b ./nope-c", "--extension cannot be combined with a positional source\n" + updateUsageLine},
 		{"update ./nope-a ./nope-b --extension", "Missing value for --extension.\n" + updateUsageLine},
-		{"install --bogus ./nope-a ./nope-b", "Unknown option --bogus for \"install\".\nUse \"pig --help\" or \"pig install <source> [-l] [--approve|--no-approve]\".\n"},
+		{"install --bogus ./nope-a ./nope-b", "Unknown option --bogus for \"install\".\nUse \"hiro --help\" or \"hiro install <source> [-l] [--approve|--no-approve]\".\n"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.args, func(t *testing.T) {
@@ -98,36 +98,36 @@ func TestValidateOnlyInstallKeepsSeveralSources(t *testing.T) {
 	}
 }
 
-// Pi 0.87.1 printPackageCommandHelp("update"), with the app name and self alias rendered for pig.
+// Pi 0.87.1 printPackageCommandHelp("update"), with the app name and self alias rendered for hiro.
 func TestUpdateHelpMatchesPi(t *testing.T) {
 	want := "Usage:\n" +
-		"  pig update [source|self|pig] [--self|--extensions|--models|--all] [--extension <source>] [--approve|--no-approve] [--force]\n" +
+		"  hiro update [source|self|hiro] [--self|--extensions|--models|--all] [--extension <source>] [--approve|--no-approve] [--force]\n" +
 		"\n" +
-		"Update pig, installed packages, or model catalogs.\n" +
+		"Update hiro, installed packages, or model catalogs.\n" +
 		"\n" +
 		"Options:\n" +
-		"  --self                  Update pig only (default when no target is given)\n" +
+		"  --self                  Update hiro only (default when no target is given)\n" +
 		"  --extensions            Update installed packages only\n" +
 		"  --models                Refresh model catalogs only\n" +
-		"  --all                   Update pig and installed packages\n" +
+		"  --all                   Update hiro and installed packages\n" +
 		"  --extension <source>    Update one package only\n" +
 		"  -a, --approve           Trust project-local files for this command\n" +
 		"  -na, --no-approve       Ignore project-local files for this command\n" +
-		"  --force                 Reinstall pig even if the current version is latest\n" +
+		"  --force                 Reinstall hiro even if the current version is latest\n" +
 		"\n" +
 		"Short forms:\n" +
-		"  pig update                Update pig only\n" +
-		"  pig update --all          Update pig and all extensions\n" +
-		"  pig update --models       Refresh model catalogs only\n" +
-		"  pig update <source>       Update one package\n" +
-		"  pig update pig            Update pig only (self works as alias to pig)\n" +
+		"  hiro update                Update hiro only\n" +
+		"  hiro update --all          Update hiro and all extensions\n" +
+		"  hiro update --models       Refresh model catalogs only\n" +
+		"  hiro update <source>       Update one package\n" +
+		"  hiro update hiro            Update hiro only (self works as alias to hiro)\n" +
 		"\n"
 	for _, args := range [][]string{{"update", "--help"}, {"update", "-h"}} {
 		stdout, stderr, code := capturePackageCommand(t, args...)
 		assert.Equal(t, 0, code)
 		assert.Empty(t, stderr)
 		assert.Equal(t, want, stdout)
-		assert.False(t, regexp.MustCompile(`\bupdate pi\b`).MatchString(stdout), "pi is not a pig self target")
+		assert.False(t, regexp.MustCompile(`\bupdate pi\b`).MatchString(stdout), "pi is not a hiro self target")
 	}
 }
 
