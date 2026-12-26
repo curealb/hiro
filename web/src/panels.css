@@ -96,6 +96,8 @@
 .panel .setting-row select { max-width: 65%; padding: 6px 9px; font-size: 13px; }
 .setting-caption { color: var(--muted); font-size: 12px; margin-top: 22px; margin-bottom: 4px; }
 .setting-caption:first-child { margin-top: 8px; }
+.prompt-heading { display: flex; align-items: center; justify-content: space-between; }
+.prompt-heading ~ p { margin-top: 18px; }
 .choices { display: flex; gap: 2px; background: var(--hover); border-radius: 10px; padding: 3px; }
 .choices button { font-size: 13px; gap: 5px; padding: 4px 8px; color: var(--soft); }
 .choices button[aria-pressed=true] { background: var(--dsw-alias-bg-base); box-shadow: 0 1px 4px #0001; color: var(--ink); }
@@ -114,6 +116,7 @@
   .settings-body { flex-direction: column; height: min(520px, 100dvh - 104px); }
   .settings-tabs { flex: none; display: flex; border-right: 0; border-bottom: 1px solid var(--rule); gap: 4px; padding: 4px 12px; }
   .settings-tabs button { width: auto; justify-content: center; flex-shrink: 0; }
+  .settings-tabs button svg { display: none; }
   .settings-content { padding: 4px 16px 18px; }
   .choices button { padding: 4px 7px; }
   .choices button svg { display: none; }

@@ -43,10 +43,12 @@ func (a *app) changeSetting(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	accepted(w, a.start(r.Header.Get("X-Hiro-Session"), "settings", func(_ context.Context, s *coding.Session) error {
+	accepted(w, a.start(r.Header.Get("X-Hiro-Session"), "settings", func(ctx context.Context, s *coding.Session) error {
 		sm := s.SettingsManager()
 		var err error
 		switch in.Key {
+		case "deepSeekEnabled", "deepSeekTemplate":
+			return changeDeepSeek(ctx, s, in.Key, in.Value)
 		case "permission", "mode":
 			return a.setControl(s, in.Key, in.Value)
 		case "thinking":

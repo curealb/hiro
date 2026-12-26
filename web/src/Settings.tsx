@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Check, Cpu, Database, Monitor, Moon, SlidersHorizontal, Sun } from 'lucide-react'
-import type { Frame, Model, Post } from './api'
+import { Check, Cpu, Database, FileText, Monitor, Moon, RefreshCw, SlidersHorizontal, Sun } from 'lucide-react'
+import { request, type Frame, type Model, type Post } from './api'
 import { Panel } from './Panel'
 
 type Preferences = {
@@ -62,7 +62,8 @@ export function Row({name, note, children}: { name: string; note?: string; child
   </div>
 }
 
-const tabs = [['通用', SlidersHorizontal], ['模型', Cpu], ['上下文', Database]] as const
+type PromptOptions = {enabled:boolean; source:string; selected:string; directory:string; templates:string[]}
+const tabs = [['通用', SlidersHorizontal], ['模型', Cpu], ['上下文', Database], ['DeepSeek', FileText]] as const
 const themes = [['system','跟随系统', Monitor], ['light','浅色', Sun], ['dark','深色', Moon]] as const
 export const levelNames: Record<string, string> = { off: '关闭', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高' }
 
@@ -70,6 +71,20 @@ export function SettingsPanel({state, models, post, locked, close, prefs, update
   state: Frame; models: Model[]; post: Post; locked: boolean; close: () => void; error: string
 } & ReturnType<typeof usePreferences>) {
   const [tab, setTab] = useState<string>('通用')
+  const [options,setOptions] = useState<PromptOptions | null>(null)
+  const [loadingError,setLoadingError] = useState('')
+  const [refresh,setRefresh] = useState(0)
+  useEffect(() => {
+    if (!state.pluginRevision) return
+    const controller = new AbortController()
+    request('settings/deepseek',controller.signal).then(r => r.json()).then(data => {
+      if (controller.signal.aborted) return
+      setOptions(data)
+      setLoadingError('')
+      if (!data) setTab(current => current === 'DeepSeek' ? '通用' : current)
+    }).catch(e => { if (!controller.signal.aborted) setLoadingError(e.message) })
+    return () => controller.abort()
+  },[state.pluginRevision, refresh])
   const {settings, model} = state
   const selected = models.findIndex(m => m.id === model.id && m.provider === model.provider)
   const modelId = model.provider + '/' + model.id
@@ -79,7 +94,7 @@ export function SettingsPanel({state, models, post, locked, close, prefs, update
   return <Panel title="设置" className="settings-panel" close={close}>
     <div className="settings-body">
       <div className="settings-tabs">
-        {tabs.map(([label, Icon]) => <button key={label} aria-pressed={label === tab} onClick={() => setTab(label)}>
+        {tabs.map(([label, Icon]) => (label !== 'DeepSeek' || !!options || !!loadingError) && <button key={label} aria-pressed={label === tab} onClick={() => setTab(label)}>
           <Icon size={16} />{label}
         </button>)}
       </div>
@@ -150,6 +165,32 @@ export function SettingsPanel({state, models, post, locked, close, prefs, update
           <Row name="失败自动重试" note="遇到临时性模型错误时重试">
             <Switch label="失败自动重试" checked={settings.retry} disabled={locked} change={on => set('retry', on)} />
           </Row>
+        </>}
+        {tab === 'DeepSeek' && <>
+          <div className="prompt-heading">
+            <span className="setting-caption">Hiro 全局配置</span>
+            <button className="icon" aria-label="刷新提示词模板" title="刷新提示词模板" disabled={locked} onClick={() => setRefresh(n => n+1)}>
+              <RefreshCw size={15} />
+            </button>
+          </div>
+          {loadingError ? <div className="error" role="alert">{loadingError}</div> : options && <>
+            <Row name="使用自定义系统提示词" note="只对 DeepSeek 模型生效">
+              <Switch label="使用自定义系统提示词" checked={options.enabled} disabled={locked}
+                change={on => set('deepSeekEnabled',on)} />
+            </Row>
+            <Row name="提示词模板">
+              <select aria-label="提示词模板" value={options.selected} disabled={locked || !options.templates.length}
+                onChange={e => set('deepSeekTemplate',e.target.value)}>
+                {!options.selected && <option value="" disabled>{options.source ? '自定义文件' : '默认文件'}</option>}
+                {options.templates.map(name => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </Row>
+            <div className="setting-caption">当前文件</div>
+            <div className="panel-note">{options.source || 'purge/deepseek.md'}</div>
+            <div className="setting-caption">模板目录</div>
+            <div className="panel-note">{options.directory}</div>
+            <p className="panel-note">将 Markdown 文件放入这个目录，点击右上角刷新。开启后，下一轮 DeepSeek 请求会用模板正文替换默认系统提示词，并附上工作目录。此设置也会影响终端。</p>
+          </>}
         </>}
         {error && tab !== '通用' && <div className="error" role="alert">{error}</div>}
       </div>
