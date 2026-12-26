@@ -164,6 +164,16 @@ func TestToCapabilities(t *testing.T) {
 }
 
 func TestGeneratedCatalogThinkingLevelMap(t *testing.T) {
+	t.Run("DeepSeek official models include low", func(t *testing.T) {
+		want := []ModelThinkingLevel{ThinkingOff, ThinkingLow, ThinkingHigh, ThinkingMax}
+		for _, id := range []string{"deepseek-flash", "deepseek-v4-pro"} {
+			m, _ := LookupModelExact("deepseek/" + id)
+			if got := GetSupportedThinkingLevels(m.ToModel()); !slices.Equal(got, want) {
+				t.Errorf("%s levels = %v, want %v", id, got, want)
+			}
+		}
+	})
+
 	t.Run("anthropic opus exposes max mapping", func(t *testing.T) {
 		m, ok := LookupModel("anthropic/claude-opus-4-6")
 		if !ok {

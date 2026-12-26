@@ -210,6 +210,11 @@ func (m *GeneratedModel) ToModel() *Model {
 	model := m.catalogView()
 	model.Input = slices.Clone(model.Input)
 	model.ThinkingLevelMap = cloneThinkingLevelMap(model.ThinkingLevelMap)
+	// DeepSeek /models now lists low for V4 Pro. Lift the bundled exclusion
+	// on the runtime copy only, leaving other hosts' mappings intact.
+	if m.Provider == "deepseek" && m.ID == "deepseek-v4-pro" {
+		delete(model.ThinkingLevelMap, ThinkingLow)
+	}
 	model.SamplingParams = maps.Clone(model.SamplingParams)
 	model.PromptCache = maps.Clone(model.PromptCache)
 	model.InputLimits = model.InputLimits.Clone()
