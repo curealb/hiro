@@ -31,10 +31,11 @@ function describe(task: Task) {
 }
 
 type Props = {
+  hidden: Set<string>
   state: Frame; post: Post; models: Model[]; locked: boolean; close: () => void; onChoose: () => void
 }
 
-export function TasksPanel({state, models, post, locked, close, onChoose}: Props) {
+export function TasksPanel({state, models, hidden, post, locked, close, onChoose}: Props) {
   const [tasks, setTasks] = useState<Task[]>()
   const [draft,setDraft] = useState<Draft>()
   const [removing,setRemoving] = useState('')
@@ -95,7 +96,10 @@ export function TasksPanel({state, models, post, locked, close, onChoose}: Props
           </select></label>
           <label className="field">运行模型<select value={spec.model} onChange={e => patch({model:e.target.value})}>
             {!validModel && <option value={spec.model} disabled>请选择可用模型</option>}
-            {models.map(m => <option key={m.provider + '/' + m.id} value={m.provider + '/' + m.id}>{m.provider} / {m.name || m.id}</option>)}
+            {models.map(m => {
+              const key = m.provider + '/' + m.id
+              return (!hidden.has(key) || spec.model === key) && <option key={key} hidden={hidden.has(key)} value={key}>{m.provider} / {m.name || m.id}</option>
+            })}
           </select></label>
         </div>
         <div className="task-fields">

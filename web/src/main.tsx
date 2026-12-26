@@ -38,7 +38,7 @@ function useNarrow() {
 
 function App() {
   const { state, models, sessions, post, error, connected, invalid } = useHiro()
-  const preferences = usePreferences()
+  const preferences = usePreferences(models)
   const { dark, prefs, update } = preferences
   const [panel, setPanel] = useState<View>()
   const editor = useRef<DraftActions>(null)
@@ -141,12 +141,12 @@ function App() {
             kind={error || state.error ? 'error' : state.noticeKind} close={() => setDismissed(alert)} />}
           {!alert && models?.length === 0 && <Output text="暂无可用模型。请在终端运行 hiro login 或配置模型密钥，然后重启 hiro web。" />}
           {state.dialog && <ApprovalCard dialog={state.dialog} call={pendingCall} post={post} connected={connected} />}
-          <InputBar ref={editor} sessions={sessions.filter(s => s.id !== state.sessionId)} settings={state.settings} open={setPanel} pluginRevision={state.pluginRevision} mode={state.mode} permission={state.permission} key={state.sessionId} hero={blank} modifierSend={prefs.sendKey === 'modifier'} model={state.model} models={models ?? []}
+          <InputBar ref={editor} sessions={sessions.filter(s => s.id !== state.sessionId)} settings={state.settings} open={setPanel} pluginRevision={state.pluginRevision} mode={state.mode} permission={state.permission} key={state.sessionId} hero={blank} modifierSend={prefs.sendKey === 'modifier'} model={state.model} models={preferences.visibleModels} hasModels={!!models?.length}
             busy={state.busy} connected={connected} post={post} blocked={!!state.dialog} />
         </div>
       </section>
     </main>
-    {panel === 'tasks' && <TasksPanel state={state} models={models ?? []} post={post} locked={locked} onChoose={onChoose} close={() => setPanel(undefined)} />}
+    {panel === 'tasks' && <TasksPanel state={state} models={models ?? []} hidden={preferences.hidden} post={post} locked={locked} onChoose={onChoose} close={() => setPanel(undefined)} />}
     {panel === 'shortcuts' && <Shortcuts close={() => setPanel(undefined)} modifier={prefs.sendKey === 'modifier'} />}
     {panel === 'info' && <SessionInfo key={state.sessionId} state={state} name={name} post={post} locked={locked} close={() => setPanel(undefined)} />}
     {panel === 'plugins' && <PluginsPanel state={state} post={post} locked={locked}

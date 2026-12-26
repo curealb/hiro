@@ -48,24 +48,24 @@ export function ModelControls({model,models,settings,locked,post,showUsage}: Pic
   models: Model[]; locked: boolean; post: Post; showUsage: () => void
 }) {
   const selected = models.findIndex(m => m.id === model.id && m.provider === model.provider)
-  const modelLabel = models.length === 0 ? '暂无可用模型' : model.name || model.id || '选择模型'
+  const modelLabel = model.name || model.id || (models.length ? '选择模型' : '暂无可用模型')
   const {usage, thinking, levels} = settings
   return <div className="model-controls">
     {usage && usage.tokens !== null && <button className="usage" aria-label="上下文用量" onClick={showUsage}
       title={'已用 ' + usage.tokens.toLocaleString('zh-CN') + ' / ' + usage.contextWindow.toLocaleString('zh-CN') + ' tokens'}>
       {shortCount(usage.tokens)}
     </button>}
-    <label className="model-picker" title={models.length ? model.provider + '/' + model.id : modelLabel}>
+    <label className="model-picker" title={models.length ? model.provider + '/' + model.id : '在设置的「模型」中管理模型菜单'}>
       <span>{modelLabel}</span>
       {levels?.length <= 1 && <ChevronDown size={13} />}
       <select aria-label="模型" disabled={locked || !models.length} value={selected}
         onChange={e => post('model', models[Number(e.target.value)])}>
-        {selected < 0 && <option value="-1" disabled>{modelLabel}</option>}
+        {selected < 0 && <option value="-1" disabled hidden>{modelLabel}</option>}
         {models.map((m,i) => <option key={i} value={i}>{m.provider} / {m.name || m.id}</option>)}
       </select>
     </label>
     {levels?.length > 1 && <label className="model-picker reasoning-picker" title="思考强度">
-      <span>{thinking}</span><ChevronDown size={13} />
+      <span>{thinking === 'off' ? levelNames.off : '思考 · ' + (levelNames[thinking] || thinking)}</span><ChevronDown size={13} />
       <select aria-label="思考强度" value={thinking} disabled={locked} onChange={e => post('settings',{key:'thinking',value:e.target.value})}>
         {levels.map(level => <option key={level} value={level}>{levelNames[level] || level}</option>)}
       </select>

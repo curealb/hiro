@@ -22,6 +22,7 @@ type Props = Pick<Frame,'mode' | 'permission' | 'settings' | 'pluginRevision'> &
   hero: boolean
   model: Model
   models: Model[]
+  hasModels: boolean
   sessions: Summary[]
   busy: string
   connected: boolean
@@ -29,7 +30,7 @@ type Props = Pick<Frame,'mode' | 'permission' | 'settings' | 'pluginRevision'> &
   blocked: boolean
 }
 
-export function InputBar({ ref, sessions, settings, open, pluginRevision, mode, permission, hero, modifierSend, model, models, busy, connected, post, blocked }: Props) {
+export function InputBar({ ref, sessions, settings, open, pluginRevision, mode, permission, hero, modifierSend, model, models, hasModels, busy, connected, post, blocked }: Props) {
   const [editor] = useState(() => createEditor({ namespace: 'hiro', onError: error => { throw error } }))
   const [draft, setDraft] = useState<'empty' | 'command' | 'prompt'>('empty')
   const [sending, setSending] = useState(false)
@@ -41,7 +42,7 @@ export function InputBar({ ref, sessions, settings, open, pluginRevision, mode, 
   const suggestions = useSuggestions(editor, pluginRevision, open, disabled, sessions, files.addReference)
   const conflict = files.count && draft === 'command' ? '请将附件和斜杠指令分开发送'
     : files.hasImage && !model.images ? '当前模型不支持图片，请切换模型或移除图片' : ''
-  const canSend = !disabled && !conflict && (draft === 'command' || ((draft === 'prompt' || files.count > 0) && models.length > 0))
+  const canSend = !disabled && !conflict && (draft === 'command' || ((draft === 'prompt' || files.count > 0) && hasModels))
   const placeholder = (hero ? '描述你想要构建的内容' : '给 hiro 发消息') + '，/ 调用指令，@ 文件或对话'
 
   useLayoutEffect(() => {
