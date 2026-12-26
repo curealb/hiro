@@ -81,6 +81,7 @@ func TestTuiAltScreenStartSequenceFollowsPiStart(t *testing.T) {
 	var out bytes.Buffer
 	mouse := false
 	alt := NewTuiAltScreenWithOutput(&out, 20, 5, TuiAltScreenOptions{Mouse: &mouse})
+	ownFrames(alt)
 	terminal := NewProcessTerminalWithOutput(nil, nil, &out)
 	alt.BeforeTerminalStart()
 	terminal.writeUnlogged("\x1b[?2004h")
