@@ -106,14 +106,12 @@ func TestStockPigDoesNotRegisterStandardCommands(t *testing.T) {
 	}
 }
 
-// Benchmark runs contain checkouts of other projects. Keep the benchmark
-// runner itself in both production scans.
-func nonSourceDir(root, path string, entry fs.DirEntry) bool {
+func nonSourceDir(entry fs.DirEntry) bool {
 	switch entry.Name() {
 	case ".upstream", "testdata", "tmp", "node_modules":
 		return true
 	}
-	return path == filepath.Join(root, "test", "compactionbench", "runs")
+	return false
 }
 
 func TestRawPigContainsNoUnnamespacedAdditiveState(t *testing.T) {
@@ -130,7 +128,7 @@ func TestRawPigContainsNoUnnamespacedAdditiveState(t *testing.T) {
 			return walkErr
 		}
 		if entry.IsDir() {
-			if nonSourceDir(root, path, entry) {
+			if nonSourceDir(entry) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -170,12 +168,10 @@ func TestRawPigContainsNoPlatformAPIPaths(t *testing.T) {
 			return walkErr
 		}
 		if entry.IsDir() {
-			if nonSourceDir(root, path, entry) {
+			if nonSourceDir(entry) {
 				return filepath.SkipDir
 			}
-			// The Kubernetes benchmark runner is not part of the Pig binary and talks to the Kubernetes API
-			// (kubectl get --raw /api/v1/nodes/...), not to a platform HTTP route.
-			if rel, relErr := filepath.Rel(root, path); relErr == nil && (filepath.ToSlash(rel) == "bench/k8s" || filepath.ToSlash(rel) == "internal/modelgen") {
+			if path == filepath.Join(root, "internal", "modelgen") {
 				return filepath.SkipDir
 			}
 			return nil

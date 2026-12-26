@@ -393,7 +393,7 @@ func TestSchemaAcceptsEveryPigletTheRepositoryShips(t *testing.T) {
 	root := filepath.Join("..", "..")
 	var files []string
 	for _, pattern := range []string{
-		"piglets/*/*.yaml", "bench/evals/piglets/*.yaml", "coding/pigletbuild/binarypiglet/piglet.yaml", "coding/piglet/testdata/lineage/*.yaml",
+		"piglets/*/*.yaml", "coding/pigletbuild/binarypiglet/piglet.yaml", "coding/piglet/testdata/lineage/*.yaml",
 	} {
 		matches, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(pattern)))
 		if err != nil {

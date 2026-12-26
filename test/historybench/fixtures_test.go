@@ -37,8 +37,8 @@ func tasks() []task {
 	return cases
 }
 
-// seed creates a synthetic project with the same short memory index for
-// both arms. The precise source lives only in a prior, compacted branch.
+// The project memory contains only a summary. The original evidence lives
+// in a previous session, before compaction.
 func seed(t *testing.T, root, cwd, dir string, tc task) string {
 	t.Helper()
 	store := memory.NewStore(memory.ProjectMemoryDir(root, cwd))

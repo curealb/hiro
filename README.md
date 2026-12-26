@@ -1,38 +1,45 @@
 # hiro
 
-hiro 是基于 [Pi-in-Go/PiG](https://github.com/Pi-in-Go/PiG) 二次开发的编程与逆向分析 Agent，使用 Go 实现。通过终端或浏览器，你可以让多个子代理协作检查项目、修改代码和运行测试，也可以开启独立的只读会话，分析 ELF、PE、反编译文本和日志。
+hiro 是用 Go 实现的多智能体编程与本地静态分析工具，提供终端和 Web 两种入口。你可以让多个子代理并行读代码、共享发现并协作完成修改，也可以在独立的只读会话中检查 ELF、PE、反编译文本和日志。
 
-[快速开始](#快速开始) · [只读分析](#本地只读分析) · [按需加载](#工具按需加载) · [子代理协作](#编程工具与子代理) · [权限与沙箱](#权限和计划模式) · [浏览器界面](#浏览器界面) · [核心架构](#核心架构) · [测试与验收](#运行测试与静态检查) · [AgentRE-Bench 测评](docs/development/agentre-comparison.md)
+[快速开始](#快速开始) · [只读分析](#本地只读分析) · [工具与子代理](#编程工具与子代理) · [计划审批](#计划审批) · [文件回滚](#编辑保护和文件回滚) · [工作区沙箱](#工作区沙箱) · [Web](#浏览器界面) · [核心架构](#核心架构) · [开发与测试](#运行测试与静态检查)
 
-| 场景 | 普通编程会话 | 只读分析会话 |
-| --- | --- | --- |
-| 文件与命令 | 按权限读写项目、运行 Bash | 样本只读，使用固定分析工具，报告单独保存 |
-| 子代理 | 默认开启协作，可私信、广播和领取共享任务 | 按需开启协作，成员只能读样本和使用协作工具 |
-| 模型与历史 | 支持恢复会话和[跨会话检索](#跨会话历史检索) | 独立历史，首次发送片段前确认，单工具离线调用无需模型 |
+| 想做什么 | 从哪里开始 |
+| --- | --- |
+| 修改项目、运行测试 | 打开普通编程会话，在 Web 中按需选择[工作区权限](#权限和计划模式) |
+| 先审阅方案再动手 | 在交互终端输入 `/plan`，或在 Web 选择「计划模式」 |
+| 并行排查多个模块 | 为[子代理](#子代理通信与共享任务)分配任务，通过收件箱和任务列表同步进度 |
+| 离线查看二进制或日志 | 使用 `hiro analysis --tool` 在本机执行一次只读操作，无需模型账号 |
+| 让模型协助分析样本 | 用 `hiro analysis` 或「插件 → 分析」开启独立会话，首次发送片段前确认 |
 
 ## 快速开始
 
-### 构建与运行
+### 构建并启动 Web
 
-需要 Go 1.27 或更高版本，仓库使用 [Go 1.27.5](.go-version)。从仓库根目录构建时会嵌入 Web 静态资源和内置分析 Skills，无需 Node.js。
+仓库使用 [Go 1.27.5](.go-version)。从仓库根目录构建，二进制中包含 Web 静态资源和内置分析 Skills。直接使用无需安装 Node.js。
 
 ```bash
 GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
-
-# 离线检查刚构建的二进制，无需模型账号
-./bin/hiro analysis --tool binary_info --args '{"path":"hiro"}' ./bin
-
-# 启动 Web，使用终端打印的私密链接访问
 ./bin/hiro web --no-open --require-token
 ```
 
-在 Linux 上，第二条命令会列出 hiro 自身的 ELF 架构和节信息。第三条命令默认监听 `127.0.0.1:3080`。端口被占用时，可用 `./bin/hiro web --no-open --require-token --port 0` 自动选择空闲端口。
+打开终端打印的私密链接。默认监听 `127.0.0.1:3080`，端口被占用时在启动命令末尾加 `--port 0` 自动选择空闲端口。在「设置 → 账号」登录或填写 API Key，选择模型后即可开始对话。
 
-要在终端直接工作，运行 `./bin/hiro`，用 `/login` 登录并通过 `/model` 选择模型。
+### 在终端使用
+
+```bash
+# 打开编程会话，用 /login 登录，/model 选择模型
+./bin/hiro
+
+# 离线检查刚构建的二进制，无需模型账号
+./bin/hiro analysis --tool binary_info --args '{"path":"hiro"}' ./bin
+```
+
+两条命令可独立运行。在 Linux 上，第二条命令会列出 hiro 自身的 ELF 架构和节信息。
 
 ### 体验一次并行协作
 
-在 Web 的「设置 → 账号」登录或填写 API Key，选择模型，打开 hiro 仓库所在的工作区。在普通会话中发送下面的任务。
+打开 hiro 仓库所在的工作区，在普通会话中发送下面的任务。
 
 > 请并行派三名 explore 子代理，分别检查 `go.mod` 的 Go 版本、`web/package.json` 的测试命令和 `internal/analysis/skills` 下的内置技能。主代理只协调，收齐后按成员 ID 列出结论和文件依据。
 
@@ -48,6 +55,8 @@ GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
 | 命令 | 用途 |
 | --- | --- |
 | `/login`、`/model` | 登录提供商、选择模型 |
+| `/plan`、`/plan cancel` | 进入只读规划，或放弃本次计划审批 |
+| `/rewind` | 列出当前会话的[文件检查点](#编辑保护和文件回滚) |
 | `/compact` | 立即压缩当前上下文 |
 | `/compaction` | 选择压缩策略，支持 `full-summary`（默认）和 `multi-tier` |
 | `/purge status` | 查看 [DeepSeek 提示词](#deepseek-提示词)的启用状态和模板路径 |
@@ -94,7 +103,6 @@ GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
 
 * `--model provider/id` 指定模型。分析 CLI 依次采用模型单独设置、全局设置、供应商默认思考档位，均未指定时使用 `medium`，最终限制在模型支持的档位内。
 * `--tools` **替换**本次工具列表，`--tools ""` 禁用全部工具。
-
 * 交互时用 `/tools`、`/skills` 查看列表，用 `/skill builtin:analysis-report 整理已核实的结论` 调用技能，用 `/exit` 结束会话。手动调用技能需要启用 `load_skill`。
 
 ### 在网页中分析
@@ -232,8 +240,6 @@ ENABLE_TOOL_SEARCH=auto:5 ./bin/hiro
 - 严格的 `--tools` 白名单要包含 `tool_search` 才能搜索。省略它、显式排除它、同名自定义实现占用入口或构建时裁剪搜索模块，都会让选中的 hiro 工具直接声明。`--no-extensions` 仍可使用 hiro 自身的发现入口。纯 RPC 与自定义 Piglet 保留各自的工具配置。
 - 重新打开编程会话时恢复已加载且仍允许的工具。旧版全量声明不会被当作搜索记录。搜索结果和工具定义可在自定义系统提示词下使用。手动调用 Skill 保持独立，搜索 `load_skill` 不会发送 Skill 正文。
 - 普通编程会话的 MCP 仍按服务和单工具的 `exposure` 配置运行。未显式配置时，服务器可以通过 `_meta["anthropic/alwaysLoad"] = true` 请求常驻，异步连接完成后才可用。独立分析只提供受控的 MCP 资源读取。
-
-详见[接入审查和验收记录](docs/development/integration-review.md)。
 
 ### 子代理通信与共享任务
 
@@ -466,7 +472,7 @@ ssh -N -L 3080:127.0.0.1:3080 user@host
 
 **检索结果可能随下一次请求发送给模型。** 工具会遮盖常见凭据并限制返回长度，但仍可能漏掉敏感信息。请妥善保护原始日志和本地索引。
 
-首次搜索会触发后台建库，SQLite FTS5 索引保存在会话存储目录的 `.hiro-history/` 下。索引不可用或尚未同步时，搜索会按需查询 JSONL 原文。详见[工具参数、索引维护与性能基准](test/historybench/README.md)和 [SQLite FTS5 对照实验](test/historybench/fts5.md)。
+首次搜索会触发后台建库，SQLite FTS5 索引保存在会话存储目录的 `.hiro-history/` 下。索引不可用或尚未同步时，搜索会按需查询 JSONL 原文。详见[工具参数、索引维护与离线验证](test/historybench/README.md)。
 
 ## 核心架构
 
@@ -508,11 +514,7 @@ ssh -N -L 3080:127.0.0.1:3080 user@host
 
 从仓库根目录按改动范围选择命令。修改 Web 界面时，按 [Web 开发指南](web/README.md)重新构建前端并运行浏览器测试。
 
-验证工具调用、子代理协作、沙箱权限或 Web 状态时，参见 [Agent 验收规范](docs/development/acceptance.md)。其中列出了针对性测试、真实模型验收示例，以及每种测试能证明的行为。
-
-[AgentRE-Bench V3 协议对照](docs/development/agentre-protocol.md)用 DeepSeek Flash 对 20 个匿名 PE 样本做只读静态分类。三组共 60 次会话，有效回答从 **15 份增至 27 份**，预算失败从 16 次降至 0 次。hiro 默认、hiro 加载 `/purge` 和 PiG SDK 的新全量均分分别为 **4.71、9.90、16.89**。32 次格式修正均未恢复计分。
-
-[测评程序](bench/agentre/README.md)默认执行工具预算检查和结构化提交，无需版本开关。旧协议可在提交 `ffef142f88` 复现。历史记录包括 [DeepSeek Flash 三组对照](docs/development/agentre-flash.md)、[GPT-6.3 Astra 配对测评](docs/development/agentre-comparison.md)和[初测](docs/development/agentre-bench.md)。
+验证工具调用、子代理协作、沙箱权限或 Web 状态时，参见 [Agent 验收规范](docs/development/acceptance.md)。真实模型验收需要单独启用，会消耗模型额度。
 
 <details>
 <summary>按模块选择 Go 测试或静态检查</summary>

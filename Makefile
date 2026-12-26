@@ -73,11 +73,16 @@ PARITY_GROUP_LIMITS ?= $(word 2,$(PARITY_RESOURCE_LIMITS))
 # The upstream Pi pin is .upstream/pin (see automation/pin/pinlib.py). PI_UPSTREAM_REF=<tag|commit> overrides it for one run:
 # the variables below follow it, and a run that overrides the pin builds Go with an overlay of pigversion.go.
 PIN_TOOL := python3 $(CURDIR)/automation/pin/pin.py
+ifneq ($(wildcard automation/pin/pin.py)$(strip $(PI_UPSTREAM_REF)),)
 PIN_WORDS := $(shell PI_UPSTREAM_REF='$(PI_UPSTREAM_REF)' $(PIN_TOOL) make-vars)
-pin_word = $(patsubst $(1)=%,%,$(filter $(1)=%,$(PIN_WORDS)))
 ifeq ($(PIN_WORDS),)
 $(error automation/pin/pin.py make-vars failed; run it directly for the reason)
 endif
+else
+# Source checkouts without the upstream release tools still carry the local pin.
+PIN_WORDS := $(shell awk '/^[a-z_]+=/ { print }' .upstream/pin)
+endif
+pin_word = $(patsubst $(1)=%,%,$(filter $(1)=%,$(PIN_WORDS)))
 UPSTREAM_VERSION := $(call pin_word,version)
 UPSTREAM_PACKAGE_VERSION := $(call pin_word,package_version)
 UPSTREAM_COMMIT := $(call pin_word,commit)
@@ -109,26 +114,14 @@ export PI_PACKAGE_ROOT PIG_PARITY_PI_BIN CARGO_TARGET_DIR
 
 SETUP_ARGS ?=
 COMPLIANCE_ARGS ?=
-HARNESSES ?= pig,pi
-RUNS ?= 10
-MODEL ?=
-EVAL_RESULTS ?= tmp/evals/overhead.json
-LIVE_RUNS ?= 3
-EVAL_TASKS_DIR ?=
-MUTATIONS ?= 30
-SEED ?= 1
-PROFILE ?= cpu,heap
 BENCH ?= .
 BENCH_PKGS ?= ./agent/... ./ai/... ./tui/... ./internal/codingagent/...
 BENCH_COUNT ?= 6
-SLOP_MAX_VERBOSITY = $(shell sed -n 's/^max_verbosity *= *//p' test/evals/budgets.toml)
-SLOP_MAX_EROSION = $(shell sed -n 's/^max_erosion *= *//p' test/evals/budgets.toml)
-PIGEVAL := PYTHONPATH=$(CURDIR)/test/evals python3 -m pigeval
 HELP_AWK := BEGIN {FS = ":.*\#\# "} /^\#\#@ / {printf "\n%s\n", substr($$0, 5); next} /^[a-zA-Z0-9_%-]+:.*\#\# / {printf "  %-24s %s\n", $$1, $$2}
 
 ##@ Start here
 
-setup: ## Install pinned Go, a module-proxy fallback when needed, and bin/pig (SETUP_ARGS=--all adds Node and eval harnesses)
+setup: ## Install pinned Go, a module-proxy fallback when needed, and bin/pig
 	@./automation/dev/setup.sh $(SETUP_ARGS)
 
 doctor: ## Report every development prerequisite without changing anything
@@ -136,11 +129,13 @@ doctor: ## Report every development prerequisite without changing anything
 
 help: ## List targets by group
 	@awk '$(HELP_AWK)' Makefile
+ifneq ($(wildcard automation/make/parity.mk),)
 	@echo
-	@echo "Parity and porting targets: make help-parity. Scripts: automation/README.md."
+	@echo "Parity and porting targets: make help-parity."
 
-help-parity: ## List the parity and porting targets (automation/make/parity.mk)
+help-parity:
 	@awk '$(HELP_AWK)' automation/make/parity.mk
+endif
 
 ##@ Release maintenance
 
@@ -162,7 +157,7 @@ pig: node-runtime ## Build bin/pig from this checkout, with symbols for profilin
 	@mkdir -p bin
 	CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags "-X github.com/Pi-in-Go/PiG/coding/cli.Build=$$(git rev-parse --short HEAD 2>/dev/null || echo dev)" -o bin/pig ./cmd/pig
 
-clean: ## Remove bin/ and tmp/ (builds, eval results, profiles, benchmarks)
+clean: ## Remove bin/ and tmp/ (builds and temporary files)
 	rm -rf bin tmp
 
 node-runtime: ## Regenerate the embedded Node runtime archive and content digest
@@ -414,7 +409,7 @@ test-aot-conformance: ## Run the extension conformance suite on the compiled Pi-
 test-sdk-rs: ## Run the Rust extension SDK's unit tests
 	@cd extensions/sdk-rs && cargo test --quiet
 
-# Every tracked Rust crate (the SDK, the example, the conformance and parity fixtures, the benchmark extension) must be rustfmt-clean and clippy-clean with warnings denied.
+# Every tracked Rust crate (the SDK, the example, the conformance and parity fixtures) must be rustfmt-clean and clippy-clean with warnings denied.
 # Needs the rustfmt and clippy components: rustup component add rustfmt clippy
 lint-rust: ## cargo fmt --check and cargo clippy --all-targets -D warnings over every Rust crate
 	@./automation/ci/lint-rust.sh
@@ -745,33 +740,9 @@ startup-proxies: ## Run deterministic startup allocation, cache, encoding, and a
 
 .PHONY: startup-proxies
 
-##@ Evals and performance
+##@ Go performance
 
-evals: pig ## Measure harness overhead against the mock model (HARNESSES=all for every installed harness)
-	@$(PIGEVAL) overhead --harnesses $(HARNESSES) --runs $(RUNS) --pig bin/pig --out $(EVAL_RESULTS)
-	@$(PIGEVAL) report $(EVAL_RESULTS) --out $(EVAL_RESULTS:.json=.md)
-
-evals-requests: pig ## Save every request body and diff the first two HARNESSES (default: pig against pi)
-	@$(PIGEVAL) requests --harnesses $(HARNESSES) --pig bin/pig --diff
-
-evals-live: pig ## Run test/evals/tasks with a real model: make evals-live MODEL=provider/model
-	@test -n "$(MODEL)" || { echo "evals-live: set MODEL, for example MODEL=anthropic/claude-sonnet-5" >&2; exit 2; }
-	@$(PIGEVAL) live --harnesses $(HARNESSES) --pig bin/pig --model "$(MODEL)" --runs $(LIVE_RUNS) $(if $(EVAL_TASKS_DIR),--tasks-dir $(EVAL_TASKS_DIR)) --out tmp/evals/live.json
-	@$(PIGEVAL) report tmp/evals/live.json --out tmp/evals/live.md
-
-evals-mutate: ## Generate seeded bug-fix tasks from real Go files (MUTATIONS=30 SEED=1) into tmp/evals/mutation-tasks
-	@$(PIGEVAL) mutate --count $(MUTATIONS) --seed $(SEED) --out tmp/evals/mutation-tasks
-
-evals-publish: ## Copy a reviewed EVAL_RESULTS run to test/evals/results/latest.json and regenerate docs/site/docs/evals.md
-	@test -f "$(EVAL_RESULTS)" || { echo "evals-publish: $(EVAL_RESULTS) not found; run make evals first" >&2; exit 2; }
-	@cp "$(EVAL_RESULTS)" test/evals/results/latest.json
-	@$(PIGEVAL) report test/evals/results/latest.json --out docs/site/docs/evals.md
-
-evals-test: ## Unit-test pigeval, the eval harness
-	@PYTHONPATH=$(CURDIR)/test/evals python3 -m unittest discover -s test/evals/tests -q
-
-perf-check: ## Apply test/evals/budgets.toml (latency, memory, and request-size ceilings) to EVAL_RESULTS
-	@$(PIGEVAL) check $(EVAL_RESULTS)
+.PHONY: bench
 
 perf-scoreboard: ## Render docs/performance/scoreboard.md from automation/perf/scoreboard.toml, ratchet.toml and the last measurement
 	@python3 automation/perf/scoreboard.py render
@@ -788,85 +759,9 @@ perf-ratchet-check: ## Fail when a ceiling in automation/perf/ratchet.toml rose 
 
 .PHONY: perf-scoreboard perf-scoreboard-check perf-scoreboard-measure perf-ratchet-check
 
-profile: pig ## Profile one prompt round trip (PROFILE=cpu,heap,allocs,block,mutex,trace) into tmp/profile
-	@$(PIGEVAL) profile --pig bin/pig --kinds $(PROFILE) --out tmp/profile
-
-pgo: pig ## Merge CPU profiles from repeated round trips into tmp/pgo/default.pgo for a profile-guided build
-	@$(PIGEVAL) profile --pig bin/pig --kinds cpu --runs 20 --out tmp/pgo --merge tmp/pgo/default.pgo
-
-slop: ## Measure erosion and clone verbosity (SlopCodeBench metrics) and list the heaviest functions
-	@go run ./automation/ci/slopmetrics -top 15
-
-slop-check: ## Fail when erosion or verbosity exceed the ratchet in test/evals/budgets.toml [slop]
-	@go run ./automation/ci/slopmetrics -top 0 -max-verbosity $(SLOP_MAX_VERBOSITY) -max-erosion $(SLOP_MAX_EROSION) >/dev/null && echo "slop-check: within verbosity $(SLOP_MAX_VERBOSITY), erosion $(SLOP_MAX_EROSION)"
-
 bench: ## Run Go benchmarks into tmp/bench/current.txt (BENCH=regex, BENCH_PKGS, BENCH_COUNT=6)
 	@mkdir -p tmp/bench
 	@go test -run '^$$' -bench '$(BENCH)' -benchmem -count $(BENCH_COUNT) $(BENCH_PKGS) > tmp/bench/current.txt; status=$$?; cat tmp/bench/current.txt; exit $$status
-
-bench-base: ## Keep the last benchmark run as the base for bench-compare
-	@cp tmp/bench/current.txt tmp/bench/base.txt
-
-bench-compare: ## Compare the last benchmark run with the base by median; fails above a 5% regression
-	@$(PIGEVAL) benchcmp tmp/bench/base.txt tmp/bench/current.txt --fail
-
-##@ Benchmarks (bench/evals: pinned arms, no live key outside task-completion benches)
-
-# Every arm is installed at the version and checksum in bench/evals/arms.lock into a throwaway directory and deleted afterwards.
-# No-spend benches (overhead, reliability, longhistory, durable) run against a local mock endpoint with a dummy key and fail on any egress.
-BENCH_PY := cd bench/evals && python3 -m pigbench
-BENCH_ARMS ?= all
-BENCH_SEED ?= 20261009
-BENCH_OUT ?= $(CURDIR)/tmp/bench
-
-bench-test: ## Unit tests for the benchmark tooling (stub harnesses with known timings, negative controls)
-	@cd bench/evals && python3 -m unittest discover -s tests -t . -q
-	@cd bench/local && python3 -m unittest discover -s tests -q
-	@cd bench/compare && python3 -m unittest discover -s tests -q && python3 arms.py check
-
-bench-lock-verify: ## Check arms.lock against its committed package-lock files (BENCH_ONLINE=1 also re-downloads each tarball)
-	@$(BENCH_PY) lock verify $(if $(BENCH_ONLINE),--online)
-
-bench-lock-bump: ## Re-pin one arm: make bench-lock-bump ARM=codex VERSION=0.163.0 (rewrites arms.lock and its package-lock file)
-	@test -n "$(ARM)" -a -n "$(VERSION)" || { echo "bench-lock-bump: set ARM and VERSION" >&2; exit 2; }
-	@$(BENCH_PY) lock bump $(ARM) $(VERSION)
-
-bench-arms: ## Install every arm into a throwaway directory, check checksums and versions, delete it
-	@$(BENCH_PY) arms --arms $(BENCH_ARMS)
-
-bench-overhead: ## Harness overhead vs a scripted model: startup, print, PTY, RPC, 10 extensions, 1,000-turn session with compaction
-	@$(BENCH_PY) overhead --arms $(BENCH_ARMS) --seed $(BENCH_SEED) --out $(BENCH_OUT)/overhead $(BENCH_OVERHEAD_ARGS)
-
-bench-reliability: ## HTTP 429/500, disconnects, kill mid-tool-call, SIGTERM: pass or fail per fault per arm, scored against Pi
-	@$(BENCH_PY) reliability --arms $(BENCH_ARMS) --seed $(BENCH_SEED) --out $(BENCH_OUT)/reliability $(BENCH_RELIABILITY_ARGS)
-
-bench-startup: ## `--version` of every arm under hyperfine 2.0 (--shell=none): wall, CPU, peak resident memory; arms rotate each round
-	@$(BENCH_PY) startup --arms $(BENCH_ARMS) --seed $(BENCH_SEED) --out $(BENCH_OUT)/startup $(BENCH_STARTUP_ARGS)
-
-bench-aggregate: ## One report from several machines' raw.json files: make bench-aggregate DIRS="dirA dirB" (per-architecture tables and a cross-architecture summary)
-	@test -n "$(DIRS)" || { echo "bench-aggregate: set DIRS" >&2; exit 2; }
-	@$(BENCH_PY) aggregate $(abspath $(DIRS)) --out $(BENCH_OUT)/aggregate $(BENCH_AGGREGATE_ARGS)
-
-bench-soak: ## Steady scripted turns for BENCH_SOAK_HOURS (default 24) on PiG and Pi at once; processes, threads, descriptors and memory sampled each minute and judged flat
-	@$(BENCH_PY) soak --hours $(or $(BENCH_SOAK_HOURS),24) --seed $(BENCH_SEED) --out $(BENCH_OUT)/soak $(BENCH_SOAK_ARGS)
-
-bench-local: ## Harness cost against a pinned local llama.cpp server and model (BENCH_LOCAL_ARGS; see bench/local/README.md); results are provisional
-	@python3 bench/local/localrun.py --out $(BENCH_OUT)/local $(BENCH_LOCAL_ARGS)
-	@python3 bench/local/report.py $(BENCH_OUT)/local/raw.json
-
-bench-longhistory: ## Sessions of ~1M tokens, and ~3M across 3 compactions: open, resume, RSS, frames, keystrokes, resize, append
-	@$(BENCH_PY) longhistory --arms $(BENCH_ARMS) --seed $(BENCH_SEED) --out $(BENCH_OUT)/longhistory $(BENCH_LONGHISTORY_ARGS)
-
-bench-durable: durable-interop-deps ## The durable-bench workload (50/250/1000/3500 turns) on PiG Durable and pi-durable, with the CPU-idle gate
-	@$(BENCH_PY) durable --seed $(BENCH_SEED) --out $(BENCH_OUT)/durable $(BENCH_DURABLE_ARGS)
-
-bench-harbor: ## Harbor: write and validate job configs and check the Pi converter against PiG (needs HARBOR_PYTHON); runs no job
-	@$(BENCH_PY) harbor-plan --out $(BENCH_OUT)/harbor/jobs $(BENCH_HARBOR_ARGS)
-	@$(BENCH_PY) harbor-compat --arms pig-0.5 pig-0.4.1 pi-1.1.0 --seed $(BENCH_SEED) --out $(BENCH_OUT)/harbor
-
-bench-report: ## Re-render report.md and summary.csv from a raw.json: make bench-report DIR=tmp/bench/overhead
-	@test -n "$(DIR)" || { echo "bench-report: set DIR" >&2; exit 2; }
-	@$(BENCH_PY) report $(abspath $(DIR))
 
 ##@ Docs
 
@@ -882,7 +777,7 @@ knowledge-graph: ## Regenerate the knowledge graph page, JSON-LD, and Mermaid fr
 
 # port-lens renders the static port health report from the repository's own ledgers (automation/portlens/README.md). PORT_LENS_SERVE=127.0.0.1:8650 also serves it; PORT_LENS_TOTALS_LOG=<file> adds a ledger totals log to the trend.
 PORT_LENS_OUT ?= build/portlens
-port-lens: ## Render the static port report (overview, port map, divergences, bug ledger, evals) into PORT_LENS_OUT (build/portlens); open index.html
+port-lens: ## Render the static port report (overview, port map, divergences, bug ledger) into PORT_LENS_OUT (build/portlens); open index.html
 	@python3 test/parity/interface-closure/breakdown/proofclass.py build/ledger-proof-classes >/dev/null || echo "port-lens: proof classes not refreshed; the report shows proof status as not read"
 	@go run ./automation/portlens -out "$(PORT_LENS_OUT)" $(if $(PORT_LENS_TOTALS_LOG),-totals-log "$(PORT_LENS_TOTALS_LOG)") $(if $(PORT_LENS_SERVE),-serve "$(PORT_LENS_SERVE)")
 
@@ -1023,7 +918,7 @@ parity-deps: interface-deps durable-interop-deps ## Build the Pi comparator from
 	@test -d "$(PI_PACKAGE_ROOT)" || { echo "exact Pi package not found: $(PI_PACKAGE_ROOT)" >&2; exit 1; }
 	@$(PIN_TOOL) check-oracle
 
-.PHONY: bug-ledger-refresh port-lens pin-show pin-sync pin-check pin-check-vendored-rebuild vendor-pi-packs vendor-sdk-ts-declarations vendor-sdk-ts-pin-declarations pin-bump pin-ledgers vendor-pi-dist regenerate-alt-screen-oracle vendor-chord-plugins-node vendor-chord-surfaces-client vendor-chord-carried-check bench-test bench-lock-verify bench-lock-bump bench-arms bench-overhead bench-reliability bench-longhistory bench-startup bench-aggregate bench-soak bench-local bench-durable bench-harbor bench-report durable-interop-deps durable-contract durable-contract-setup durable-contract-test node-runtime bug-ledger bug-ledger-check model-data-check model-catalogs-live release-notes-draft npm-dist-test npm-dist-e2e compliance evals-mutate slop slop-check # Deterministic tmux-driven integration tier # Release gate. Tighter than `check` # The recommended one-shot for end-of-loop verification # docs-drift gates the shipped docs bundle against the code it describes # install # numbered in docs/parity/DIVERGENCES.md must have a matching `// pig divergence (DN) # the single-main-loop ownership invariant bench bench-base bench-compare build build-env-daemons check check-core clean dev divergence-guard divergence-quality doctor port-lint any-trap perf-lint evals evals-live evals-publish evals-requests evals-test examples-check go-fix-clean help help-parity interface-deps knowledge-graph lint lint-changed model-catalogs parity-deps perf-check pgo pig profile qc setup standard-check test test-fixtures test-go-modules test-mcp-conformance test-prereqs test-sdk-conformance test-sdk-go test-sdk-rs test-sdk-ts test-stress upstream-mirror vet durable-counts durable-bar durable-flat durable-counts-update durable-contract-trace durable-core-host-deps durable-core-host-check durable-core-budget
+.PHONY: bug-ledger-refresh port-lens pin-show pin-sync pin-check pin-check-vendored-rebuild vendor-pi-packs vendor-sdk-ts-declarations vendor-sdk-ts-pin-declarations pin-bump pin-ledgers vendor-pi-dist regenerate-alt-screen-oracle vendor-chord-plugins-node vendor-chord-surfaces-client vendor-chord-carried-check durable-interop-deps durable-contract durable-contract-setup durable-contract-test node-runtime bug-ledger bug-ledger-check model-data-check model-catalogs-live release-notes-draft npm-dist-test npm-dist-e2e compliance
+.PHONY: build build-env-daemons check check-core clean dev divergence-guard divergence-quality doctor port-lint any-trap perf-lint examples-check go-fix-clean help help-parity interface-deps knowledge-graph lint lint-changed model-catalogs parity-deps pig qc setup standard-check test test-fixtures test-go-modules test-mcp-conformance test-prereqs test-sdk-conformance test-sdk-go test-sdk-rs test-sdk-ts test-stress upstream-mirror vet durable-counts durable-bar durable-flat durable-counts-update durable-contract-trace durable-core-host-deps durable-core-host-check durable-core-budget
 
-include automation/make/parity.mk
-include automation/make/ci.mk
+include $(wildcard automation/make/parity.mk automation/make/ci.mk)

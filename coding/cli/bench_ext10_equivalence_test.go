@@ -12,13 +12,15 @@ import (
 	"testing"
 )
 
-// The overhead bench's ten extensions (bench/evals/fixtures/extensions/bench-ext-NN.ts) have Go SDK ports in bench/evals/fixtures/extensions-go: ten conventional
-// factories (packed cell, or fused into a Piglet Binary) and ten exact standalones (one isolated process each). A bench arm may only compare realizations of the
-// same extensions, so each realization must register exactly what the TypeScript original registers: name, tools with label and description, commands, handlers.
-// This runs all three sets through the real `pig install --validate-only` path (source resolution, build, process start, registration over the wire).
+// Validate the same ten extensions through install --validate-only. Both Go
+// forms must register the same tools, commands and handlers as TypeScript,
+// with one shared cell for factories and one process per standalone.
 func TestBenchExt10GoPortsRegisterWhatTheTypeScriptOriginalsRegister(t *testing.T) {
 	t.Setenv("PIG_HOME", t.TempDir())
-	fixtures := filepath.Join("..", "..", "bench", "evals", "fixtures")
+	fixtures, err := filepath.Abs(filepath.Join("testdata", "extension-registration"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	var ts, factories, standalones []string
 	for i := 1; i <= 10; i++ {
 		ts = append(ts, filepath.Join(fixtures, "extensions", fmt.Sprintf("bench-ext-%02d.ts", i)))

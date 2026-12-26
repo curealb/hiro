@@ -2,8 +2,6 @@
 
 跨会话找回命令时，先搜问题关键词，再回读命中位置附近的工具调用和结果。SQLite 索引由搜索工具按需维护，JSONL 仍是原始记录。已有的项目记忆、日志写入和压缩流程保持不变。
 
-[SQLite FTS5 对照实验](fts5.md) 记录了选择查询策略的依据。正式搜索还会检查日志变化和分支可见性，耗时见下方的运行时基准。
-
 ## 启用
 
 默认关闭。使用持久化会话，启动时在现有工具上追加两个工具。
@@ -34,131 +32,13 @@ hiro --tools +history_search,+history_read
 - **查询策略**。三个字符及以上的普通查询和 v2 库中一到两个纯汉字的查询先探测最近 128 条记录，足以确定结果和截断状态时直接使用，否则查对应的 FTS5 索引。短词索引按单个汉字和相邻双字记录，标点、空格、非汉字和字段边界都会断开相邻关系。其余短词、v1 库的短词和含 NUL 的查询用 SQLite 子串匹配。
 - **回读与维护**。`history_read` 始终按当前分支重新校验 ID 并读原文。索引只在搜索时更新，删除日志不会立即清除缓存文件或历史磁盘痕迹。如果索引持久损坏，关闭使用该目录的进程后，可移走相应的缓存库和同名 SQLite 辅助文件。下一次搜索会重建。
 
-## 运行时基准
-
-### 会话更新后的搜索
-
-在 Linux amd64、i7-12700K、Go 1.27.5 上，用相同的 `BenchmarkHistoryRefresh` 对照 `5540f2ccd4` 和 `602c149dca`。8 个旧会话各有 1,024 条合成消息，当前会话的两个分支共享 4,096 条约 1 KiB 的消息。每轮测三次，取三轮平均耗时的中位数。计时从追加或切换分支后的首次搜索开始，排除造数和修改会话的时间。
-
-| 场景 | 旧版搜索返回 | 异步版搜索返回 | 异步版搜索及索引刷新均完成 |
-| --- | ---: | ---: | ---: |
-| 追加后查新增消息 | 9.28 ms | 1.74 ms | 9.31 ms |
-| 在两个分支间切换后查当前叶节点 | 463.8 ms | 42.55 ms | 516.4 ms |
-
-`ms/first` 计到调用方收到结果，`ms/ready` 从同一起点计到后台任务结束。每次都核对返回的条目 ID 和最终写入 SQLite 的叶节点。切换分支时，前台需要检索新分支，后台也要重建索引，所以总耗时可能增加。首次响应仍受变化的会话大小、匹配数量和磁盘速度影响。
-
-### 已有 v1 库的后台升级（历史对照）
-
-在 Linux amd64、i7-12700K、Go 1.27.5 上，用同一份 `BenchmarkHistoryUpgrade` 对照 `42e30de853` 和 `30e874d432`。每轮用合成日志创建完整索引，再移除短词索引及删除触发器，将版本重设为 1。日志与同步进度一致。造数和准备旧库不计时，表中取三轮中位数。
-
-| 日志与查询 | 同步升级首查 | 异步升级首查 | 异步首查和升级均完成 |
-| --- | ---: | ---: | ---: |
-| 80.02 MB，64 个会话，`task-0512` | 123.5 ms | 4.15 ms | 130.4 ms |
-| 19.93 MB，16 个中文密集会话，`泄漏` | 406.4 ms | 33.11 ms | 435.6 ms |
-
-`ms/first` 测量 `HistoryService.Search` 返回结果的耗时。`ms/ready` 从同一起点计时，包含首查和后台任务。每轮都检查库版本已升为 2，并核对首查和升级后的完整响应。在这两组合成日志上，前台复用旧索引缩短了等待时间，完整升级耗时略有增加。若旧库需要补同步大量记录，首查仍会承担这部分开销。
-
-### 后台建库与首查延迟（历史对照）
-
-在 Linux amd64、i7-12700K、Go 1.27.5 上使用相同配置的合成日志查询 `task-0512`，每个旧会话有 1,024 条消息，取三轮中位数。`BenchmarkHistoryIndex` 在测试中强制等待建库再查询。`BenchmarkHistoryAsync` 通过实际的 `HistoryService.Search` 发起首查。就绪时间从发起请求算到首查和建库均完成，已包含首查时间。随后强制用 SQLite 查询，核对完整结果与首查一致。
-
-| 旧会话 | JSONL | 同步等待并查询 | 异步首查返回 | 首查和建库均完成 | 后续 SQLite 查询 |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 1.25 MB | 76.77 ms | 23.82 ms | 74.14 ms | 1.20 ms |
-| 16 | 20.00 MB | 1.08 s | 365 ms | 1.13 s | 2.02 ms |
-| 64 | 80.02 MB | 4.43 s | 1.50 s | 4.89 s | 4.33 ms |
-
-前台仍会扫描 JSONL。建库和搜索同时读取日志，会增加短期 CPU、内存和磁盘负担。连续查询可能重复扫描，首次响应时间会受日志规模和命中数量影响。`ms/first` 是首查延迟，`ms/ready` 是两项都完成的耗时，`ms/warm` 是后续查询耗时。默认 `ns/op` 计入了整个过程。
-
-### 同步建库和中文索引的历史对照
-
-在 Linux amd64、i7-12700K、Go 1.27.5 上，对 `6a5e72898f` 和 `9a6aec1a5f` 使用同一版基准代码。每个旧会话有 1,024 条合成消息。两版各跑三轮，首次查询每轮使用空库，包含同步建库。其余每项每轮取 5 次平均，包含开库、发现会话、同步和返回前检查。表中取三轮中位数。追加列还包含向小型活动会话写入一条消息并立即查找它。测试直接调用索引路径，任何回退均判失败。
-
-`BenchmarkHistoryIndex` 以英文日志为主，仅一条记录含有“内存泄漏”。首次查询查找具体编号 `task-0512`，两字查询使用“泄漏”。
-
-| 版本 | 旧会话 | JSONL | 索引 | 首次查询 | 具体编号 | 高频词 | 两字中文 | 追加并搜索 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 优化前 | 1 | 1.25 MB | 3.44 MB | 0.27 s | 1.03 ms | 0.48 ms | 2.10 ms | 8.67 ms |
-| 优化后 | 1 | 1.25 MB | 2.69 MB | 0.07 s | 1.09 ms | 0.54 ms | 0.84 ms | 7.25 ms |
-| 优化前 | 16 | 20.00 MB | 43.91 MB | 4.10 s | 1.99 ms | 1.12 ms | 29.54 ms | 9.51 ms |
-| 优化后 | 16 | 20.00 MB | 44.85 MB | 1.03 s | 1.89 ms | 0.99 ms | 1.30 ms | 8.12 ms |
-| 优化前 | 64 | 80.02 MB | 172.22 MB | 16.69 s | 3.61 ms | 2.45 ms | 112.26 ms | 11.08 ms |
-| 优化后 | 64 | 80.02 MB | 171.92 MB | 4.25 s | 3.66 ms | 2.57 ms | 2.98 ms | 12.01 ms |
-
-`BenchmarkHistoryChinese` 的 16 个会话共 19.93 MB，每条消息都含有“缓存”。“漏”和“泄漏”各命中一条旧消息，“故障”没有命中。首次查询使用“泄漏”。各查询还会与 JSONL 基线逐项核对完整响应，核对过程不计时。
-
-| 版本 | 索引 | 首次查询 | 漏 | 泄漏 | 故障 | 缓存 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 优化前 | 32.22 MB | 1.66 s | 34.47 ms | 34.90 ms | 33.61 ms | 0.96 ms |
-| 优化后 | 31.49 MB | 1.28 s | 1.29 ms | 1.55 ms | 1.27 ms | 1.15 ms |
-
-两批日志的填充文本高度重复。低频汉字和无命中查询省去了全表扫描。高频词原先就能按时间顺序很快找到足够的记录。这些历史数据测量的是同步建库和更新。当前版本的搜索与后台维护分开计时。索引大小为额外占用，不含运行中的临时文件，实际大小还会随汉字种类和相邻组合的数量变化。
-
 ## 离线验证
 
-从仓库根目录运行。使用临时目录、合成会话和脚本模型，不需要 API 密钥。
+从仓库根目录运行。测试在临时目录中生成会话，使用脚本模型，无需 API 密钥。
 
 ```sh
-GOTOOLCHAIN=local go test ./test/historybench -count=1 -v
-GOTOOLCHAIN=local go test -tags historyfts5 ./internal/codingagent -run '^TestHistory' -count=3
-GOTOOLCHAIN=local go test -tags historyfts5 ./internal/codingagent -run '^$' -bench '^BenchmarkHistoryRefresh$' -benchtime=3x -count=3 -v
-GOTOOLCHAIN=local go test -tags historyfts5 ./internal/codingagent -run '^$' -bench '^BenchmarkHistoryUpgrade$' -benchtime=1x -count=3 -v
-for round in 1 2 3; do
-  GOTOOLCHAIN=local go test -tags historyfts5 ./internal/codingagent -run '^$' -bench '^BenchmarkHistory(Index|Async)$' -benchtime=1x -count=1 -v
-done
-GOTOOLCHAIN=local go test -tags historyfts5 ./internal/codingagent -run '^$' -bench '^BenchmarkHistory(Index|Chinese)$' -benchtime=5x -benchmem -count=1 -v
-GOTOOLCHAIN=local go test ./test/historybench -run '^$' -bench '^BenchmarkHistoryScan$' -benchtime=3x -benchmem
-GOTOOLCHAIN=local go test -race ./test/historybench ./internal/codingagent ./coding -run '^TestHistory' -count=1
+GOTOOLCHAIN=local go test ./test/historybench -run '^TestHistory' -count=1
+GOTOOLCHAIN=local go test ./test/historybench -run '^$' -bench '^BenchmarkHistoryScan$' -benchmem
 ```
 
-`TestHistoryComparison` 为每道题分别建立两个独立环境，交替先后顺序。两组加载相同的项目 `MEMORY.md` 和相同内容的已压缩历史。对照组无工具，实验组仅有两个历史工具。这样可以排除用文件或 shell 工具直接翻日志的影响。每类 5 题，共 30 题。
-
-| 题型 | 核对内容 |
-| --- | --- |
-| 命令 | 实际执行的命令，排除建议中的干扰项 |
-| 输出 | 工具失败时返回的错误码 |
-| 更正 | 最后确认的偏好 |
-| 分支 | 保留分支上的修复编号，废弃分支内容出现即失败 |
-| 无依据 | 回答 UNKNOWN |
-| 无关 | 算术答案和额外工具调用次数 |
-
-脚本知道题型、关键词和目标会话名，从真实搜索结果获取条目 ID，通过 Agent 工具回读并提取答案。禁用工具时，脚本对历史题直接回答 UNKNOWN。所以离线的 10/30 和 30/30 只验证数据链路，不能用来估算真实模型准确率提升。`EvidenceHits` 仅统计回读中正确会话、条目和预期正文全部匹配的题，分母为 20。回答正确但只读过搜索片段不会计入该指标。
-
-`BenchmarkHistoryScan` 和 `BenchmarkHistoryScale` 都显式走 JSONL 基线，排除造数时间。另有 `TestHistoryConcurrentAppend` 检查当前会话边追加边搜索。
-
-在 Linux amd64、i7-12700K 上用 `-benchtime=5x -count=3` 对比优化前的 `e830b0667f` 和加入候选筛选后的版本。约 1.21 MB 的日志只有 1 条命中，三组单次平均耗时的中位数从 181 ms 降至 21 ms，单次分配量从约 24 MB 降至 15 MB。搜索依然要解析全部日志。高频词和可能匹配脱敏占位符的查询需要处理更多候选，不能直接套用这个倍数。
-
-### 多会话干扰和扫描规模
-
-`TestHistoryAcrossSimilarSessions` 在已压缩的旧会话中保存实际运行的命令，另建 16 个主题相同、编号不同的干扰会话。当前用户问题也会匹配编号。测试先确认宽泛查询被截断，再通过编号缩小范围，跳过当前问题，按搜索返回的 ID 回读并核对工具调用。这里由测试代码选择查询词和会话，真实模型能否做出相同选择仍需验证。
-
-```sh
-GOTOOLCHAIN=local go test ./test/historybench -run '^$' -bench '^BenchmarkHistoryScale$' -benchtime=3x -benchmem
-```
-
-Linux amd64、i7-12700K 上每项扫描 3 次的平均耗时如下。每个历史会话含 1,024 条合成消息。具体编号只匹配一条消息，高频词 `worker` 匹配全部消息，但只返回最近 10 条。
-
-| 历史会话 | 日志大小 | 具体编号 | 高频词 |
-| ---: | ---: | ---: | ---: |
-| 1 | 1.21 MB | 19 ms | 173 ms |
-| 16 | 19.4 MB | 296 ms | 2.75 s |
-| 64 | 77.6 MB | 1.18 s | 11.10 s |
-
-64 个会话下，两类查询每次累计分配约 939 MB 和 1,559 MB，分配量不等于内存峰值。高频词会触发大量候选脱敏，返回条数上限无法避免这部分处理。
-
-### 重复检索的统计口径
-
-- `DuplicateCalls` 按题次统计同名、同 JSON 参数的重复请求，忽略调用 ID 和对象键顺序。不同查询词、不同窗口和隐式默认值不做等价推断。
-- `CallsAfterEvidence` 统计读到目标证据后，模型在后续轮次发起的历史工具调用。同一批并行请求互相看不到结果，不计为拿到证据后继续检索。
-
-两项可以重叠。它们用于分析多次调用的成因，不会阻止模型核对冲突或追查缺失的细节。脚本模型按固定流程执行，提示词调整对真实调用量的影响需要单独测量。
-
-## 可选的真实模型对照
-
-需要设置 `DEEPSEEK_API_KEY`，会向 `deepseek/deepseek-flash` 发送合成任务并产生费用。仅显式传入 `-history-live` 才启用。
-
-```sh
-GOTOOLCHAIN=local go test ./test/historybench -run '^TestHistoryComparison$' -count=1 -v -timeout 100m -args -history-live
-```
-
-两组共 60 题次，每题次最多 4 次模型调用，每次输出上限 512 tokens，每题次超时 90 秒。超出调用预算计为失败并记录在 `BudgetExceeded`。答案去除首尾空白后精确比较。输出包含答对数、证据命中数、工具和模型调用次数、无关题工具调用数、token 用量、SDK 估算成本、搜索耗时 P95 和两组平均耗时差。脚本模型的 token 和成本字段没有参考价值。
+`TestHistoryToolRoundTrip` 使用搜索结果中的 ID 回读压缩前的记录，核对命令、输出、用户更正和分支可见性。另有用例覆盖并发追加和相似会话干扰。`BenchmarkHistoryScan` 和 `BenchmarkHistoryScale` 只测 JSONL 扫描，计时不含造数。

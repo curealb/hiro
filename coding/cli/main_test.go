@@ -208,8 +208,6 @@ func TestResolveBuildIdentity(t *testing.T) {
 
 func TestDetailedVersionStringIncludesPigAndUpstreamVersions(t *testing.T) {
 	got := detailedVersionString()
-	// test/evals/harnesses.toml reads PiG's own version from the last word of
-	// the first line of `pig version`.
 	if first, _, _ := strings.Cut(got, "\n"); first != "pig: "+PigVersion {
 		t.Fatalf("detailedVersionString() first line = %q, want %q", first, "pig: "+PigVersion)
 	}

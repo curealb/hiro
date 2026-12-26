@@ -36,10 +36,6 @@ type Options struct {
 	Runtime  Runtime
 	UI       UI
 	Search   toolcatalog.MatchFunc
-	// Optional hooks for this session's model-issued calls and turn completion.
-	BeforeToolCall agent.BeforeToolCallHook
-	AfterToolCall  agent.AfterToolCallHook
-	FinishTurn     agent.FinishTurn
 }
 
 type Message struct {
@@ -116,7 +112,7 @@ func New(opts Options) (*Session, error) {
 		}
 		s.agent, err = agent.NewAgent(agent.AgentOptions{
 			Model: opts.Model, ThinkingLevel: opts.Thinking, SessionID: s.ID, MaxTurns: 24, SystemPrompt: systemPrompt,
-			TransformContext: s.projectContext, FinishTurn: opts.FinishTurn,
+			TransformContext: s.projectContext,
 			StreamFn: func(ctx context.Context, model *ai.Model, transcript ai.TranscriptContext, options ai.StreamOptions) (*ai.AssistantMessageEventStream, error) {
 				if !s.consented {
 					return nil, errors.New("analysis model consent required")
@@ -128,12 +124,6 @@ func New(opts Options) (*Session, error) {
 		if err != nil {
 			ws.Close()
 			return nil, err
-		}
-		if opts.BeforeToolCall != nil {
-			s.agent.AddBeforeToolCallHook(opts.BeforeToolCall)
-		}
-		if opts.AfterToolCall != nil {
-			s.agent.AddAfterToolCallHook(opts.AfterToolCall)
 		}
 	}
 	s.setTools(opts.Config)
