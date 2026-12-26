@@ -15,6 +15,7 @@ import (
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/internal/analysis"
+	"github.com/Pi-in-Go/PiG/internal/toolcatalog"
 )
 
 type Runtime interface {
@@ -34,6 +35,7 @@ type Options struct {
 	Thinking ai.ModelThinkingLevel
 	Runtime  Runtime
 	UI       UI
+	Search   toolcatalog.MatchFunc
 	// Optional hooks for this session's model-issued calls and turn completion.
 	BeforeToolCall agent.BeforeToolCallHook
 	AfterToolCall  agent.AfterToolCallHook
@@ -65,6 +67,7 @@ type Session struct {
 	ui        UI
 	model     *ai.Model
 	runtime   Runtime
+	search    toolcatalog.MatchFunc
 	thinking  ai.ModelThinkingLevel
 	agent     *agent.Agent
 	team      agentTeam
@@ -99,7 +102,7 @@ func New(opts Options) (*Session, error) {
 	s := &Session{
 		State:     State{ID: rand.Text(), Root: ws.Samples.Name(), Reports: ws.Reports.Name(), Messages: []Message{}},
 		workspace: ws, skills: opts.Skills, ui: opts.UI, model: opts.Model, runtime: opts.Runtime, thinking: opts.Thinking,
-		slots: make(chan struct{}, opts.Config.Sandbox.MaxConcurrency),
+		search: opts.Search, slots: make(chan struct{}, opts.Config.Sandbox.MaxConcurrency),
 	}
 	if opts.Model != nil && opts.Runtime != nil {
 		s.Model = opts.Model.ProviderMeta.ProviderID + "/" + opts.Model.ID
@@ -145,7 +148,7 @@ func (s *Session) Close() error {
 // their original sandbox, workspace and external connections.
 func (s *Session) Configure(cfg analysis.Config) error {
 	next := s.Config
-	next.Tools, next.Skills = cfg.Tools, cfg.Skills
+	next.Tools, next.Skills, next.ToolSearch = cfg.Tools, cfg.Skills, cfg.ToolSearch
 	if cfg.Agents.MaxAgents != 0 {
 		next.Agents = cfg.Agents
 	}
@@ -169,7 +172,7 @@ func (s *Session) setTools(cfg analysis.Config) {
 		for _, name := range cfg.Tools {
 			tools = append(tools, tool{s, name})
 		}
-		s.agent.SetTools(tools)
+		s.installTools(s.agent, tools)
 	}
 }
 

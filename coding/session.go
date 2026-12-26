@@ -86,13 +86,15 @@ type Session struct {
 	//
 	// upstream: agent-session.ts _restoredToolNames
 	restoredToolNames []string
-	modelRuntime      *ModelRuntime
-	modelRegistry     *ModelRegistry
-	sessionDir        string
-	noSession         atomic.Bool // whether the installed log has no file: ReplaceInner stores it under mu, /new, /fork and Clone read it without mu
-	scopedModels      sessionScopedModels
-	runnerMu          sync.RWMutex
-	runner            *inproc.Runner // extension runner for event dispatch
+	// PiG can also declare tool_search independently for MCP.
+	restoredCodingSearch bool
+	modelRuntime         *ModelRuntime
+	modelRegistry        *ModelRegistry
+	sessionDir           string
+	noSession            atomic.Bool // whether the installed log has no file: ReplaceInner stores it under mu, /new, /fork and Clone read it without mu
+	scopedModels         sessionScopedModels
+	runnerMu             sync.RWMutex
+	runner               *inproc.Runner // extension runner for event dispatch
 	// sharedRunner is the Runtime- or Clone-source-owned runner this Session borrowed; its owner invalidates it.
 	sharedRunner *inproc.Runner
 	// extensionHost is the extension host of the Runtime that created the Session (Session.ExtensionHost).
@@ -1475,6 +1477,9 @@ func (s *Session) beginModelChangeState(ctx context.Context, m *ai.Model, source
 		s.agent.SetModel(m)
 	}
 	s.modelChangeMu.Unlock()
+	if err := s.refreshCodingSearch(false); err != nil {
+		return nil, err
+	}
 	s.toolRegistryMu.Lock()
 	s.rebuildSystemPrompt(s.ActiveToolNames())
 	s.toolRegistryMu.Unlock()
@@ -1577,6 +1582,8 @@ func (s *Session) ReplaceInner(sess *icodingagent.Session) {
 	s.AbortCompaction()
 	s.AbortBranchSummary()
 	s.installCacheWarmer(sess, nil)
+	// Loadout hooks may call back into the session. Rebind after unlocking.
+	defer func() { _ = s.refreshCodingSearch(true) }()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	defer s.beginReplicatedChange()()

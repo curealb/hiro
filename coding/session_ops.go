@@ -27,7 +27,7 @@ func (s *Session) Fork(entryID string) error {
 		return fmt.Errorf("coding: fork %s: %w", entryID, err)
 	}
 	s.refreshContext()
-	return nil
+	return s.refreshCodingSearch(true)
 }
 
 // ForkToNewSession forks the given user message into a NEW session file

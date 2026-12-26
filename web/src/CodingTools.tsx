@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowUp } from 'lucide-react'
-import { Limits, ServiceNote, Services, Skills, ToolSelection, toggle, type Config } from './Analysis'
+import { Limits, ServiceNote, Services, Skills, ToolLoading, ToolSelection, toggle, type Config } from './Analysis'
 import { request, type Frame, type Model } from './api'
 
 type CodingConfig = Config & {agentTools: string[]; agentModel: string}
@@ -114,6 +114,7 @@ export function CodingTools({state, models, locked, onSkillSent}: {
       }}>
         <ServiceNote coding config={config} />
         <fieldset disabled={disabled}>
+          <ToolLoading value={config.toolSearch} change={toolSearch => setDraft({...config, toolSearch})} />
           <ToolSelection coding config={config} tools={data.tools} change={tools => setDraft({...config,tools})} />
           <Skills config={config.skills} change={skills => setDraft({...config,skills})} />
           <Limits config={config} change={setDraft}>

@@ -95,6 +95,13 @@ func (t tool) Schema() ai.ToolSchema {
 		roles = []string{"general", "explore", "worker", "plan"}
 		spec.description = t.s.codingDescription(t.name, spec.description)
 	}
+	if t.name == "load_skill" && t.s != nil {
+		if len(t.s.Config.Skills.Enabled) == 0 {
+			spec.description = "No Skills are enabled for this session."
+		} else {
+			spec.description += " Enabled IDs: " + strings.Join(t.s.Config.Skills.Enabled, ", ")
+		}
+	}
 	required := strings.Fields(spec.required)
 	if required == nil {
 		required = []string{}

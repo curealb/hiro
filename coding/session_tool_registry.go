@@ -460,6 +460,11 @@ func (r *sessionToolRegistry) refresh(runner *inproc.Runner) error {
 			continue
 		}
 		if index, exists := indexes[name]; exists {
+			// A coding session provides one shared catalog for hiro and PiG.
+			// Only the stock extension is redundant. Respect a user replacement.
+			if isCodingSearch(admitted[index].tool) && entry.registration.SourceInfo.Path == "builtin:tool-search" {
+				continue
+			}
 			admitted[index] = entry
 		} else {
 			indexes[name] = len(admitted)

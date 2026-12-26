@@ -228,12 +228,18 @@ func (s *Session) applyTranscriptTools(messages []agent.AgentMessage, modifiers 
 	defer s.toolRegistryMu.Unlock()
 	s.pendingToolNames = nil
 	s.restoredToolNames = nil
+	s.restoredCodingSearch = false
 	if len(systems) == 0 {
+		if c := s.codingTools.Load(); c != nil && c.search != nil {
+			names := s.restoreDiscoveriesLocked(s.ActiveToolNames(), nil)
+			s.setActiveToolsByName(s.toolRegistry.codingLoadout(names, nil))
+		}
 		return
 	}
 	var names []string
 	for _, tool := range ai.GetCurrentTools(systems) {
 		names = append(names, tool.Name)
+		s.restoredCodingSearch = s.restoredCodingSearch || isCodingSearchSchema(tool)
 	}
 	// The loadout the branch recorded, which the pending tools belong to (upstream: agent-session.ts _restoredToolNames).
 	s.restoredToolNames = icodingagent.ApplyToolModifiers(slices.Clone(names), modifiers)
@@ -248,7 +254,7 @@ func (s *Session) applyTranscriptTools(messages []agent.AgentMessage, modifiers 
 		}
 		if _, builtin := base[name]; builtin {
 			// Explicitly opted-in history tools may be new to a resumed transcript.
-			if _, history := entry.tool.(historyAgentTool); history || isCodingEntry(entry) {
+			if _, history := entry.tool.(historyAgentTool); history || isCodingEntry(entry) && toolActivatesOnRegistration(entry.registration.Definition) {
 				names = append(names, name)
 			}
 			continue
@@ -256,6 +262,13 @@ func (s *Session) applyTranscriptTools(messages []agent.AgentMessage, modifiers 
 		if toolActivatesOnRegistration(entry.registration.Definition) {
 			names = append(names, name)
 		}
+	}
+	if c := s.codingTools.Load(); c != nil && c.search != nil {
+		var learned []string
+		if s.restoredCodingSearch {
+			learned = s.restoredToolNames
+		}
+		names = s.toolRegistry.codingLoadout(names, learned)
 	}
 	names = icodingagent.ApplyToolModifiers(names, modifiers)
 	var pending []string

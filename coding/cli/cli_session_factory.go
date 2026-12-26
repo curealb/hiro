@@ -9,6 +9,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/coding"
 	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/coding/extension/builtin"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/inproc"
 	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
@@ -149,7 +150,7 @@ func (f *cliSessionFactory[S]) create(ctx context.Context, options coding.Create
 	if f.codingTools && start.ToolScope == nil {
 		cfg, cfgErr := session.SettingsManager().GetCodingToolsConfig()
 		if cfgErr == nil {
-			cfgErr = session.ConfigureCodingTools(cfg, nil, nil)
+			cfgErr = session.ConfigureCodingToolsWithSearch(cfg, nil, nil, builtin.ToolMatcher())
 		}
 		if cfgErr != nil {
 			printCLIError("coding tools disabled: %v", cfgErr)

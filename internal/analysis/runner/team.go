@@ -245,10 +245,15 @@ func (s *Session) newMember(id, role, actor string) (*teamMember, error) {
 		}
 		return s.runtime.StreamSimple(ctx, model, transcript.FrozenContext(), options), nil
 	}
+	// Create the transcript before registering capabilities so it never
+	// contains a full set of deferred tool declarations.
+	tools := opts.Tools
+	opts.Tools = nil
 	a, err := agent.NewAgent(opts)
 	if err != nil {
 		return nil, err
 	}
+	s.installTools(a, tools)
 	m.agent = a
 	return m, nil
 }

@@ -241,7 +241,7 @@ func (e *Extension) showTools(ctx context.Context, ui McpUi, s *server) {
 		e.mu.Unlock()
 		if connection != nil {
 			for _, tool := range connection.Tools() {
-				toolExposure := extension.GetMcpToolExposure(s.entry.Config, tool.Name)
+				toolExposure, _ := serverToolExposure(s.entry, tool)
 				description := firstLine(tool.Description)
 				if toolExposure != exposure {
 					description = "[" + string(toolExposure) + "] " + description
@@ -276,7 +276,8 @@ func (e *Extension) chooseExposure(ctx context.Context, ui McpUi, s *server) str
 		}
 		return McpMenu{Title: "Exposure of " + s.entry.Name, Details: details, Items: items, Selected: string(current), ConfirmLabel: "save", CancelLabel: "back"}
 	}, nil)
-	if !ok || choice == string(current) {
+	// Saving the implicit codemode default pins it against server metadata.
+	if !ok || choice == string(s.entry.Config.Exposure) {
 		return ""
 	}
 	return e.SetExposure(s.entry.Name, extension.McpExposure(choice))

@@ -16,6 +16,7 @@ import (
 )
 
 func TestCodingToolsWeb(t *testing.T) {
+	t.Setenv("ENABLE_TOOL_SEARCH", "true")
 	cwd, dir := t.TempDir(), t.TempDir()
 	manager, err := coding.NewInMemorySessionManager(cwd)
 	if err != nil {
@@ -81,6 +82,7 @@ func TestCodingToolsWeb(t *testing.T) {
 	}
 	defaults := state.Defaults.Clone()
 	defaults.Tools = []string{"update_plan"}
+	defaults.ToolSearch = "false"
 	state = request(id, codingToolsRequest{Action: "defaults", Config: defaults}, 200)
 	if !slices.Equal(state.Defaults.Tools, defaults.Tools) || !slices.Contains(state.Active.Tools, "spawn_agent") {
 		t.Fatalf("defaults affected the current session: %+v", state)
@@ -92,10 +94,22 @@ func TestCodingToolsWeb(t *testing.T) {
 		t.Fatal("invalid config replaced the current tools")
 	}
 	cfg.Tools = []string{"load_skill"}
+	cfg.ToolSearch = "true"
 	state = request(id, codingToolsRequest{Action: "configure", Config: cfg}, 200)
 	if !slices.Equal(state.Active.Tools, cfg.Tools) || !slices.Equal(state.Defaults.Tools, defaults.Tools) ||
 		slices.Contains(rt.Session().ActiveToolNames(), "spawn_agent") {
 		t.Fatalf("session override: %+v", state)
+	}
+	if _, err := rt.Session().CodingSkillPrompt("builtin:code-scout", "inspect"); err != nil {
+		t.Fatalf("manual skill unavailable before discovery: %v", err)
+	}
+	if slices.Contains(rt.Session().ActiveToolNames(), "tool_search") {
+		if slices.Contains(rt.Session().ActiveToolNames(), "load_skill") || toggleTool(rt.Session(), "tool_search", false) == nil {
+			t.Fatal("deferred skill leaked or managed discovery was disabled via plugins")
+		}
+	}
+	if state.Active.ToolSearch != "true" || state.Defaults.ToolSearch != "false" {
+		t.Fatal("loading mode override leaked into defaults")
 	}
 	if err := a.switchTo(t.Context(), cwd, ""); err != nil {
 		t.Fatal(err)

@@ -56,7 +56,7 @@ test('ordinary coding agents use a configured model, inherit approval and resume
     const first=last(r).includes('start')
     return [['spawn_agent',{role:'worker',message:first?'first task':'readonly task'}],['wait_agent',{id:first?'agent-1':'agent-2'}]]
   })
-  await h.configure({...h.active,agentModel:'local/worker',agentTools:['read','write','bash']})
+  await h.configure({...h.active,toolSearch:'false',agentModel:'local/worker',agentTools:['read','write','bash']})
   await h.request('prompt',{message:'start private parent note'})
   const pending=await h.wait(s=>s.dialog || !s.busy)
   assert.equal(pending.dialog?.title,'write',JSON.stringify(pending.codingAgents))
@@ -82,10 +82,35 @@ test('ordinary coding agents use a configured model, inherit approval and resume
   assert.deepEqual(names(h.requests.filter(r=>r.model==='worker').at(-1)),[...collaboration,'read'].sort())
 })
 
-test('coding catalog declares all selected tools and respects startup restrictions', async t=>{
+test('coding catalog loads selected tools on the next request and keeps disabled tools out', async t=>{
+  const h=await codingChat(t,r=>{
+    switch(r.messages.filter(m=>m.role==='tool').length) {
+      case 0: return [['tool_search',{query:'select:task_create,task_list,web_search'}]]
+      case 1: return [['task_create',{subject:'check loading'}]]
+      case 2: return [['task_list',{}]]
+      default: return 'finished'
+    }
+  })
+  await h.configure({...h.active,tools:['task_create','task_list']})
+  await h.request('prompt',{message:'check catalog'})
+  const s=await h.wait()
+  assert.equal(s.error,undefined)
+  assert.equal(h.requests.length,4)
+  const first=h.requests[0]
+  const initial=['bash','edit','find','grep','ls','read','tool_search','write']
+  assert.deepEqual(names(first),initial)
+  const search=first.tools.find(t=>t.function.name==='tool_search').function
+  assert.match(search.description,/task_create/)
+  assert.doesNotMatch(search.description,/web_search/)
+  for (const r of h.requests.slice(1)) assert.deepEqual(names(r),[...initial,'task_create','task_list'].sort())
+  assert.match(last(h.requests.at(-1)),/check loading/)
+  assert.equal(s.codingTeam.tasks[0].subject,'check loading')
+})
+
+test('coding catalog declares all selected tools in eager mode and respects startup restrictions', async t=>{
   const h=await codingChat(t,()=> 'done')
   assert.equal(h.tools.length,37)
-  await h.configure({...h.active,tools:h.tools})
+  await h.configure({...h.active,toolSearch:'false',tools:h.tools})
   await h.request('prompt',{message:'catalog'})
   await h.wait()
   assert.deepEqual(names(h.requests[0]),[...h.tools,'bash','read','write','edit','ls','grep','find'].sort())
@@ -138,7 +163,9 @@ test('coding tools refresh after resuming seven-tool history with a strict DeepS
   await act('model',model)
   await act('prompt',{message:'current tools?'})
   const resumed=requests[1]
-  assert.deepEqual(names(resumed),[...native,...active.tools].sort())
+  assert.deepEqual(names(resumed),[...native,'spawn_agent','wait_agent','tool_search'].sort())
+  const search=resumed.tools.find(t=>t.function.name==='tool_search').function
+  for (const name of active.tools) assert.ok(names(resumed).includes(name) || search.description.includes(name), name)
   assert.equal(system(resumed),'Demo custom prompt.\n\nCurrent working directory: '+h.cwd.replaceAll('\\','/'))
   assert.ok(resumed.messages.some(m=>m.role==='assistant' && m.content===stale))
   const notice=/\[hiro tool update\]/
@@ -203,6 +230,7 @@ test('coding context tools consult this conversation and only compact model inpu
     if(r.messages.at(-1).role==='tool') return 'done'
     if(tail.includes('second')) return [['compact_context',{summary:'short note',keepTurns:1}]]
     if(tail.includes('lookup')) return [['search_history',{query:'unique-evidence'}]]
+    if(!names(r).includes('compact_context')) return [['tool_search',{query:'select:compact_context,search_history'}]]
     return 'first reply'
   })
   await h.configure({...h.active,tools:['compact_context','search_history']})
@@ -264,6 +292,7 @@ test('default delegation permits four concurrent agents and forty total model tu
     if (count===0) {
       if (++arrived===4) barrier.resolve(true)
       if (!await barrier.promise) return 'concurrency limit'
+      return [['tool_search',{query:'select:list_agents'}]]
     }
     return count<9?[['list_agents',{}]]:'finished'
   })
@@ -279,5 +308,11 @@ test('default delegation permits four concurrent agents and forty total model tu
     assert.equal(a.result,'finished')
     assert.equal(a.turns,10)
   }
-  assert.equal(h.requests.filter(r=>r.model==='worker').length,40)
+  const workers=h.requests.filter(r=>r.model==='worker')
+  assert.equal(workers.length,40)
+  for (const r of workers.slice(0,4)) {
+    assert.ok(names(r).includes('tool_search'))
+    assert.ok(!names(r).includes('list_agents'))
+  }
+  for (const r of workers.slice(4)) assert.ok(names(r).includes('list_agents'))
 })

@@ -15,6 +15,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/analysis/runner"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/permissions"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
+	"github.com/Pi-in-Go/PiG/internal/toolcatalog"
 )
 
 // codingTools belongs to exactly one parent transcript. Configuration changes
@@ -28,6 +29,8 @@ type codingTools struct {
 	policy    *boundToolPolicy
 	sessionID string
 	notice    codingToolNotice
+	match     toolcatalog.MatchFunc
+	search    *codingSearch
 }
 
 func (s *Session) CodingToolsConfig() analysis.CodingConfig {
@@ -41,7 +44,7 @@ func (s *Session) CodingToolsConfig() analysis.CodingConfig {
 
 func (s *Session) CodingSkillPrompt(id, text string) (string, error) {
 	c := s.codingTools.Load()
-	if c == nil || !slices.Contains(s.ActiveToolNames(), "load_skill") {
+	if c == nil || !c.agentToolActive(s, "load_skill") {
 		return "", errors.New("load_skill is disabled")
 	}
 	return c.run.SkillPrompt(id, text)
@@ -50,13 +53,19 @@ func (s *Session) CodingSkillPrompt(id, text string) (string, error) {
 // ConfigureCodingTools changes the ordinary session only. Never register
 // unselected tools: reload, restore and nested calls must obey the same list.
 func (s *Session) ConfigureCodingTools(cfg analysis.CodingConfig, ui runner.UI, progress func([]runner.MemberInfo)) error {
+	return s.ConfigureCodingToolsWithSearch(cfg, ui, progress, nil)
+}
+
+// ConfigureCodingToolsWithSearch lets the host supply its compiled-in matcher.
+// Embedders that omit built-in extensions keep the original direct loadout.
+func (s *Session) ConfigureCodingToolsWithSearch(cfg analysis.CodingConfig, ui runner.UI, progress func([]runner.MemberInfo), match toolcatalog.MatchFunc) error {
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
 	if !s.IsIdle() {
 		return errors.New("cannot reconfigure tools while a prompt is active")
 	}
-	c := &codingTools{cfg: cfg.Clone(), sessionID: s.ID()}
+	c := &codingTools{match: match, cfg: cfg.Clone(), sessionID: s.ID()}
 	if old := s.codingTools.Load(); old != nil && old.sessionID == c.sessionID {
 		c.notice = old.notice
 	} else {
@@ -107,11 +116,14 @@ func (s *Session) ConfigureCodingTools(cfg analysis.CodingConfig, ui runner.UI, 
 		c.cfg.Tools = slices.DeleteFunc(c.cfg.Tools, func(n string) bool { return n == "apply_patch" })
 	}
 
+	if !r.allowsCodingSearch() {
+		c.match = nil
+	}
 	before := slices.Clone(s.callerHooks.beforeToolCall)
 	before = append(before, s.permissionBeforeToolCallHook, s.editGuardBeforeToolCallHook, c.childGuard(s))
 	after := append(slices.Clone(s.callerHooks.afterToolCall), s.editGuardAfterToolCallHook)
 	c.run = runner.NewCoding(runner.Options{
-		Root: s.CWD(), Config: c.cfg.Config, Runtime: s.ModelRuntime(), UI: ui,
+		Root: s.CWD(), Search: c.match, Config: c.cfg.Config, Runtime: s.ModelRuntime(), UI: ui,
 		Skills: analysis.SkillCatalog{AgentDir: s.services.AgentDir(), ProjectDir: s.CWD()},
 	}, s.agent, runner.CodingOptions{
 		AgentModel: c.cfg.AgentModel, AgentTools: c.cfg.AgentTools,
@@ -130,25 +142,46 @@ func (s *Session) ConfigureCodingTools(cfg analysis.CodingConfig, ui runner.UI, 
 			Definition: def, SourceInfo: syntheticToolSource(tool.Name(), "builtin"),
 		}})
 	}
+	c.search = c.installSearch(s, &r)
 	if err := r.refresh(s.currentRunner()); err != nil {
+		_ = c.run.Close()
 		return err
 	}
-	active := slices.DeleteFunc(s.ActiveToolNames(), func(name string) bool {
-		entry, ok := s.toolRegistry.entry(name)
-		return ok && isCodingEntry(entry)
+	active := s.ActiveToolNames()
+	previous := s.codingTools.Load()
+	// A pre-search transcript contains all definitions. Only restore learned
+	// tools from a branch that actually had a discovery entry.
+	learned := s.pendingToolNames
+	if previous != nil && previous.sessionID == c.sessionID && previous.search != nil {
+		learned = active
+	} else if !s.restoredCodingSearch {
+		learned = nil
+	}
+	active = slices.DeleteFunc(slices.Clone(active), func(name string) bool {
+		e, ok := s.toolRegistry.entry(name)
+		return ok && isCodingEntry(e)
+	})
+	next := r.codingLoadout(active, learned)
+	// Late MCP tools remain pending. Old hiro selections have just been
+	// resolved and must not get another chance on BindExtensions/refresh.
+	managed := analysis.CodingToolNames()
+	s.pendingToolNames = slices.DeleteFunc(s.pendingToolNames, func(n string) bool {
+		return slices.Contains(managed, n)
 	})
 	s.toolRegistry = r
 	s.tools = r.tools()
 	s.refreshPartialArgToolsLocked()
 	old := s.codingTools.Swap(c)
-	s.setActiveToolsByName(append(active, c.cfg.Tools...))
+	s.setActiveToolsByName(next)
 	if old != nil {
 		_ = old.run.Close()
 	}
 	return nil
 }
 
-func isCodingEntry(entry sessionToolEntry) bool { return runner.IsCodingTool(entry.tool) }
+func isCodingEntry(entry sessionToolEntry) bool {
+	return runner.IsCodingTool(entry.tool) || isCodingSearch(entry.tool)
+}
 
 func boundImplementation(t agent.AgentTool) agent.AgentTool {
 	switch b := t.(type) {
@@ -181,8 +214,18 @@ func (c *codingTools) childTools(s *Session) []agent.AgentTool {
 }
 
 func (c *codingTools) agentToolActive(s *Session, name string) bool {
-	return s.codingTools.Load() == c && slices.ContainsFunc(s.agent.Tools(), func(t agent.AgentTool) bool {
-		return t.Name() == name && runner.IsCodingTool(boundImplementation(t))
+	s.toolRegistryMu.RLock()
+	defer s.toolRegistryMu.RUnlock()
+	e, ok := s.toolRegistry.entry(name)
+	if !ok || s.codingTools.Load() != c || !runner.IsCodingTool(e.tool) {
+		return false
+	}
+	// Child and manual actions can use enabled tools before the parent
+	// discovers them, but never a replacement registered under that name.
+	return slices.ContainsFunc(s.agent.Tools(), func(t agent.AgentTool) bool {
+		impl := boundImplementation(t)
+		return t.Name() == name && runner.IsCodingTool(impl) ||
+			e.registration.Definition.Exposure == extension.ToolExposureDeferred && isCodingSearch(impl)
 	})
 }
 
@@ -190,7 +233,10 @@ func (c *codingTools) agentToolActive(s *Session, name string) bool {
 // loadout even in the middle of a parent prompt.
 func (c *codingTools) childGuard(s *Session) agent.BeforeToolCallHook {
 	return func(_ context.Context, _, name string, _ json.RawMessage) agent.ToolCallHookResult {
-		if c.agentToolActive(s, name) {
+		// The runner constructs its own model-only search tool. ChildTools
+		// only passes concrete native file tools, never an extension.
+		ownSearch := name == toolcatalog.Name && c.match != nil && s.codingTools.Load() == c
+		if ownSearch || c.agentToolActive(s, name) {
 			return agent.ToolCallHookResult{}
 		}
 		if s.codingTools.Load() == c && slices.ContainsFunc(c.childTools(s), func(t agent.AgentTool) bool { return t.Name() == name }) {

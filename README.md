@@ -2,7 +2,7 @@
 
 hiro 是基于 [Pi-in-Go/PiG](https://github.com/Pi-in-Go/PiG) 二次开发的编程与逆向分析 Agent，使用 Go 实现。通过终端或浏览器，你可以让多个子代理协作检查项目、修改代码和运行测试，也可以开启独立的只读会话，分析 ELF、PE、反编译文本和日志。
 
-[快速开始](#快速开始) · [只读分析](#本地只读分析) · [子代理协作](#编程工具与子代理) · [权限与沙箱](#权限和计划模式) · [浏览器界面](#浏览器界面) · [核心架构](#核心架构) · [测试与验收](#运行测试与静态检查) · [AgentRE-Bench 测评](docs/development/agentre-comparison.md)
+[快速开始](#快速开始) · [只读分析](#本地只读分析) · [按需加载](#工具按需加载) · [子代理协作](#编程工具与子代理) · [权限与沙箱](#权限和计划模式) · [浏览器界面](#浏览器界面) · [核心架构](#核心架构) · [测试与验收](#运行测试与静态检查) · [AgentRE-Bench 测评](docs/development/agentre-comparison.md)
 
 | 场景 | 普通编程会话 | 只读分析会话 |
 | --- | --- | --- |
@@ -204,7 +204,31 @@ GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
 
 普通会话复用[工具清单](#工具清单)里的 37 个额外工具，另外 4 个同名文件工具沿用原生实现。默认开启 12 个协作工具和 `update_plan`、`request_user_input`、`load_skill`。只需在已有的普通会话中启用所需工具，无需启动分析会话。
 
-普通模式按当前可用工具生成提示摘要。恢复旧会话或增减工具后，hiro 会在下一次模型请求中附上最新工具清单，避免模型沿用历史回答。清单不会写入聊天记录。使用 strict Purge 时，自定义系统提示词保持原样，模型仍能从工具定义中看到用法和并行派发示例。
+### 工具按需加载
+
+编程和分析会话默认按需加载。启用工具决定可用范围，加载方式决定何时把参数定义发给模型。普通编程保留已选原生工具、`spawn_agent` 和 `wait_agent`。独立分析还保留基础样本查看、产物读取与报告保存工具。只有存在可延迟工具时才需要额外的搜索入口。每个子代理独立加载，仍受角色、深度和父会话选择限制。
+
+例如让模型创建共享任务并回读。它先从 `tool_search` 的名称清单选择工具，传入 `{"query":"select:task_create,task_list"}`，下一次模型请求带上两个工具的完整定义，再分别执行创建和回读。也可按单个名称、关键词、`+必需词` 或 `mcp__服务名` 前缀搜索。默认最多返回 5 项，可用 `max_results` 调整，也兼容 `limit`。搜索只加载定义，执行时仍检查权限、沙箱和必要的用户确认。
+
+在「设置 → 编程工具」和「设置 → 分析」分别修改全局默认值。在插件页的编程工具或分析会话配置中临时覆盖。对应用户 `settings.json` 的 `codingTools.toolSearch`、`analysis.toolSearch`，均为字符串。
+
+| 值 | 行为 |
+| --- | --- |
+| `""` 或省略 | 跟随环境变量 `ENABLE_TOOL_SEARCH`，环境未设置时按需加载 |
+| `"true"` 或 `"auto:0"` | 总是按需加载可延迟工具 |
+| `"false"` 或 `"auto:100"` | 直接声明已启用的 hiro 工具 |
+| `"auto"` 或 `"auto:N"` | 工具名称、说明和参数总字节数按约 4 字节一个 token 估算。达到模型窗口的 N% 时启用，默认 10%，未知窗口时直接声明 |
+
+```bash
+ENABLE_TOOL_SEARCH=auto:5 ./bin/hiro
+./bin/hiro --tools read,tool_search,task_create,task_list -p '创建一条标题为 verify 的任务，再列出任务'
+```
+
+- 严格的 `--tools` 白名单要包含 `tool_search` 才能搜索。省略它、显式排除它、同名自定义实现占用入口或构建时裁剪搜索模块，都会让选中的 hiro 工具直接声明。`--no-extensions` 仍可使用 hiro 自身的发现入口。纯 RPC 与自定义 Piglet 保留各自的工具配置。
+- 重新打开编程会话时恢复已加载且仍允许的工具。旧版全量声明不会被当作搜索记录。搜索结果和工具定义可在自定义系统提示词下使用。手动调用 Skill 保持独立，搜索 `load_skill` 不会发送 Skill 正文。
+- 普通编程会话的 MCP 仍按服务和单工具的 `exposure` 配置运行。未显式配置时，服务器可以通过 `_meta["anthropic/alwaysLoad"] = true` 请求常驻，异步连接完成后才可用。独立分析只提供受控的 MCP 资源读取。
+
+详见[接入审查和验收记录](docs/development/integration-review.md)。
 
 ### 子代理通信与共享任务
 
@@ -433,16 +457,16 @@ ssh -N -L 3080:127.0.0.1:3080 user@host
 | 普通会话 | [`coding.Session.Prompt`](coding/session_prompt.go) 准备请求，处理[上下文预检](coding/session_preflight.go)和[失败恢复](coding/session_recovery.go) |
 | 分析会话 | [CLI](coding/cli/analysis_mode.go) 和 [Web](internal/webui/analysis.go) 共用 [`runner.Session`](internal/analysis/runner/session.go) 和[工具注册表](internal/analysis/runner/tools.go)。离线 `--tool` 直接走 `Session.Local` |
 | 模型与工具循环 | [`Agent.runLoop`](agent/agent_loop.go) 通过[流式接口](agent/stream_fn.go)请求[模型提供商](ai/)，收到工具调用后[调度执行](agent/tool_execution.go)，再将结果交给模型 |
-| 普通会话工具调用 | 调用前检查权限、[计划模式](coding/session_plan_mode.go)和[文件状态](coding/session_edit_guard.go)，调用后刷新缓存。Web 端按最终参数[绑定工具](coding/session_workspace.go)并[隔离 Bash](internal/codingagent/sandbox/workspace.go) |
+| 普通会话工具调用 | 按[会话配置](coding/session_coding_tools.go)和[搜索结果](coding/session_coding_search.go)声明工具。Web 端按实际实现和最终参数[绑定权限](coding/session_workspace.go)并[隔离 Bash](internal/codingagent/sandbox/workspace.go) |
 | 编程工具与协作 | [普通会话注册和权限](coding/session_coding_tools.go)与[分析会话](internal/analysis/runner/session.go)分别配置，共用[子代理调度](internal/analysis/runner/team.go)和[后台分析任务](internal/analysis/runner/jobs.go) |
 | 回合结束 | 取消本轮未结束的子任务。普通会话可在后台[更新记忆](coding/session_memory_hooks.go) |
 
-以并行读取文件为例，普通会话在 [ConfigureCodingTools](coding/session_coding_tools.go) 注册协作工具。[newMember](internal/analysis/runner/team.go) 为成员分配独立上下文并限制工具，`launch` 启动任务。成员通过[收件箱](internal/analysis/runner/team_mail.go)交换消息，在[任务板](internal/analysis/runner/team_tasks.go)领取任务。主代理用 `wait_agent` 收集结果，Web 通过[事件流](internal/webui/feed.go)展示[本轮成员和历史](web/src/Chat.tsx)。
+以并行读取文件为例，普通会话在 [ConfigureCodingToolsWithSearch](coding/session_coding_tools.go) 注册协作工具。[newMember](internal/analysis/runner/team.go) 为成员分配独立上下文并限制工具，`launch` 启动任务。成员通过[收件箱](internal/analysis/runner/team_mail.go)交换消息，在[任务板](internal/analysis/runner/team_tasks.go)领取任务。主代理用 `wait_agent` 收集结果，Web 通过[事件流](internal/webui/feed.go)展示[本轮成员和历史](web/src/Chat.tsx)。
 
 <details>
 <summary>内核机制与源码索引</summary>
 
-下表中的 SDK 子代理工具和沙箱管理器是独立接口。排查 `spawn_agent` 请看[团队调度](internal/analysis/runner/team.go)，排查 Web「工作区内修改」请看[工作区权限绑定](coding/session_workspace.go)。
+下表中的 SDK 子代理工具和沙箱管理器是独立接口。编辑保护和计划文件审批也需要宿主显式装配。Web 的计划模式使用只读权限策略。排查 `spawn_agent` 请看[团队调度](internal/analysis/runner/team.go)，排查 Web「工作区内修改」请看[工作区权限绑定](coding/session_workspace.go)。
 
 | 模块 | 关键行为 | 源码 |
 | --- | --- | --- |
@@ -453,8 +477,8 @@ ssh -N -L 3080:127.0.0.1:3080 user@host
 | SDK 子代理工具 | 内置 `general-purpose`、`explore`、`plan`。支持用户和项目级 Markdown 角色、工具访问控制、递归限制、异步通知和独立用量统计 | [角色](internal/codingagent/subagent/) · [调度](coding/session_subagent.go) |
 | SDK 沙箱管理器 | Linux bubblewrap 隔离命名空间，只读根目录、可写工作区、敏感目录遮蔽、域名白名单代理和违规日志 | [沙箱](internal/codingagent/sandbox/) · [会话接入](coding/session_sandbox.go) |
 | 权限审批 | `Tool` 和 `Tool(pattern)` 规则按 Deny → Ask → Allow 判定，支持会话白名单和沙箱联动 | [规则](internal/codingagent/permissions/) · [审批](coding/session_permissions.go) |
-| 计划模式 | `enter_plan_mode` 和 `exit_plan_mode` 管理切换，计划写入 `<AgentDir>/plans/<sessionID>.md`，退出需审批 | [状态](internal/codingagent/planmode/) · [工具](internal/codingagent/tools/plan_mode.go) |
-| 编辑保护 | `FileStateCache` 校验先读后改和外部修改，`FileHistory` 保存编辑前快照并支持按检查点回滚 | [文件状态](internal/codingagent/editguard/) · [会话接入](coding/session_edit_guard.go) |
+| SDK 计划模式 | `enter_plan_mode` 和 `exit_plan_mode` 管理切换，计划写入 `<AgentDir>/plans/<sessionID>.md`，退出需审批 | [状态](internal/codingagent/planmode/) · [工具](internal/codingagent/tools/plan_mode.go) |
+| SDK 编辑保护 | `FileStateCache` 校验先读后改和外部修改，`FileHistory` 保存编辑前快照并支持按检查点回滚 | [文件状态](internal/codingagent/editguard/) · [会话接入](coding/session_edit_guard.go) |
 | 扩展与 MCP | 内置扩展、子进程扩展宿主、MCP 客户端和基于 wazero 的 QuickJS 执行环境 | [扩展](coding/extension/) · [MCP](mcp/) · [适配](coding/mcpext/) · [Code Mode](codemode/) |
 | 只读分析 | 独立配置、样本读取、固定分析器、按需加载技能和报告修订 | [配置](internal/analysis/config.go) · [分析器](internal/analysis/inspect/) · [Skills](internal/analysis/skills.go) · [报告](internal/analysis/runner/report_patch.go) |
 

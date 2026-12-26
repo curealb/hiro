@@ -685,8 +685,8 @@ func (c *mcpCLI) report(ctx context.Context, entry McpServerEntry, credentials *
 	report.state = string(connection.State())
 	for _, tool := range connection.Tools() {
 		report.tools = append(report.tools, tool.Name)
-		if exposure := string(extension.GetMcpToolExposure(config, tool.Name)); exposure != report.exposure {
-			report.toolExposure = append(report.toolExposure, [2]string{tool.Name, exposure})
+		if exposure, _ := serverToolExposure(entry, tool); string(exposure) != report.exposure {
+			report.toolExposure = append(report.toolExposure, [2]string{tool.Name, string(exposure)})
 		}
 	}
 	report.resources = connection.HasResources()

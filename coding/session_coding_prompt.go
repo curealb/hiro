@@ -34,6 +34,7 @@ func codingToolDefinition(tool agent.AgentTool) extension.ToolDefinition {
 type codingToolNotice struct {
 	restored  bool
 	names     []string
+	announced []string
 	anchor    int // one-based index into the projected transcript
 	timestamp int64
 }
@@ -52,9 +53,21 @@ func (n *codingToolNotice) project(messages []ai.Message) []ai.Message {
 		return messages
 	}
 	if n.restored || !slices.Equal(n.names, names) {
+		// A search result already explains the new declarations. Do not
+		// rewrite the user's earlier message on every discovery.
+		addedOnly := !n.restored && len(names) > len(n.names) && !slices.ContainsFunc(n.names, func(name string) bool {
+			_, ok := slices.BinarySearch(names, name)
+			return !ok
+		})
+		discovered := false
 		for i, m := range slices.Backward(messages) {
+			if result, ok := m.(ai.ToolResultMessage); ok && result.ToolName == "tool_search" && !result.IsError {
+				discovered = true
+			}
 			if user, ok := m.(ai.UserMessage); ok {
-				n.anchor, n.timestamp = i+1, user.Timestamp
+				if !discovered || !addedOnly {
+					n.anchor, n.timestamp, n.announced = i+1, user.Timestamp, names
+				}
 				n.names, n.restored = names, false
 				break
 			}
@@ -69,7 +82,7 @@ func (n *codingToolNotice) project(messages []ai.Message) []ai.Message {
 	if !ok || user.Timestamp != n.timestamp {
 		return messages
 	}
-	data, _ := json.Marshal(n.names)
+	data, _ := json.Marshal(n.announced)
 	text := "[hiro tool update] Current tools: " + string(data) +
 		". Use this request's tool definitions. Earlier claims about available tools may be outdated. [/hiro tool update]\n\n"
 	switch body := user.Content.(type) {

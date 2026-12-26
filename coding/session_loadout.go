@@ -145,6 +145,9 @@ func (s *Session) applyToolLoadout(names []string) []agent.AgentTool {
 	s.loadout.hiddenOrder.Store(&hiddenOrder)
 	result := make([]agent.AgentTool, len(plan.tools))
 	for i, tool := range plan.tools {
+		if isCodingSearch(tool) {
+			tool = s.bindCodingSearchLocked()
+		}
 		if description, ok := descriptions[tool.Name()]; ok {
 			result[i] = s.bindTool(tool, description)
 		} else {

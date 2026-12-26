@@ -248,8 +248,8 @@ func LoadMcpConfig(options LoadOptions) LoadedMcpConfig {
 	return loaded
 }
 
-// McpServerConfigPatch is the settings `/mcp` changes. `Enabled: true` and
-// `Exposure: codemode` are the defaults and remove the key.
+// McpServerConfigPatch holds the settings `/mcp` changes. UpdateMcpServerConfig
+// omits defaults on ordinary servers. The manager persists explicit exposure.
 type McpServerConfigPatch struct {
 	Enabled  *bool
 	Exposure extension.McpExposure
@@ -265,6 +265,10 @@ func UpdateMcpServerConfig(path, name string, patch McpServerConfigPatch, option
 	if len(options) > 0 {
 		option = options[0]
 	}
+	return updateMcpServerConfig(path, name, patch, option, false)
+}
+
+func updateMcpServerConfig(path, name string, patch McpServerConfigPatch, option UpdateMcpServerConfigOptions, keepExposure bool) error {
 	return editMcpServers(path, func(servers, parsed *orderedjson.Object) (bool, error) {
 		var server *orderedjson.Object
 		present := false
@@ -297,7 +301,7 @@ func UpdateMcpServerConfig(path, name string, patch McpServerConfigPatch, option
 			}
 		}
 		if patch.Exposure != "" {
-			if patch.Exposure == extension.McpExposureCodemode && !keepDefaults {
+			if patch.Exposure == extension.McpExposureCodemode && !keepDefaults && !keepExposure {
 				server.Delete("exposure")
 			} else {
 				_ = server.SetValue("exposure", string(patch.Exposure))

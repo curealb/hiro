@@ -83,9 +83,9 @@ func describePlugins(s *coding.Session) catalog {
 	}
 	active := s.ActiveToolNames()
 	var scope extension.ToolScope
-	managed := analysis.CodingToolNames()
+	managed := append(analysis.CodingToolNames(), "tool_search")
 	for _, tool := range s.GetAllTools() {
-		if tool.Exposure == extension.ToolExposureHidden || tool.SourceInfo.Source == "builtin" && slices.Contains(managed, tool.Name) {
+		if tool.Exposure == extension.ToolExposureHidden || managedCodingTool(tool) && slices.Contains(managed, tool.Name) {
 			continue
 		}
 		class, _ := scope.KindOf(tool)
@@ -127,11 +127,15 @@ func (a *app) completeCommand(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, items[:min(len(items), 80)])
 }
 
+func managedCodingTool(tool extension.ToolInfo) bool {
+	return tool.SourceInfo.Source == "builtin" && (tool.Name != "tool_search" || tool.SourceInfo.Path == "builtin:tool_search")
+}
+
 func toggleTool(s *coding.Session, name string, enabled bool) error {
 	// Related tools must be changed together via the validated configuration.
-	if slices.Contains(analysis.CodingToolNames(), name) {
+	if name == "tool_search" || slices.Contains(analysis.CodingToolNames(), name) {
 		for _, tool := range s.GetAllTools() {
-			if tool.Name == name && tool.SourceInfo.Source == "builtin" {
+			if tool.Name == name && managedCodingTool(tool) {
 				return errors.New("请在编程工具面板调整此工具")
 			}
 		}

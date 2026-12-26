@@ -8,6 +8,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/coding"
 	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/coding/extension/builtin"
 	"github.com/Pi-in-Go/PiG/internal/analysis"
 	"github.com/Pi-in-Go/PiG/internal/analysis/runner"
 )
@@ -149,6 +150,7 @@ func (a *app) runAnalysis(ctx context.Context, s *coding.Session, in analysisReq
 			return errors.New("请先选择可用模型")
 		}
 		a.analysis, err = runner.New(runner.Options{
+			Search: builtin.ToolMatcher(),
 			Config: cfg, Root: root, Skills: analysis.SkillCatalog{AgentDir: a.agentDir, ProjectDir: s.CWD()},
 			Model: s.Model(), Runtime: s.ModelRuntime(), Thinking: s.ThinkingLevel(),
 			UI: teamUI{analysisUI: analysisUI{&browserUI{app: a, session: s}}, progress: func(update runner.TeamSnapshot) {

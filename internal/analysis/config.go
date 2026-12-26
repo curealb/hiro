@@ -8,18 +8,21 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/Pi-in-Go/PiG/internal/toolcatalog"
 )
 
 // Config contains user defaults for a new analysis session. Selecting the
 // mode and sample directory is a session action, never a settings side effect.
 type Config struct {
-	Read     ReadConfig     `json:"read"`
-	Sandbox  SandboxConfig  `json:"sandbox"`
-	Results  ResultConfig   `json:"results"`
-	Tools    []string       `json:"tools"`
-	Skills   SkillConfig    `json:"skills"`
-	Agents   AgentConfig    `json:"agents"`
-	External ExternalConfig `json:"external"`
+	Read       ReadConfig     `json:"read"`
+	Sandbox    SandboxConfig  `json:"sandbox"`
+	Results    ResultConfig   `json:"results"`
+	Tools      []string       `json:"tools"`
+	ToolSearch string         `json:"toolSearch"`
+	Skills     SkillConfig    `json:"skills"`
+	Agents     AgentConfig    `json:"agents"`
+	External   ExternalConfig `json:"external"`
 }
 
 type AgentConfig struct {
@@ -133,6 +136,9 @@ func DefaultConfig() Config {
 
 // Validate checks a complete configuration before it is used or persisted.
 func (c Config) Validate() error {
+	if !toolcatalog.ValidMode(c.ToolSearch) {
+		return fmt.Errorf("toolSearch must be empty, true, false, auto or auto:0-100")
+	}
 	if c.Results.BatchTokenBudget < 1 {
 		return fmt.Errorf("analysis.results.batchTokenBudget must be positive")
 	}

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -37,8 +38,9 @@ import (
 // of the same name. Connections run in the background: the first prompt waits
 // only for servers with `direct` tools, and codemode scripts, `tool_search`,
 // and the resource tools wait for the servers they need when they run. Tools
-// are registered as `mcp__<server>__<tool>`. By default
-// (`"exposure": "codemode"`) the tools are only callable from codemode scripts,
+// are registered as `mcp__<server>__<tool>`. A tool can request direct exposure
+// with _meta["anthropic/alwaysLoad"] when neither server nor tool exposure is
+// configured. Otherwise the default exposure is codemode,
 // which keeps MCP tools out of the model's tool declarations and the codemode
 // description: scripts find the tools with `searchTools()` and the server
 // instructions with `describeNamespace()`. The codemode tool is activated for
@@ -206,10 +208,30 @@ func configuredExposures(entry McpServerEntry) map[extension.McpExposure]bool {
 	return exposures
 }
 
-// isDemoted reports whether a tool configured `direct` has parameter names providers reject. Declared, it would make
-// every request fail, so it gets tool exposure `codemode`: callable from scripts, never declared, not even by tool_search.
+// serverToolExposure resolves a listed tool without changing the server config
+// or delaying startup. Only the fallback changes, so exact and wildcard rules
+// (including explicit codemode) still win. JSON v2 matches the key exactly.
+func serverToolExposure(entry McpServerEntry, tool mcp.Tool) (exposure extension.McpExposure, demoted bool) {
+	config := entry.Config
+	if config.Exposure == "" && len(tool.Meta) != 0 {
+		var meta struct {
+			AlwaysLoad bool `json:"anthropic/alwaysLoad"`
+		}
+		if jsonv2.Unmarshal(tool.Meta, &meta) == nil && meta.AlwaysLoad {
+			config.Exposure = extension.McpExposureDirect
+		}
+	}
+	exposure = extension.GetMcpToolExposure(config, tool.Name)
+	if exposure == extension.McpExposureDirect && !mcp.IsMcpInputSchemaDeclarable(tool.InputSchema) {
+		// A rejected parameter name would invalidate every provider request.
+		return extension.McpExposureCodemode, true
+	}
+	return exposure, false
+}
+
 func isDemoted(entry McpServerEntry, tool mcp.Tool) bool {
-	return extension.GetMcpToolExposure(entry.Config, tool.Name) == extension.McpExposureDirect && !mcp.IsMcpInputSchemaDeclarable(tool.InputSchema)
+	_, demoted := serverToolExposure(entry, tool)
+	return demoted
 }
 
 // hasDirectTools reports whether some of the server's tools are declared to the model, so the first prompt waits for them.
@@ -640,8 +662,9 @@ func (e *Extension) registerTools(connection *Connection) {
 	}
 	var register []extension.ToolDefinition
 	for _, tool := range connection.Tools() {
-		toolExposure := ToToolExposure(extension.GetMcpToolExposure(entry.Config, tool.Name))
-		if isDemoted(entry, tool) {
+		exposure, demoted := serverToolExposure(entry, tool)
+		toolExposure := ToToolExposure(exposure)
+		if demoted {
 			toolExposure = extension.ToolExposureCodemode
 		}
 		definition := CreateMcpToolDefinition(McpToolOptions{
@@ -1210,7 +1233,8 @@ func (e *Extension) saveConfig(s *server, patch McpServerConfigPatch, inProject 
 				if entry.Override != "" {
 					return UpdateMcpServerConfig(entry.Override, entry.Name, patch, UpdateMcpServerConfigOptions{Override: true})
 				}
-				return UpdateMcpServerConfig(entry.Source, entry.Name, patch, UpdateMcpServerConfigOptions{})
+				// An explicit /mcp choice must still override alwaysLoad after restart.
+				return updateMcpServerConfig(entry.Source, entry.Name, patch, UpdateMcpServerConfigOptions{}, true)
 			}
 		}
 		if err := update(entry, patch); err != nil {

@@ -18,6 +18,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding"
+	"github.com/Pi-in-Go/PiG/coding/extension/builtin"
 	"github.com/Pi-in-Go/PiG/internal/analysis"
 	"github.com/Pi-in-Go/PiG/internal/analysis/runner"
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
@@ -168,7 +169,8 @@ func (a analysisArgs) run(ctx context.Context, cwd string, ui *analysisConsole) 
 		return err
 	}
 	opts := runner.Options{
-		Root: a.root, Config: cfg, UI: ui,
+		Search: builtin.ToolMatcher(),
+		Root:   a.root, Config: cfg, UI: ui,
 		Skills: analysis.SkillCatalog{AgentDir: dir, ProjectDir: cwd},
 	}
 	// The offline path never opens credentials, creates a model runtime or

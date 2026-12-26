@@ -48,6 +48,28 @@ func (s *Session) SetBoundPermissions(ctx context.Context, mode permissions.Mode
 	return nil
 }
 
+// Only these concrete local tools can inherit the engine's read and edit
+// defaults. Extensions, including deferred ones, can reuse any of their names.
+func nativeFileOrPlanTool(tool agent.AgentTool) bool {
+	switch t := tool.(type) {
+	case *tools.ReadTool:
+		return t.Operations == nil
+	case *tools.GrepTool:
+		return t.Operations == nil
+	case *tools.FindTool:
+		return t.Operations == nil
+	case *tools.LsTool:
+		return t.Operations == nil
+	case *tools.EditTool:
+		return t.Operations == nil
+	case *tools.WriteTool:
+		return t.Operations == nil
+	case historyAgentTool, *tools.EnterPlanModeTool, *tools.ExitPlanModeTool:
+		return true
+	}
+	return false
+}
+
 // BindExecution runs on the exact tool chosen by the loop, including after
 // a registry reload or a nested call. Never infer isolation from a tool name.
 func (t *sessionBoundTool) BindExecution(ctx context.Context, id string, args json.RawMessage) (agent.AgentTool, error) {
@@ -57,7 +79,8 @@ func (t *sessionBoundTool) BindExecution(ctx context.Context, id string, args js
 	}
 	req := permissions.Request{
 		ToolCallID: id, ToolName: t.Name(), Subject: extractToolPermissionSubject(t.Name(), args),
-		GuardedBuiltin: runner.IsCodingTool(t.AgentTool) && t.Name() != "save_report" && t.Name() != "apply_patch",
+		CustomImplementation: !nativeFileOrPlanTool(t.AgentTool),
+		GuardedBuiltin:       isCodingSearch(t.AgentTool) || runner.IsCodingTool(t.AgentTool) && t.Name() != "save_report" && t.Name() != "apply_patch",
 	}
 	bound := *t
 	if p.workspace != nil {

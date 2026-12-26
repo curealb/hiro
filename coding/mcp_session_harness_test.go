@@ -229,6 +229,7 @@ func (u *mcpTestUI) Input(ctx context.Context, title, placeholder string, _ exte
 }
 
 type mcpSessionOptions struct {
+	defaultTools bool
 	// builtInTools are the tools active at the start (upstream initialActiveToolNames). The MCP extension activates codemode or tool_search.
 	builtInTools       []string
 	extensions         []extension.Extension
@@ -342,7 +343,8 @@ func newMCPSession(t *testing.T, exposure extension.McpExposure, listTools func(
 	}
 	extensions = append(extensions, loadMcpBuiltin(t, runtime, "mcp", options))
 	harness := harnessOptions{tools: []agent.AgentTool{}, extensions: extensions, runtime: runtime, allowedTools: opts.allowedTools, excludedTools: opts.excludedTools, sessionManager: opts.sessionManager}
-	if opts.allowedTools != nil {
+	if opts.allowedTools != nil || opts.defaultTools {
+		harness.defaultTools = opts.defaultTools
 		harness.tools = nil
 	}
 	s.recoveryHarness = newBoundaryHarness(t, harness, responses...)

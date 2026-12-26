@@ -30,12 +30,15 @@ func isSearchable(exposure extension.ToolExposure) bool {
 	return exposure == extension.ToolExposureCodemode || exposure == extension.ToolExposureDeferred
 }
 
-type resultTool struct{ name, description string }
-
 // searchAndLoad ranks the searchable tools that are not active yet and activates the matches, so the next model call
 // declares them. Activation is recorded in the transcript like any tool change.
-func searchAndLoad(tc *extension.Context, query string, limit int) []resultTool {
+func searchAndLoad(tc *extension.Context, query string, limit int) []extension.ToolInfo {
 	active := tc.GetActiveTools()
+	// Repeating an exact request must not activate a different, similarly named tool.
+	query = jsstring.Trim(query)
+	if slices.ContainsFunc(active, func(name string) bool { return strings.EqualFold(name, query) }) {
+		return nil
+	}
 	var candidates []extension.ToolInfo
 	// A tool whose parameter names providers reject (an MCP tool moved off `direct`) would fail every request.
 	for _, tool := range tc.GetAllTools() {
@@ -43,29 +46,20 @@ func searchAndLoad(tc *extension.Context, query string, limit int) []resultTool 
 			candidates = append(candidates, tool)
 		}
 	}
-	documents := make([]Document, len(candidates))
-	for i, tool := range candidates {
-		documents[i] = CreateDocument(tool, tool.Namespace)
-	}
-	matches := NewBm25Ranker().Rank(query, documents, limit)
+	matches := Search(query, candidates, limit)
 	if len(matches) > 0 {
 		next := slices.Clone(active)
 		for _, match := range matches {
 			next = append(next, match.Name)
 		}
 		tc.SetActiveTools(next)
+		// The host can reject names or change its registry while the search runs.
+		confirmed := tc.GetActiveTools()
+		matches = slices.DeleteFunc(matches, func(tool extension.ToolInfo) bool {
+			return !slices.Contains(confirmed, tool.Name)
+		})
 	}
-	found := make([]resultTool, len(matches))
-	for i, match := range matches {
-		found[i].name = match.Name
-		for _, candidate := range candidates {
-			if candidate.Name == match.Name {
-				found[i].description = candidate.Description
-				break
-			}
-		}
-	}
-	return found
+	return matches
 }
 
 // Definition is the tool definition of `tool_search`, without the registration flag: Extension registers it inactive.
@@ -101,7 +95,7 @@ func Definition() extension.ToolDefinition {
 			if limit != math.Trunc(limit) || limit <= 0 {
 				return extension.AgentToolResult{}, errors.New("limit must be a positive integer")
 			}
-			var found []resultTool
+			var found []extension.ToolInfo
 			if tc := extension.FromContext(ctx); tc != nil {
 				found = searchAndLoad(tc, input.Query, LimitOf(limit))
 			}
@@ -109,8 +103,8 @@ func Definition() extension.ToolDefinition {
 			if len(found) > 0 {
 				lines := make([]string, len(found))
 				for i, tool := range found {
-					first, _, _ := strings.Cut(strings.ReplaceAll(jsstring.Trim(tool.description), "\r\n", "\n"), "\n")
-					lines[i] = "- " + tool.name + ": " + first
+					first, _, _ := strings.Cut(strings.ReplaceAll(jsstring.Trim(tool.Description), "\r\n", "\n"), "\n")
+					lines[i] = "- " + tool.Name + ": " + first
 				}
 				plural := "s"
 				if len(found) == 1 {
@@ -120,7 +114,7 @@ func Definition() extension.ToolDefinition {
 			}
 			loaded := make([]string, len(found))
 			for i, tool := range found {
-				loaded[i] = tool.name
+				loaded[i] = tool.Name
 			}
 			return agent.AgentToolResult{Content: []ai.ToolResultMessageContent{ai.TextContent{Text: text}}, Details: Details{Loaded: loaded}}, nil
 		},

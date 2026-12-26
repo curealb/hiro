@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Pi-in-Go/PiG/coding"
+	"github.com/Pi-in-Go/PiG/coding/extension/builtin"
 	"github.com/Pi-in-Go/PiG/internal/analysis"
 	"github.com/Pi-in-Go/PiG/internal/analysis/runner"
 )
@@ -23,7 +24,7 @@ func (a *app) bindCodingTools(s *coding.Session, cfg analysis.CodingConfig) erro
 			a.signal()
 		}
 	}
-	return s.ConfigureCodingTools(cfg, ui, nil)
+	return s.ConfigureCodingToolsWithSearch(cfg, ui, nil, builtin.ToolMatcher())
 }
 
 type codingToolsState struct {

@@ -41,7 +41,7 @@ func NewCoding(opts Options, parent *agent.Agent, hooks CodingOptions) *Session 
 	hooks.AgentTools = slices.Clone(hooks.AgentTools)
 	s := &Session{
 		State:  State{ID: rand.Text(), Root: opts.Root, Config: opts.Config},
-		skills: opts.Skills, runtime: opts.Runtime, ui: opts.UI, agent: parent,
+		skills: opts.Skills, runtime: opts.Runtime, ui: opts.UI, agent: parent, search: opts.Search,
 		slots:  make(chan struct{}, opts.Config.Sandbox.MaxConcurrency),
 		coding: &codingState{CodingOptions: hooks}, consented: true,
 	}
@@ -67,11 +67,6 @@ func (s *Session) codingDescription(name, description string) string {
 		return "Cancel an agent's running task by ID. Its history and slot are retained."
 	case "close_agent":
 		return "Stop the agent, discard its history and release any retained slot."
-	case "load_skill":
-		if len(s.Config.Skills.Enabled) == 0 {
-			return "No Skills are enabled for this session."
-		}
-		return description + " Enabled IDs: " + strings.Join(s.Config.Skills.Enabled, ", ")
 	}
 	return strings.ReplaceAll(description, "analysis ", "coding ")
 }

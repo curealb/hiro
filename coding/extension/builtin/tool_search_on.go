@@ -8,7 +8,16 @@ import (
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 	"github.com/Pi-in-Go/PiG/internal/compiledin"
 	"github.com/Pi-in-Go/PiG/internal/pigstrip"
+	"github.com/Pi-in-Go/PiG/internal/toolcatalog"
 )
+
+// ToolMatcher supplies deferred tool discovery when tool-search is available.
+func ToolMatcher() toolcatalog.MatchFunc {
+	if pigstrip.Has(pigstrip.ListExtensions, "tool-search") {
+		return nil
+	}
+	return toolsearch.Search
+}
 
 // registerToolSearchReference makes the tool-search extension the one an extension names with createToolSearchExtension() in a loader it constructs (internal/compiledin).
 func registerToolSearchReference() { compiledin.Register("tool-search", createToolSearchReference) }

@@ -10,6 +10,7 @@ export type Config = {
   agents: { maxAgents: number; maxDepth: number; maxTurns: number; maxTotalTurns: number; maxRetained: number; autoWake: boolean }
   external: { mcpServers: { name: string; url: string }[]; searchUrl: string }
   tools: string[]
+  toolSearch?: string
   skills: { sources: string[]; enabled: string[]; implicitInvocation: false }
 }
 type Session = {
@@ -80,6 +81,26 @@ export function ServiceNote({config, coding}: {config: Config; coding?: boolean}
   return <div className="panel-note analysis-notice">{missing.length
     ? <>请在「{coding ? '外部服务' : '设置 → 分析 → 外部服务'}」填写 {missing.join('、')} 地址{!coding && '，保存后新建分析会话'}。</>
     : <>已启用外部资源访问。每次请求都需确认目标和发送内容。</>}</div>
+}
+
+export function ToolLoading({value = '', change}: {value?: string; change: (mode: string) => void}) {
+  const custom = value.startsWith('auto:')
+  return <div className="analysis-services">
+    <label className="field">工具加载方式
+      <select value={custom ? 'custom' : value} onChange={e => change(e.target.value === 'custom' ? 'auto:10' : e.target.value)}>
+        <option value="">跟随环境（默认按需）</option>
+        <option value="true">按需加载</option>
+        <option value="auto">自动（上下文的 10%）</option>
+        <option value="custom">自定义阈值</option>
+        <option value="false">全部加载</option>
+      </select>
+    </label>
+    {custom && <label className="field">按需加载阈值（%）
+      <input type="number" min={0} max={100} step={1} required value={value.slice(5)}
+        onChange={e => change('auto:' + e.target.value)} />
+    </label>}
+    <div className="panel-note">仅影响已启用的工具。按需模式下，模型先看到常用工具和可搜索的名称，搜索后才收到参数说明。自动模式按工具说明占上下文的估算比例决定。</div>
+  </div>
 }
 
 export function ToolSelection({config, tools, change, coding}: {config: Config; tools: string[]; change: (selection: string[]) => void; coding?: boolean}) {
@@ -263,6 +284,7 @@ function ConfigEditor({base, tools, session, disabled, send, done}: {
       : '全局默认值适用于新建的终端和网页分析会话。可在「插件 → 分析」开始会话。'}</div>
     <ServiceNote config={cfg} />
     <fieldset disabled={disabled}>
+      <ToolLoading value={cfg.toolSearch} change={toolSearch => setDraft({...cfg, toolSearch})} />
       <ToolSelection config={cfg} tools={tools} change={next => setDraft({...cfg, tools:next})} />
       <Skills config={cfg.skills} change={skills => setDraft({...cfg, skills})} />
       {!session && <Services config={cfg.external} change={external => setDraft({...cfg, external})} />}
