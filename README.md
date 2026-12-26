@@ -396,6 +396,8 @@ ssh -N -L 3080:127.0.0.1:3080 user@host
 
 从仓库根目录按改动范围选择命令。修改 Web 界面时，按 [Web 开发指南](web/README.md)重新构建前端并运行浏览器测试。
 
+验证工具调用、子代理协作、沙箱权限或 Web 状态时，参见 [Agent 验收规范](docs/development/acceptance.md)。其中列出了针对性测试、真实模型验收示例，以及每种测试能证明的行为。
+
 ```bash
 # 只读分析及其 CLI、Web 和设置入口
 GOTOOLCHAIN=local go test ./internal/analysis/...
