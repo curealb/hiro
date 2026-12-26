@@ -32,7 +32,7 @@ test('continue a CLI session over a forwarded port and reject stale tabs', async
   await input.press('Enter')
   await page.getByText('done', {exact: true}).waitFor()
   assert.equal((await wait()).sessionId, first.sessionId)
-  await page.getByRole('button', {name: '新建会话'}).click()
+  await page.getByRole('button', {name: '新建会话', exact: true}).click()
   await wait(s => !s.busy && s.sessionId !== first.sessionId)
   const stale = await fetch(new URL('/api/prompt', local), {
     method: 'POST', headers: { ...headers, 'X-Hiro-Session': first.sessionId },
@@ -107,7 +107,9 @@ test('browser chat, approval across reload, history, narrow layout', async t => 
   }
   const input = page.getByRole('textbox', {name: '消息'})
   async function checkHome() {
-    await page.locator('.workspace-row').getByTitle(cwd, { exact: true }).waitFor()
+    const picker = page.locator('.workspace-row').getByRole('button', {name:'切换工作区'})
+    await picker.waitFor()
+    assert.equal(await picker.getAttribute('title'), cwd)
     await input.waitFor()
     assert.equal(await page.locator('main h1, main img').count(), 0)
   }

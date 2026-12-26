@@ -35,9 +35,8 @@ code, pre { font-family: var(--ds-font-family-code); font-size: 13px; }
 .search input::placeholder { color: var(--muted); }
 .search .icon { width: 20px; height: 20px; }
 .search:hover, .search:focus-within, .session:hover, .session[aria-current] { background: var(--hover); }
-.section-label { margin: 22px 14px 6px; font-size: 12px; color: var(--muted); }
 nav { min-height: 0; flex: 1; overflow: auto; padding: 0 4px; }
-.session { width: 100%; border-radius: 10px; padding: 8px 10px; text-align: left; color: var(--soft); }
+.session { width: 100%; border-radius: 10px; padding: 6px 8px 6px 30px; text-align: left; color: var(--ink); }
 .session[aria-current] { color: var(--ink); font-weight: 500; }
 .session span, header strong, .workspace-title, .model-picker span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .session span { flex: 1; }
@@ -123,8 +122,9 @@ th { background: var(--hover); }
 @media (prefers-reduced-motion: reduce) { .typing i { animation: none; } }
 @media (max-width: 760px) {
   [data-sidebar=true] { grid-template-columns: 0 minmax(0, 1fr); }
-  aside { position: absolute; inset: 0 auto 0 0; z-index: 3; width: min(86vw, 300px); }
-  .mask { position: absolute; inset: 0; z-index: 2; background: #10152040; }
+  [data-sidebar] { --drawer-width: min(86vw, 300px); }
+  aside { position: absolute; inset: 0 auto 0 0; z-index: 3; width: var(--drawer-width); }
+  .mask { position: absolute; inset: 0 0 0 var(--drawer-width); z-index: 2; background: #10152040; }
   header { padding-inline: 10px; }
   .scroller { padding: 0 20px; }
   .conversation { --dsh-composer-side-clearance: 10px; }

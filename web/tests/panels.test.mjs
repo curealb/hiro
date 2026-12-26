@@ -1,0 +1,80 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { chromium } from 'playwright-core'
+import { launch } from './fixture.mjs'
+
+async function openUI(t, options) {
+  const server = await launch(t, options)
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: {width: 1360, height: 820}, locale: 'zh-CN' })
+  page.setDefaultTimeout(6500)
+  const errors = []
+  page.on('pageerror', e => errors.push(e.message))
+  t.after(() => assert.deepEqual(errors, []))
+  const button = name => page.getByRole('button', {name, exact:true})
+  const shot = async name => {
+    if (process.env.SCREENSHOTS) await page.screenshot({path:join(process.env.SCREENSHOTS, name + '.png')})
+  }
+  await page.goto(server.url.href)
+  await button('新建会话').waitFor()
+  return {...server, page, button, shot}
+}
+
+test('workspace picker, bookmarks, grouping, search and mobile drawer', async t => {
+  const {page, cwd, button, shot, wait} = await openUI(t)
+  const other = join(dirname(cwd), 'other')
+  await mkdir(other)
+  await button('添加工作区').click()
+  await button('上一级').click()
+  await button('other').waitFor()
+  await shot('workspace')
+  await button('other').click()
+  await page.getByLabel('显示名称（可选）').fill('测试项目')
+  await button('添加并切换').click()
+  await wait(s => s.cwd === other && !s.busy)
+  await page.getByRole('textbox', {name:'消息'}).fill('What is 20+22?')
+  await page.getByRole('textbox', {name:'消息'}).press('Enter')
+  await page.getByText('42', {exact:true}).waitFor()
+  await button('测试项目 的工作区菜单').click()
+  await button('重命名工作区').click()
+  await page.getByLabel('显示名称（可选）').fill('文档')
+  await button('保存').click()
+  await button('文档').waitFor()
+  await page.reload()
+  await button('文档').waitFor()
+  await button('会话排序').click()
+  await button('会话名称').click()
+  await button('搜索会话').click()
+  const query = page.getByRole('textbox', {name:'搜索会话'})
+  await query.fill('не найдено')
+  await page.getByText('未找到匹配的会话').first().waitFor()
+  await query.fill('20+22')
+  await page.getByRole('navigation').getByText('What is 20+22?').waitFor()
+  await query.press('Escape')
+  await button('新建会话').click()
+  await button('切换工作区').click()
+  await page.locator('.popup:popover-open').getByText('workspace', {exact:true}).click()
+  await wait(s => s.cwd === cwd && !s.busy)
+  await button('文档 的工作区菜单').click()
+  await button('移除工作区').click()
+  await button('移除').click()
+  await button('文档').waitFor({state:'detached'})
+  await page.setViewportSize({width:390, height:844})
+  await button('展开侧栏').click()
+  await button('未分组').click()
+  await page.getByRole('navigation').getByText('What is 20+22?').click()
+  await page.getByRole('dialog').getByText(other).waitFor()
+  await button('添加并切换').click()
+  await page.getByText('42', {exact:true}).waitFor()
+  await button('展开侧栏').click()
+  await button('添加工作区').click()
+  await page.getByRole('dialog').waitFor()
+  await button('添加并切换').waitFor()
+  await shot('workspace-mobile')
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),390)
+  await page.keyboard.press('Escape')
+  await button('关闭侧栏').click()
+})

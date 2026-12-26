@@ -1,0 +1,79 @@
+/* Workspace tree and the menus shared by the sidebar and composer. */
+.workspace-heading, .workspace-head, .workspace-name, .workspace-actions, .folder-path,
+.panel-title, .panel-buttons, .check, .popup button, .directory-list button {
+  display: flex; align-items: center; gap: 8px;
+}
+.workspace-heading { flex: none; margin: 18px 0 4px 12px; color: var(--muted); gap: 2px; }
+.workspace-heading > span { flex: 1; }
+.workspace-heading .icon svg { width: 16px; height: 16px; }
+.workspace-head { border-radius: 10px; gap: 0; }
+.workspace-head:hover, .workspace-picker:hover, .popup button:not(:disabled):hover,
+.directory-list button:hover, .secondary:hover { background: var(--hover); }
+.workspace-name {
+  min-width: 0; flex: 1; justify-content: flex-start; padding: 6px 8px; gap: 6px;
+  text-align: left; border-radius: 10px;
+}
+.workspace-name span, .popup button span, .directory-list span {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; text-align: left;
+}
+.workspace-name svg { color: var(--muted); }
+[data-active=true] > .workspace-head .workspace-name svg, .popup button svg:last-child { color: var(--blue); }
+.workspace-actions { gap: 0; margin-right: 3px; }
+.workspace-actions > .icon { width: 26px; height: 26px; }
+@media (hover: hover) {
+  .workspace-head:not(:hover, :focus-within, :has(:popover-open)) .workspace-actions { opacity: 0; }
+}
+.workspace-picker svg:last-child { color: var(--muted); }
+.workspace-sessions .empty { padding-left: 30px; }
+.workspace-sessions { margin-bottom: 2px; }
+.panel, .popup {
+  color: var(--ink); border: 1px solid var(--rule); background: var(--dsw-alias-bg-base);
+  box-shadow: var(--dsw-elevation-panel), 0 6px 30px #10152013; padding: 0;
+}
+.popup {
+  visibility: hidden; position: fixed; inset: auto; margin: 0; border-radius: 14px;
+  min-width: min(180px, 96vw); max-width: min(330px, 96vw); max-height: min(360px, 70dvh); padding: 5px;
+}
+.popup button, .directory-list button {
+  border-radius: 9px; padding: 7px 10px; text-align: left; width: 100%; justify-content: flex-start;
+}
+.popup button svg, .directory-list button svg { color: var(--soft); }
+.popup button:disabled, .panel button:disabled, .panel select:disabled { opacity: .5; }
+.popup hr { border: none; border-top: 1px solid var(--rule); margin: 5px; }
+.popup-label { color: var(--muted); font-size: 12px; padding: 6px 10px 4px; }
+.panel {
+  width: min(500px, 100vw - 28px); max-width: none; max-height: none;
+  border-radius: 20px; overflow: hidden;
+}
+.panel::backdrop { background: rgb(15 20 31 / 26%); }
+.panel-inner { display: flex; flex-direction: column; max-height: calc(100dvh - 42px); }
+.panel-title { justify-content: space-between; padding: 17px 17px 12px 24px; flex-shrink: 0; }
+.panel-title h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.panel-form { display: flex; flex-direction: column; overflow: auto; gap: 14px; padding: 8px 24px 22px; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.panel :is(input:not([type=checkbox],[type=radio]), select, textarea) {
+  border-radius: 10px; border: 1px solid var(--rule); padding: 8px 11px; outline: none;
+  background: var(--dsw-alias-bg-base); font-size: 14px; min-width: 0;
+}
+.panel :is(input, textarea, select):focus-visible { border-color: var(--blue); }
+.check, .panel-note { color: var(--soft); font-size: 13px; overflow-wrap: anywhere; }
+.panel input[type=checkbox] { margin: 0; accent-color: var(--blue); width: 15px; height: 15px; }
+.panel-buttons { justify-content: flex-end; margin-top: 6px; gap: 10px; }
+.primary, .secondary {
+  border: 1px solid var(--rule); border-radius: 10px; padding: 7px 16px; font-weight: 500;
+  gap: 6px; flex-shrink: 0;
+}
+.primary { background: var(--blue); color: white; border-color: transparent; }
+.primary.danger { background: var(--dsw-alias-state-error-primary); }
+.primary:not(:disabled):hover { filter: brightness(.94); }
+.folder-path { gap: 4px; }
+.folder-path input { flex: 1; }
+.directory-list {
+  height: min(234px, 32dvh); min-height: 76px; border: 1px solid var(--rule); padding: 5px;
+  overflow: auto; overscroll-behavior: contain; border-radius: 12px;
+}
+.directory-list .error { padding: 7px; }
+@media (max-width: 520px) {
+  .panel-form { padding-inline: 16px; }
+  .panel-title { padding: 12px 12px 8px 16px; }
+}

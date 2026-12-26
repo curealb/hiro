@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  FolderOpen, Menu, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen,
-  Search, SquarePen, Sun, X,
+  FolderOpen, Menu, Moon, PanelLeftClose, PanelLeftOpen,
+  SquarePen, Sun, X,
 } from 'lucide-react'
 import { useHiro } from './api'
 import { Chat } from './Chat'
@@ -10,12 +10,13 @@ import { ApprovalCard } from './harness/ApprovalCard'
 import { InputBar } from './harness/InputBar'
 import layout from './harness/AppFrame.module.css'
 import sidebar from './harness/SidebarRoot.module.css'
-import hero from './harness/HeroShell.module.css'
+import { Workspaces, WorkspaceDialog, WorkspacePicker, projectName, type EditWorkspace } from './Workspaces'
 import './harness/base.css'
 import './harness/design-platform.css'
 import './harness/gradient-shadow-text.css'
 import './harness/scrollbar.css'
 import './style.css'
+import './panels.css'
 
 function useNarrow() {
   const [narrow, setNarrow] = useState(innerWidth <= 760)
@@ -28,19 +29,12 @@ function useNarrow() {
   return narrow
 }
 
-function dateLabel(time: number) {
-  const date = new Date(time)
-  return date.toDateString() === new Date().toDateString()
-    ? date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
-    : date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
-}
-
 function App() {
   const { state, models, sessions, post, error, connected, invalid } = useHiro()
   const [dark, setDark] = useState(() => (localStorage.getItem('hiro-theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark')
   const narrow = useNarrow()
   const [show, setShow] = useState(!narrow)
-  const [query, setQuery] = useState('')
+  const [editing, setEditing] = useState<EditWorkspace>()
   const [dismissed, setDismissed] = useState('')
   const alert = error || state?.error || state?.notice || ''
   useEffect(() => setDismissed(''), [alert, state?.busy])
@@ -50,16 +44,15 @@ function App() {
     document.body.style.colorScheme = dark ? 'dark' : 'light'
   }, [dark])
   const locked = !connected || !!state?.busy || !!state?.dialog
-  function choose(id?: string) {
-    if (locked) return
-    if (id !== state?.sessionId) void post(id ? 'sessions/' + encodeURIComponent(id) + '/activate' : 'sessions')
-    setQuery('')
+  function onChoose() {
     if (narrow) setShow(false)
   }
-
+  function choose() {
+    if (!locked) void post('sessions').then(ok => { if (ok) onChoose() })
+  }
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing || event.repeat) return
+      if (event.defaultPrevented || event.isComposing || event.repeat || document.querySelector('dialog[open], :popover-open')) return
       if (event.key === 'Escape') {
         if (narrow && show) setShow(false)
         else if (state?.dialog) void post('ui-response', { id: state.dialog.id, cancelled: true })
@@ -77,9 +70,9 @@ function App() {
     {invalid ? <><h2>打开 hiro</h2><p>请使用 <code>hiro web</code> 在终端中显示的完整链接。</p></> : <p>正在连接 hiro…</p>}
   </div>
 
-  const project = state.cwd.split(/[\\/]/).filter(Boolean).pop() || state.cwd
+  const workspaceProps = {state, post, locked, onChoose, edit: setEditing}
+  const project = projectName(state.workspaces.find(w => w.path === state.cwd) ?? {path: state.cwd})
   const blank = !state.messages.length && !state.partial && state.busy !== 'prompt'
-  const items = sessions.filter(s => s.name.toLowerCase().includes(query.trim().toLowerCase()))
   const pendingCall = state.dialog?.callId
     ? state.messages.findLast(m => m.calls?.some(call => call.id === state.dialog?.callId))?.calls?.find(call => call.id === state.dialog?.callId)
     : undefined
@@ -98,19 +91,7 @@ function App() {
             <SquarePen size={16} />新建会话
           </button>
         </div>
-        <label className="search">
-          <Search size={16} /><input placeholder="搜索会话" aria-label="搜索会话" value={query} onChange={e => setQuery(e.target.value)} />
-          {query && <button className="icon" aria-label="清除搜索" onClick={() => setQuery('')}><X size={14} /></button>}
-        </label>
-        <div className="section-label">最近会话</div>
-        <nav aria-label="会话历史">
-          {items.map(s => <button className="session" key={s.id} title={s.name}
-            aria-current={s.id === state.sessionId ? 'page' : undefined} disabled={locked} onClick={() => choose(s.id)}>
-            <MessageSquare size={15} /><span>{s.name || '未命名会话'}</span>
-            <time>{dateLabel(s.modified)}</time>
-          </button>)}
-          {!items.length && <div className="empty">{query.trim() ? '未找到匹配的会话' : '暂无历史会话'}</div>}
-        </nav>
+        <Workspaces {...workspaceProps} sessions={sessions} />
         <footer>
           <span className="connection" data-online={connected}>{connected ? '已连接' : '正在重连'}</span>
           <button className="icon" aria-label={dark ? '浅色模式' : '深色模式'} title={dark ? '浅色模式' : '深色模式'}
@@ -132,9 +113,7 @@ function App() {
         {!blank && <Chat key={state.sessionId} messages={state.messages} partial={state.partial} tools={state.tools} waiting={state.dialog?.callId} busy={state.busy === 'prompt'} />}
         <div className="composer">
           {blank && <div className="workspace-row">
-            <div className={hero.workspace} title={state.cwd}>
-              <FolderOpen className={hero.folder} size={16} /><span className={hero.workspaceLabel}>{project}</span>
-            </div>
+            <WorkspacePicker {...workspaceProps} />
           </div>}
           {!connected && <div className="notice" role="status">连接已断开，正在重连…</div>}
           {alert && alert !== dismissed && <div className="notice" role="alert">
@@ -148,6 +127,7 @@ function App() {
         </div>
       </section>
     </main>
+    {editing && <WorkspaceDialog change={editing} close={() => setEditing(undefined)} post={post} locked={locked} onChoose={onChoose} />}
   </div>
 }
 

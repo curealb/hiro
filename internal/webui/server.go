@@ -76,13 +76,16 @@ func (a *app) handler(token string) http.Handler {
 		writeJSON(w, models)
 	})
 	api.HandleFunc("GET /api/sessions", func(w http.ResponseWriter, r *http.Request) {
-		list, err := a.list(r.Context())
+		q := r.URL.Query()
+		list, err := a.list(r.Context(), q.Get("workspace"), q.Get("ungrouped") == "true")
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		writeJSON(w, list)
 	})
+	api.HandleFunc("GET /api/directories", a.directories)
+	api.HandleFunc("POST /api/workspaces", a.changeWorkspace)
 	api.HandleFunc("POST /api/sessions", a.changeSession)
 	api.HandleFunc("POST /api/sessions/{id}/activate", a.changeSession)
 	api.HandleFunc("POST /api/prompt", func(w http.ResponseWriter, r *http.Request) {
@@ -182,7 +185,7 @@ func localHost(authority string) bool {
 func (a *app) changeSession(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	accepted(w, a.start(r.Header.Get("X-Hiro-Session"), "session", func(ctx context.Context, _ *coding.Session) error {
-		return a.switchTo(ctx, id)
+		return a.switchTo(ctx, a.rt.CWD(), id)
 	}))
 }
 

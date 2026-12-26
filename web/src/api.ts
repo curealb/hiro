@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 
 export type Model = { provider: string; id: string; name: string }
-export type Summary = { id: string; name: string; modified: number }
+export type Workspace = { path: string; name?: string }
+export type Summary = { cwd: string; id: string; name: string; modified: number }
 export type Call = { id: string; name: string; args?: Record<string, unknown> }
 export type Result = { id: string; name: string; output: string; failed?: boolean; running?: boolean; duration?: number }
 export type Message = {
@@ -23,7 +24,8 @@ export type Dialog = {
   options?: string[]
   prefill?: string
 }
-type Frame = {
+export type Frame = {
+  workspaces: Workspace[]
   sessionId: string
   name: string
   cwd: string
@@ -53,7 +55,7 @@ window.addEventListener('hashchange', () => {
 
 class AccessError extends Error {}
 
-async function request(path: string, signal?: AbortSignal, data?: unknown, session?: string) {
+export async function request(path: string, signal?: AbortSignal, data?: unknown, session?: string) {
   const response = await fetch('/api/' + path, {
     signal,
     method: data === undefined ? 'GET' : 'POST',
@@ -157,11 +159,12 @@ export function useHiro() {
   const firstMessage = state?.messages.find(m => m.role === 'user')?.text
   const modified = state?.modified
   const sessions = useMemo(() => {
-    if (!sessionId || !modified || !firstMessage) return history
-    const current = history.find(s => s.id === sessionId)
+    const currentHistory = history.filter(s => s.cwd === state?.cwd)
+    if (!state || !sessionId || !modified || !firstMessage) return currentHistory
+    const current = currentHistory.find(s => s.id === sessionId)
     const name = state?.name || current?.name || firstMessage.trim().slice(0, 100)
-    return [{ id: sessionId, name, modified }, ...history.filter(s => s.id !== sessionId)]
-  }, [history, sessionId, modified, state?.name, firstMessage])
+    return [{ id: sessionId, name, modified, cwd: state.cwd }, ...currentHistory.filter(s => s.id !== sessionId)]
+  }, [history, sessionId, modified, state?.name, state?.cwd, firstMessage])
 
   async function post(path: string, data: unknown = {}) {
     setError('')

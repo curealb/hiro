@@ -20,11 +20,12 @@ import (
 // app owns the active session. Only one operation may change the runtime at
 // once. Never hold mu while invoking the agent or awaiting a browser decision.
 type app struct {
-	ctx      context.Context
-	cancel   context.CancelFunc
-	rt       *coding.Runtime
-	sessions *codingagent.SessionManager
-	wg       sync.WaitGroup
+	ctx        context.Context
+	cancel     context.CancelFunc
+	rt         *coding.Runtime
+	agentDir   string
+	sessionDir string
+	wg         sync.WaitGroup
 
 	mu       sync.Mutex
 	session  *coding.Session
@@ -53,10 +54,11 @@ func newApp(ctx context.Context, rt *coding.Runtime) *app {
 	session := rt.Session()
 	a := &app{
 		ctx: ctx, cancel: cancel, rt: rt, session: session,
-		sessions: codingagent.NewSessionManagerWithDir(session.CWD(), session.Inner().GetSessionDir()),
+		agentDir: rt.Services().AgentDir(), sessionDir: session.Inner().GetCustomSessionDir(),
 	}
 	a.changed = make(chan struct{})
 	a.CWD = session.CWD()
+	a.Workspaces = a.loadWorkspaces()
 	rt.SetRebindSession(a.bind)
 	return a
 }
@@ -78,6 +80,9 @@ func (a *app) bind(ctx context.Context, s *coding.Session) error {
 	a.session = s
 	a.reset(history)
 	a.SessionID, a.CWD, a.Name = s.ID(), s.CWD(), s.SessionName()
+	if !hasWorkspace(a.Workspaces, a.CWD) {
+		a.Workspaces = append(slices.Clone(a.Workspaces), workspace{Path: a.CWD})
+	}
 	a.refreshModels(s)
 	a.signal()
 	a.mu.Unlock()
@@ -169,37 +174,59 @@ func (a *app) close() error {
 }
 
 type summary struct {
+	CWD      string `json:"cwd"`
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Modified int64  `json:"modified"`
 }
 
-func (a *app) list(ctx context.Context) ([]summary, error) {
-	infos, err := a.sessions.ListCurrentSessions(codingagent.SessionListOptions{Context: ctx})
+func (a *app) sessionStore(cwd string) *codingagent.SessionManager {
+	return codingagent.NewSessionManagerWithAgentDir(cwd, a.sessionDir, a.agentDir)
+}
+
+func (a *app) list(ctx context.Context, cwd string, ungrouped bool) ([]summary, error) {
+	a.mu.Lock()
+	workspaces := a.Workspaces
+	if cwd == "" {
+		cwd = a.CWD
+	}
+	a.mu.Unlock()
+	if !hasWorkspace(workspaces, cwd) {
+		return nil, errors.New("unknown workspace")
+	}
+	store := a.sessionStore(cwd)
+	load := store.ListCurrentSessions
+	if ungrouped {
+		load = store.ListAllSessions
+	}
+	infos, err := load(codingagent.SessionListOptions{Context: ctx})
 	if err != nil {
 		return nil, err
 	}
 	list := make([]summary, 0, len(infos))
 	for _, info := range infos {
+		if ungrouped && hasWorkspace(workspaces, info.CWD) {
+			continue
+		}
 		name := info.Name
 		if name == "" {
 			name = strings.TrimSpace(info.FirstMessage)
 		}
 		name = fmt.Sprintf("%.100s", name)
-		list = append(list, summary{info.ID, name, info.Modified.UnixMilli()})
+		list = append(list, summary{info.CWD, info.ID, name, info.Modified.UnixMilli()})
 	}
 	return list, nil
 }
 
-func (a *app) switchTo(ctx context.Context, id string) error {
+func (a *app) switchTo(ctx context.Context, cwd, id string) error {
 	var result extension.CancelledResult
 	var err error
 	if id == "" {
-		result, err = a.rt.NewSession(ctx, nil)
+		result, err = a.rt.NewSessionAt(ctx, cwd)
 	} else {
 		// Never interpret browser input as a path. Resolve IDs only inside
-		// the current project's persisted session list.
-		infos, listErr := a.sessions.ListCurrentSessions(codingagent.SessionListOptions{Context: ctx})
+		// the selected project's persisted session list.
+		infos, listErr := a.sessionStore(cwd).ListCurrentSessions(codingagent.SessionListOptions{Context: ctx})
 		if listErr != nil {
 			return listErr
 		}
@@ -207,7 +234,7 @@ func (a *app) switchTo(ctx context.Context, id string) error {
 		if index < 0 {
 			return errors.New("session not found")
 		}
-		result, err = a.rt.SwitchSession(ctx, infos[index].Path, &coding.SwitchSessionOptions{CwdOverride: a.rt.CWD()})
+		result, err = a.rt.SwitchSession(ctx, infos[index].Path, &coding.SwitchSessionOptions{CwdOverride: cwd})
 	}
 	if result.Cancelled {
 		return errors.New("session change cancelled")

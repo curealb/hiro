@@ -354,6 +354,26 @@ func (rt *Runtime) finishSessionReplacement(ctx context.Context, withSession fun
 
 // NewSession tears down the outgoing Session and creates a fresh Session through the retained factory. Cancellation precedes all replacement work.
 func (rt *Runtime) NewSession(ctx context.Context, options *extension.NewSessionOptions) (extension.CancelledResult, error) {
+	return rt.newSession(ctx, rt.CWD(), options)
+}
+
+// NewSessionAt creates a fresh session with the destination's resources and
+// tools. It does not change the working directory of the host process.
+func (rt *Runtime) NewSessionAt(ctx context.Context, cwd string) (extension.CancelledResult, error) {
+	if !filepath.IsAbs(cwd) {
+		return extension.CancelledResult{}, errors.New("workspace path must be absolute")
+	}
+	info, err := os.Stat(cwd)
+	if err != nil {
+		return extension.CancelledResult{}, err
+	}
+	if !info.IsDir() {
+		return extension.CancelledResult{}, errors.New("workspace is not a directory")
+	}
+	return rt.newSession(ctx, filepath.Clean(cwd), nil)
+}
+
+func (rt *Runtime) newSession(ctx context.Context, cwd string, options *extension.NewSessionOptions) (extension.CancelledResult, error) {
 	before, err := rt.beforeSwitch(ctx, "new", "")
 	if err != nil || before.Cancelled {
 		return before, err
@@ -362,7 +382,7 @@ func (rt *Runtime) NewSession(ctx context.Context, options *extension.NewSession
 	if options != nil {
 		parent = options.ParentSession
 	}
-	manager, err := rt.freshSessionManager(parent)
+	manager, err := rt.freshSessionManager(cwd, parent)
 	if err != nil {
 		return extension.CancelledResult{}, err
 	}
@@ -381,10 +401,10 @@ func (rt *Runtime) NewSession(ctx context.Context, options *extension.NewSession
 	return extension.CancelledResult{}, rt.finishSessionReplacement(ctx, nil)
 }
 
-func (rt *Runtime) freshSessionManager(parent string) (*SessionManager, error) {
+func (rt *Runtime) freshSessionManager(cwd, parent string) (*SessionManager, error) {
 	in := rt.Session().inner.Load()
 	if !in.IsPersisted() {
-		manager, err := NewInMemorySessionManager(rt.CWD())
+		manager, err := NewInMemorySessionManager(cwd)
 		if err == nil && parent != "" {
 			_, err = manager.NewSession(&icodingagent.NewSessionOptions{ParentSession: parent})
 		}
@@ -394,7 +414,7 @@ func (rt *Runtime) freshSessionManager(parent string) (*SessionManager, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newSessionManagerForDir(rt.Services(), in.GetCustomSessionDir()).Create(id, parent)
+	return icodingagent.NewSessionManagerWithAgentDir(cwd, in.GetCustomSessionDir(), rt.Services().AgentDir()).Create(id, parent)
 }
 
 // SwitchSessionOptions is the options object of AgentSessionRuntime.switchSession (agent-session-runtime.ts:196-201).
@@ -585,7 +605,7 @@ func (rt *Runtime) Fork(ctx context.Context, entryID string, options *extension.
 	}
 	var manager *SessionManager
 	if leaf == nil {
-		manager, err = rt.freshSessionManager(forkFrom.Path())
+		manager, err = rt.freshSessionManager(rt.CWD(), forkFrom.Path())
 	} else {
 		source := forkFrom.inner.Load()
 		storage := newSessionManagerForDir(rt.Services(), source.GetCustomSessionDir())
