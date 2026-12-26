@@ -16,7 +16,7 @@ import (
 // completes with the faux model.
 func TestStrippedBinaryReportsTypeScriptExtensionStripped(t *testing.T) {
 	project := t.TempDir()
-	extensions := filepath.Join(project, ".pig", "extensions")
+	extensions := filepath.Join(project, ".hiro", "extensions")
 	if err := os.MkdirAll(extensions, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -24,16 +24,16 @@ func TestStrippedBinaryReportsTypeScriptExtensionStripped(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := pigstrip.Error("The TypeScript and JavaScript extension runtime", pigstrip.ListFeatures, pigstrip.NodeExtensions).Error()
-	for _, args := range [][]string{{"--approve"}, {"-ne", "-e", "./.pig/extensions/hello.ts"}} {
+	for _, args := range [][]string{{"--approve"}, {"-ne", "-e", "./.hiro/extensions/hello.ts"}} {
 		args = append(append([]string{"-p", "--model", "test-faux/faux-1"}, args...), "reply with exactly: done")
 		stdout, stderr, code := runStrippedPig(t, project, args...)
 		if code != 1 || !strings.Contains(stderr, `Failed to load extension "`) || !strings.Contains(stderr, want) || !strings.Contains(stderr, "-ne") {
-			t.Fatalf("pig %v: exit %d\nstdout: %q\nstderr: %q\nwant a load failure naming %q", args, code, stdout, stderr, want)
+			t.Fatalf("hiro %v: exit %d\nstdout: %q\nstderr: %q\nwant a load failure naming %q", args, code, stdout, stderr, want)
 		}
 	}
 	stdout, stderr, code := runStrippedPig(t, project, "-p", "--approve", "-ne", "--model", "test-faux/faux-1", "reply with exactly: done")
 	if code != 0 || strings.TrimSpace(stdout) != "done" {
-		t.Fatalf("pig -ne: exit %d\nstdout: %q\nstderr: %q", code, stdout, stderr)
+		t.Fatalf("hiro -ne: exit %d\nstdout: %q\nstderr: %q", code, stdout, stderr)
 	}
 }
 
@@ -63,7 +63,7 @@ func TestStrippedBinaryReportsExtensionSDKsStripped(t *testing.T) {
 // package stays (fused extensions build on it), so the check is by symbol.
 func TestStrippedBinaryOmitsExtensionSDKSources(t *testing.T) {
 	if testing.Short() {
-		t.Skip("builds a stripped cmd/pig")
+		t.Skip("builds a stripped cmd/hiro")
 	}
 	binary, err := strippedTestBinary()
 	if err != nil {

@@ -18,11 +18,11 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/pigstrip/leakgate"
 )
 
-// The strip leak gate of the CLI surfaces, the half of internal/codingagent's TestStripLeakGate that needs cmd/pig. It
+// The strip leak gate of the CLI surfaces, the half of internal/codingagent's TestStripLeakGate that needs cmd/hiro. It
 // takes its cases from the generated strip ID table (pigstrip.Lists, pigstrip.Known) and the names from leakgate's
 // tables, so a new ID is covered without an edit here. The in-process surfaces record a runtime strip of each ID in
 // pigstrip, as `pig` does for an active Piglet; the session surfaces run `pig --mode rpc --piglet` with a Piglet that
-// strips the ID; the stripped-Binary surfaces run cmd/pig built with every strip build tag.
+// strips the ID; the stripped-Binary surfaces run cmd/hiro built with every strip build tag.
 //
 // Pi's getCommands and RPC get_commands list no built-in slash command, so the interactive gate covers those; the
 // session gate covers the command IDs those surfaces do list: the Piglet extension's /piglet, which any session with an
@@ -43,13 +43,13 @@ type cliLeakSurface struct {
 var cliLeakIncidental = map[string][]string{
 	"--help": {
 		// The example session path is a file name, not the /session command.
-		"~/.pig/agent/sessions/--path--/session.jsonl",
+		"~/.hiro/agent/sessions/--path--/session.jsonl",
 		"Edit files with find/replace",
 	},
 	"system prompt": {
 		"- bash: Execute bash commands (ls, grep, find, etc.)",
 		"- Use bash for file operations like ls, rg, find",
-		"PiG documentation (read only when the user asks",
+		"Hiro documentation (read only when the user asks",
 		"read the relevant docs and examples in full",
 	},
 }
@@ -73,7 +73,7 @@ var stripLeakProviderEnv = map[string]string{
 	"AWS_ACCESS_KEY_ID": "x", "AWS_SECRET_ACCESS_KEY": "y", "AWS_REGION": "us-east-1",
 }
 
-// cliLeakSurfaces are the surfaces cmd/pig renders in this process from its registries.
+// cliLeakSurfaces are the surfaces cmd/hiro renders in this process from its registries.
 func cliLeakSurfaces(agentDir string) []cliLeakSurface {
 	return []cliLeakSurface{
 		{name: "--help", lists: []string{pigstrip.ListTools, pigstrip.ListExtensions, pigstrip.ListAPIs, pigstrip.ListFeatures}, render: func(t *testing.T) string {
@@ -133,7 +133,7 @@ func writeStripLeakResources(t *testing.T, agentDir string) {
 }
 
 // TestStripLeakGate strips every generated strip ID in turn and fails when a CLI, extension API, RPC or system prompt
-// surface still shows it, and when cmd/pig built with every strip build tag shows a built-in it compiled out. It fails
+// surface still shows it, and when cmd/hiro built with every strip build tag shows a built-in it compiled out. It fails
 // too when a strip list maps to no surface here.
 func TestStripLeakGate(t *testing.T) {
 	sessionLists := []string{pigstrip.ListTools, pigstrip.ListCommands, pigstrip.ListExtensions, pigstrip.ListAPIs, pigstrip.ListFeatures}

@@ -33,7 +33,7 @@ func countLinkedWithPrefix(deps []string, prefixes ...string) int {
 	return n
 }
 
-// A pig_strip_bedrock_converse_stream build compiles ai/bedrock*.go out, so cmd/pig links neither the AWS SDK nor smithy.
+// A pig_strip_bedrock_converse_stream build compiles ai/bedrock*.go out, so cmd/hiro links neither the AWS SDK nor smithy.
 func TestStripBedrockConverseStreamBuildOmitsAWSSDK(t *testing.T) {
 	tag := apiStripTag(t, ai.APIBedrockConverseStream)
 	if tag != "pig_strip_bedrock_converse_stream" {
@@ -42,26 +42,26 @@ func TestStripBedrockConverseStreamBuildOmitsAWSSDK(t *testing.T) {
 	stock := goListCmdPig(t, "", "-deps")
 	for _, pkg := range []string{"github.com/Pi-in-Go/PiG/third_party/awssdk/service/bedrockruntime", "github.com/aws/smithy-go/transport/http"} {
 		if !slices.Contains(stock, pkg) {
-			t.Errorf("the stock cmd/pig does not link %s", pkg)
+			t.Errorf("the stock cmd/hiro does not link %s", pkg)
 		}
 	}
 	if n := countLinkedWithPrefix(goListCmdPig(t, tag, "-deps"), "github.com/aws/"); n != 0 {
-		t.Errorf("a %s build of cmd/pig links %d github.com/aws/ packages", tag, n)
+		t.Errorf("a %s build of cmd/hiro links %d github.com/aws/ packages", tag, n)
 	}
 }
 
-// A pig_strip_google_vertex build compiles ai/google_vertex.go out, so cmd/pig links neither golang.org/x/oauth2 (Application
+// A pig_strip_google_vertex build compiles ai/google_vertex.go out, so cmd/hiro links neither golang.org/x/oauth2 (Application
 // Default Credentials) nor the GCE metadata client.
 func TestStripGoogleVertexBuildOmitsOAuth2(t *testing.T) {
 	tag := apiStripTag(t, ai.APIGoogleVertex)
 	stock := goListCmdPig(t, "", "-deps")
 	for _, pkg := range []string{"golang.org/x/oauth2/google", "cloud.google.com/go/compute/metadata"} {
 		if !slices.Contains(stock, pkg) {
-			t.Errorf("the stock cmd/pig does not link %s", pkg)
+			t.Errorf("the stock cmd/hiro does not link %s", pkg)
 		}
 	}
 	if n := countLinkedWithPrefix(goListCmdPig(t, tag, "-deps"), "golang.org/x/oauth2", "cloud.google.com/go/compute/metadata"); n != 0 {
-		t.Errorf("a %s build of cmd/pig links %d oauth2/metadata packages", tag, n)
+		t.Errorf("a %s build of cmd/hiro links %d oauth2/metadata packages", tag, n)
 	}
 }
 
