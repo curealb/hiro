@@ -20,14 +20,15 @@ import (
 // app owns the active session. Only one operation may change the runtime at
 // once. Never hold mu while invoking the agent or awaiting a browser decision.
 type app struct {
-	ctx        context.Context
-	cancel     context.CancelFunc
-	rt         *coding.Runtime
-	agentDir   string
-	stableLink bool
-	sessionDir string
-	wg         sync.WaitGroup
-	queue      taskQueue
+	ctx          context.Context
+	cancel       context.CancelFunc
+	rt           *coding.Runtime
+	agentDir     string
+	stableLink   bool
+	directAccess bool
+	sessionDir   string
+	wg           sync.WaitGroup
+	queue        taskQueue
 
 	mu       sync.Mutex
 	session  *coding.Session

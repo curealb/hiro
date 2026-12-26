@@ -462,7 +462,7 @@ var upstreamHelp string
 // pigCommands are Hiro's additive top-level commands. Pi's own commands are in
 // upstreamHelp.
 const pigCommands = `Hiro Commands:
-  hiro web [--port N] [--no-open]  Start the local browser interface
+  hiro web [--port N] [--no-open] [--require-token]  Start the local browser interface
   hiro login [provider]          Sign in to a provider
   hiro logout [provider]         Sign out of a provider
   hiro piglet <command>          List, show, validate, and build Piglets (run without arguments for usage)

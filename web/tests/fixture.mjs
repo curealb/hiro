@@ -55,7 +55,10 @@ export async function launch(t, {extra = [], models, initialPrompt, extraTurns =
   async function restart() {
     await stop()
     const next = await start(url.port)
-    headers.Authorization = 'Bearer ' + next.hash.slice(1)
+    // The direct URL omits credentials. Use the test agent's private token
+    // for the fixture's own API calls, independently of the browser.
+    const token = next.hash.slice(1) || JSON.parse(await readFile(join(home, 'agent', 'web', 'access-' + next.port + '.json'), 'utf8'))
+    headers.Authorization = 'Bearer ' + token
     await wait()
     return next
   }

@@ -58,7 +58,7 @@ export type Frame = {
 }
 
 const storageKey = 'hiro-access'
-const token = location.hash.slice(1) || sessionStorage.getItem(storageKey) || localStorage.getItem(storageKey) || ''
+let token = location.hash.slice(1) || sessionStorage.getItem(storageKey) || localStorage.getItem(storageKey) || ''
 if (location.hash) history.replaceState(null, '', location.pathname)
 // Port forwarding may open the bare URL first. Pasting the full URL into
 // that same tab changes only the fragment, without loading the app again.
@@ -73,7 +73,7 @@ export async function request(path: string, signal?: AbortSignal, data?: unknown
     signal,
     method: data === undefined ? 'GET' : 'POST',
     headers: {
-      Authorization: 'Bearer ' + token,
+      ...(token ? { Authorization: 'Bearer ' + token } : { 'X-Hiro-Web': '1' }),
       'Content-Type': 'application/json',
       'X-Hiro-Session': session ?? '',
     },
@@ -93,10 +93,10 @@ async function stream(signal: AbortSignal, receive: (frame: Frame) => void) {
   const response = await request('events', signal)
   // Remember only a verified link, scoped to this browser origin (including
   // the forwarded port). Temporary servers keep their original tab lifetime.
-  if (response.headers.get('X-Hiro-Stable-Link') === '1') {
+  if (token && response.headers.get('X-Hiro-Stable-Link') === '1') {
     localStorage.setItem(storageKey, token)
     sessionStorage.removeItem(storageKey)
-  } else {
+  } else if (token) {
     sessionStorage.setItem(storageKey, token)
   }
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
@@ -131,10 +131,9 @@ export function useHiro() {
   const [history, setHistory] = useState<Summary[]>([])
   const [models, setModels] = useState<Model[]>()
   const [error, setError] = useState('')
-  const [invalid, setInvalid] = useState(!token)
+  const [invalid, setInvalid] = useState(false)
 
   useEffect(() => {
-    if (!token) return
     const controller = new AbortController()
     let retry: number
     async function connect() {
@@ -145,8 +144,15 @@ export function useHiro() {
         })
       } catch (err) {
         if (err instanceof AccessError) {
-          if (sessionStorage.getItem(storageKey) === token) sessionStorage.removeItem(storageKey)
-          if (localStorage.getItem(storageKey) === token) localStorage.removeItem(storageKey)
+          // A different server may have used this port. Retry the event
+          // stream once without the stale link, never replay a write.
+          if (token) {
+            if (sessionStorage.getItem(storageKey) === token) sessionStorage.removeItem(storageKey)
+            if (localStorage.getItem(storageKey) === token) localStorage.removeItem(storageKey)
+            token = ''
+            void connect()
+            return
+          }
           setInvalid(true)
           return
         }

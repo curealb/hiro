@@ -5,8 +5,34 @@ import { dirname, join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { launch } from './fixture.mjs'
 
+test('a fresh browser opens the bare fixed address and reconnects without storing a token', async t => {
+  const { restart } = await launch(t)
+  const url = await restart()
+  assert.equal(url.href, url.origin + '/')
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN })
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  page.setDefaultTimeout(6000)
+  const input = page.getByRole('textbox', {name: '消息'})
+  const stored = () => page.evaluate(() => [localStorage.getItem('hiro-access'), sessionStorage.getItem('hiro-access')])
+  await page.goto(url.origin)
+  await input.waitFor()
+  assert.equal(page.url(), url.href)
+  assert.deepEqual(await stored(), [null, null])
+  const reconnected = page.waitForResponse(r => r.url().endsWith('/api/events') && r.ok(), {timeout:10000})
+  assert.equal((await restart()).href, url.href)
+  await reconnected
+  await input.fill('What is 20+22?')
+  await input.press('Enter')
+  await page.getByText('42', {exact: true}).waitFor()
+  await page.evaluate(() => localStorage.setItem('hiro-access', 'expired'))
+  await page.reload()
+  await page.getByText('42', {exact: true}).waitFor()
+  assert.deepEqual(await stored(), [null, null])
+})
+
 test('a verified fixed link survives restarting both Hiro and the browser until reset', async t => {
-  const { cwd, url: temporary, restart } = await launch(t)
+  const { cwd, url: temporary, restart } = await launch(t, { extra: ['--require-token'] })
   const home = dirname(cwd)
   const open = () => chromium.launchPersistentContext(join(home, 'browser'), {
     executablePath: process.env.CHROMIUM_BIN, timeout: 15000,
@@ -58,8 +84,7 @@ test('a verified fixed link survives restarting both Hiro and the browser until 
 
 test('continue a CLI session over a forwarded port and reject stale tabs', async t => {
   const { createServer, connect } = await import('node:net')
-  const { url, wait, headers } = await launch(t, { initialPrompt: 'What is 20+22?', extra: ['--continue'] })
-  const first = await wait()
+  const { url, wait, headers, restart } = await launch(t, { initialPrompt: 'What is 20+22?', extra: ['--continue'] })
   const proxy = createServer(client => {
     const upstream = connect(Number(url.port), url.hostname)
     client.on('error', () => upstream.destroy())
@@ -70,13 +95,21 @@ test('continue a CLI session over a forwarded port and reject stale tabs', async
   t.after(() => proxy.close())
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN })
   t.after(() => browser.close())
-  const page = await browser.newPage()
-  page.setDefaultTimeout(6000)
   const local = new URL(url)
   local.port = proxy.address().port
+  const temporary = await browser.newPage()
+  temporary.setDefaultTimeout(6000)
+  await temporary.goto(local.origin)
+  await temporary.getByText(/在终端中显示的完整链接/).waitFor()
+  await temporary.goto(local.href)
+  await temporary.getByText('42', {exact: true}).waitFor()
+  await temporary.close()
+
+  await restart()
+  const first = await wait()
+  const page = await browser.newPage()
+  page.setDefaultTimeout(6000)
   await page.goto(local.origin)
-  await page.getByText(/在终端中显示的完整链接/).waitFor()
-  await page.goto(local.href)
   await page.getByText('42', {exact: true}).waitFor()
   const input = page.getByRole('textbox', {name: '消息'})
   await input.fill('Run: read parity-read-target.txt')

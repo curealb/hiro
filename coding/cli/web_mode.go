@@ -15,8 +15,9 @@ import (
 )
 
 type webOptions struct {
-	port   int
-	noOpen bool
+	port         int
+	noOpen       bool
+	requireToken bool
 }
 
 func parseWebArgs(args []string, out, errOut io.Writer) (*webOptions, []string, int) {
@@ -28,7 +29,8 @@ func parseWebArgs(args []string, out, errOut io.Writer) (*webOptions, []string, 
 		flags.PrintDefaults()
 	}
 	flags.IntVar(&opts.port, "port", 3080, "loopback port (0 selects a free port)")
-	flags.BoolVar(&opts.noOpen, "no-open", false, "print the private URL without opening a browser")
+	flags.BoolVar(&opts.noOpen, "no-open", false, "print the URL without opening a browser")
+	flags.BoolVar(&opts.requireToken, "require-token", false, "require a private link on shared machines (always enabled for port 0)")
 	// Pass these through the existing argument parser and validation.
 	headless := []string{"--mode", "rpc"}
 	for _, name := range []string{"model", "provider", "tools", "extension", "e"} {
@@ -86,7 +88,7 @@ func runWebMode(parent context.Context, opts webOptions, resources rpcModeResour
 	defer close(done)
 	setTerminationShutdownHook(func() { cancel(); <-done })
 	defer setTerminationShutdownHook(nil)
-	err = webui.Serve(ctx, listener, rt, opts.port, func(url string) {
+	err = webui.Serve(ctx, listener, rt, opts.port, opts.requireToken, func(url string) {
 		fmt.Fprintln(codingagent.RawStdoutWriter(), url)
 		if !opts.noOpen && os.Getenv("SSH_CONNECTION") == "" && os.Getenv("SSH_CLIENT") == "" && os.Getenv("SSH_TTY") == "" {
 			codingagent.OpenBrowser(url)

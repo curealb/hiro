@@ -3,7 +3,6 @@ package webui
 import (
 	"bytes"
 	"context"
-	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -26,13 +25,14 @@ var assets embed.FS
 
 // Serve owns rt through shutdown. A requested port of zero is temporary even
 // though the listener already has a concrete address.
-func Serve(ctx context.Context, listener net.Listener, rt *coding.Runtime, requestedPort int, ready func(string)) error {
+func Serve(ctx context.Context, listener net.Listener, rt *coding.Runtime, requestedPort int, requireToken bool, ready func(string)) error {
 	a := newApp(ctx, rt)
 	token, err := a.accessToken(requestedPort)
 	if err != nil {
 		return errors.Join(err, a.close())
 	}
 	a.stableLink = requestedPort != 0
+	a.directAccess = a.stableLink && !requireToken
 	if err := a.initTasks(); err != nil {
 		a.queue.err = err
 	} else {
@@ -50,7 +50,11 @@ func Serve(ctx context.Context, listener net.Listener, rt *coding.Runtime, reque
 	}
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
-	ready("http://" + listener.Addr().String() + "/#" + token)
+	url := "http://" + listener.Addr().String() + "/"
+	if !a.directAccess {
+		url += "#" + token
+	}
+	ready(url)
 	select {
 	case <-a.ctx.Done():
 		// Browsers can preconnect without sending a request. Shutdown waits
@@ -170,7 +174,7 @@ func (a *app) handler(token string) http.Handler {
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {
-			if token == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
+			if !a.authorized(r, token) {
 				http.Error(w, "invalid access token", http.StatusUnauthorized)
 				return
 			}

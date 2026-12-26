@@ -2,9 +2,11 @@ package webui
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,6 +15,18 @@ import (
 )
 
 var webToken = regexp.MustCompile(`^[A-Z2-7]{26,}$`) // crypto/rand.Text
+
+// The handler has already checked Host and any supplied Origin. Direct mode
+// trusts local processes, but only accepts browser fetches from Hiro's own
+// origin. A supplied bearer credential must always validate on its own.
+func (a *app) authorized(r *http.Request, token string) bool {
+	if auth := r.Header.Get("Authorization"); auth != "" {
+		return token != "" && subtle.ConstantTimeCompare([]byte(auth), []byte("Bearer "+token)) == 1
+	}
+	return a.directAccess && r.Header.Get("X-Hiro-Web") == "1" &&
+		r.Header.Get("Sec-Fetch-Site") == "same-origin" &&
+		(r.Method == http.MethodGet || r.Header.Get("Origin") != "")
+}
 
 // The CLI binds the loopback port before opening its private link file.
 func (a *app) accessToken(port int) (string, error) {

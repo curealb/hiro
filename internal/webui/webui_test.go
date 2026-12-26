@@ -116,6 +116,48 @@ func TestWebLocalAccess(t *testing.T) {
 	}
 }
 
+func TestWebDirectAccess(t *testing.T) {
+	const origin = "http://127.0.0.1:9080"
+	a := testApp(t)
+	a.directAccess = true
+	direct := a.handler("private")
+	protected := testApp(t).handler("private")
+	for _, tc := range []struct {
+		handler                      http.Handler
+		method, site, origin, marker string
+		auth                         string
+		want                         int
+	}{
+		{direct, "GET", "same-origin", "", "1", "", 200},
+		{direct, "GET", "same-origin", "", "", "", 401},
+		{direct, "GET", "", "", "1", "", 401},
+		{direct, "GET", "same-site", "", "1", "", 401},
+		{direct, "GET", "cross-site", "", "1", "", 403},
+		{direct, "GET", "same-origin", "", "1", "Bearer wrong", 401},
+		{direct, "GET", "", "", "", "Bearer private", 200},
+		{direct, "POST", "same-origin", "", "1", "", 401},
+		{direct, "POST", "same-origin", "http://127.0.0.1:9081", "1", "", 403},
+		{direct, "POST", "same-origin", origin, "1", "", 400}, // authenticated, empty prompt
+		{protected, "GET", "same-origin", "", "1", "", 401},
+		{protected, "POST", "same-origin", origin, "1", "", 401},
+	} {
+		path := "/api/messages"
+		if tc.method == "POST" {
+			path = "/api/prompt"
+		}
+		r := httptest.NewRequest(tc.method, origin+path, nil)
+		r.Header.Set("Sec-Fetch-Site", tc.site)
+		r.Header.Set("Origin", tc.origin)
+		r.Header.Set("X-Hiro-Web", tc.marker)
+		r.Header.Set("Authorization", tc.auth)
+		w := httptest.NewRecorder()
+		tc.handler.ServeHTTP(w, r)
+		if w.Code != tc.want {
+			t.Errorf("%s site=%q origin=%q marker=%q auth=%q: got %d, want %d", tc.method, tc.site, tc.origin, tc.marker, tc.auth, w.Code, tc.want)
+		}
+	}
+}
+
 func TestWebFeedCursors(t *testing.T) {
 	a := testApp(t)
 	var fast, slow cursor
