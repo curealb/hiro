@@ -762,8 +762,8 @@ func TestAuthInspectionSkipsUntrustedProjectExtensions(t *testing.T) {
 	t.Setenv("PIG_HOME", t.TempDir())
 	t.Setenv("PIG_CODING_AGENT_DIR", agentDir)
 	for path, content := range map[string]string{
-		".pig/extensions/proj/go.mod":       "module example.com/proj\n\ngo 1.26\n",
-		".pig/extensions/proj/extension.go": "package proj\nimport sdk \"github.com/Pi-in-Go/PiG/extensions/sdk\"\nfunc Extension() *sdk.Extension { return nil }\n",
+		".hiro/extensions/proj/go.mod":       "module example.com/proj\n\ngo 1.26\n",
+		".hiro/extensions/proj/extension.go": "package proj\nimport sdk \"github.com/Pi-in-Go/PiG/extensions/sdk\"\nfunc Extension() *sdk.Extension { return nil }\n",
 	} {
 		target := filepath.Join(cwd, path)
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {

@@ -20,12 +20,12 @@ func BenchmarkResourceLoaderExtensionDiscovery(b *testing.B) {
 			root := b.TempDir()
 			b.Setenv("PIG_HOME", filepath.Join(root, "home"))
 			cwd, agentDir, shared := filepath.Join(root, "project"), filepath.Join(root, "agent"), filepath.Join(root, "shared")
-			for _, dir := range []string{filepath.Join(cwd, ".pig"), agentDir, shared} {
+			for _, dir := range []string{filepath.Join(cwd, ".hiro"), agentDir, shared} {
 				if err := os.MkdirAll(dir, 0o755); err != nil {
 					b.Fatal(err)
 				}
 			}
-			for _, dir := range []string{filepath.Join(cwd, ".pig"), agentDir} {
+			for _, dir := range []string{filepath.Join(cwd, ".hiro"), agentDir} {
 				testenv.RequireDirectoryLink(b, shared, filepath.Join(dir, "extensions"))
 			}
 			for i := range count {
@@ -157,14 +157,14 @@ func TestResourceLoaderUpstreamUntrustedProject(t *testing.T) {
 	t.Setenv("HOME", filepath.Join(root, "home"))
 	cwd, agentDir := filepath.Join(root, "project"), filepath.Join(root, "agent")
 	for path, content := range map[string]string{
-		filepath.Join(cwd, ".pig", "SYSTEM.md"):                           "Project system prompt.",
-		filepath.Join(agentDir, "SYSTEM.md"):                              "Global system prompt.",
-		filepath.Join(agentDir, "AGENTS.md"):                              "Global instructions",
-		filepath.Join(cwd, "AGENTS.md"):                                   "Project instructions",
-		filepath.Join(cwd, ".pig", "extensions", "project.ts"):            `throw new Error("should not load");`,
-		filepath.Join(cwd, ".pig", "skills", "project-skill", "SKILL.md"): "---\nname: project-skill\ndescription: Project skill\n---\nProject skill content",
-		filepath.Join(cwd, ".pig", "prompts", "project.md"):               "Project prompt",
-		filepath.Join(cwd, ".pig", "themes", "project.json"):              resourceLoaderTheme(t, "project-theme"),
+		filepath.Join(cwd, ".hiro", "SYSTEM.md"):                           "Project system prompt.",
+		filepath.Join(agentDir, "SYSTEM.md"):                               "Global system prompt.",
+		filepath.Join(agentDir, "AGENTS.md"):                               "Global instructions",
+		filepath.Join(cwd, "AGENTS.md"):                                    "Project instructions",
+		filepath.Join(cwd, ".hiro", "extensions", "project.ts"):            `throw new Error("should not load");`,
+		filepath.Join(cwd, ".hiro", "skills", "project-skill", "SKILL.md"): "---\nname: project-skill\ndescription: Project skill\n---\nProject skill content",
+		filepath.Join(cwd, ".hiro", "prompts", "project.md"):               "Project prompt",
+		filepath.Join(cwd, ".hiro", "themes", "project.json"):              resourceLoaderTheme(t, "project-theme"),
 	} {
 		writeResourceLoaderFixture(t, path, content)
 	}
@@ -198,7 +198,7 @@ func TestResourceLoaderUpstreamProjectPrecedence(t *testing.T) {
 	t.Setenv("PIG_HOME", filepath.Join(root, "home"))
 	t.Setenv("HOME", filepath.Join(root, "home"))
 	cwd, agentDir := filepath.Join(root, "project"), filepath.Join(root, "agent")
-	projectRoot := filepath.Join(cwd, ".pig")
+	projectRoot := filepath.Join(cwd, ".hiro")
 	for _, dir := range []string{agentDir, projectRoot} {
 		label := "User"
 		if dir == projectRoot {
@@ -277,7 +277,7 @@ func TestCollectStartupThemePathsUsesOnlyGlobalPackageFiltersBeforeTrust(t *test
 	if err := trusted.SetPackages([]codingagent.PackageSource{{Source: filepath.ToSlash(globalSource), Themes: []string{"-themes/alpha.json"}}}); err != nil {
 		t.Fatal(err)
 	}
-	projectSource, err := filepath.Rel(filepath.Join(cwd, ".pig"), packageRoot)
+	projectSource, err := filepath.Rel(filepath.Join(cwd, ".hiro"), packageRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +361,7 @@ func TestCollectExtensionConfigs_UsesSettingsAndCLI(t *testing.T) {
 	cwd := t.TempDir()
 	agentDir := t.TempDir()
 	globalExt := filepath.Join(agentDir, "ext-global")
-	projectExt := filepath.Join(cwd, ".pig", "ext-project")
+	projectExt := filepath.Join(cwd, ".hiro", "ext-project")
 	cliExt := filepath.Join(cwd, "ext-cli")
 	for _, dir := range []string{globalExt, projectExt, cliExt} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -456,7 +456,7 @@ func TestCollectPackageBackedResources_NoSymlinkMaterializationNeeded(t *testing
 	mustWrite(filepath.Join(pkgRoot, "extensions", "ext-a", "extension.go"), "package exta\nimport sdk \"github.com/Pi-in-Go/PiG/extensions/sdk\"\nfunc Extension() *sdk.Extension { return sdk.New(\"ext-a\") }\n")
 
 	sm := codingagent.NewSettingsManager(cwd, agentDir)
-	storedSource, _ := filepath.Rel(filepath.Join(cwd, ".pig"), pkgRoot)
+	storedSource, _ := filepath.Rel(filepath.Join(cwd, ".hiro"), pkgRoot)
 	if !strings.HasPrefix(storedSource, ".") {
 		storedSource = "." + string(filepath.Separator) + storedSource
 	}
@@ -520,7 +520,7 @@ func TestCollectPackageBackedResources_FilterChangesApplyOnNextRead(t *testing.T
 		t.Fatal(err)
 	}
 	sm := codingagent.NewSettingsManager(cwd, agentDir)
-	storedSource, _ := filepath.Rel(filepath.Join(cwd, ".pig"), pkgRoot)
+	storedSource, _ := filepath.Rel(filepath.Join(cwd, ".hiro"), pkgRoot)
 	if !strings.HasPrefix(storedSource, ".") {
 		storedSource = "." + string(filepath.Separator) + storedSource
 	}
@@ -572,7 +572,7 @@ func TestCollectPromptPathsPreservesUpstreamPrecedence(t *testing.T) {
 		}
 	}
 	writePrompt(filepath.Join(agentDir, "prompts", "same.md"), "USER")
-	writePrompt(filepath.Join(cwd, ".pig", "prompts", "same.md"), "PROJECT")
+	writePrompt(filepath.Join(cwd, ".hiro", "prompts", "same.md"), "PROJECT")
 	writePrompt(filepath.Join(agentDir, "prompts", "cli.md"), "USER")
 	cliPath := filepath.Join(t.TempDir(), "cli.md")
 	writePrompt(cliPath, "CLI")
@@ -785,13 +785,13 @@ func TestPigletAmbientScopesFilterExtensionsAndSkills(t *testing.T) {
 		}
 	}
 	userExt := filepath.Join(agentDir, "extensions", "user-ext")
-	workspaceExt := filepath.Join(cwd, ".pig", "extensions", "workspace-ext")
+	workspaceExt := filepath.Join(cwd, ".hiro", "extensions", "workspace-ext")
 	cliExt := filepath.Join(cwd, "cli-ext")
 	writeExtension(userExt, "example.test/user")
 	writeExtension(workspaceExt, "example.test/workspace")
 	writeExtension(cliExt, "example.test/cli")
 	userSkill := filepath.Join(agentDir, "skills", "user-skill")
-	workspaceSkill := filepath.Join(cwd, ".pig", "skills", "workspace-skill")
+	workspaceSkill := filepath.Join(cwd, ".hiro", "skills", "workspace-skill")
 	cliSkill := filepath.Join(cwd, "cli-skill")
 	writeSkill(userSkill, "user-skill")
 	writeSkill(workspaceSkill, "workspace-skill")
@@ -879,10 +879,10 @@ func TestPigletAmbientScopesFilterPackageScope(t *testing.T) {
 	}
 }
 
-// Project trust alone gates <cwd>/.pig resources, so a cwd whose config directory is the user config root loads its skills as Project skills as Pi does for <home>/.pi (package-manager.ts:2398-2401, 2417, 2453).
+// Project trust alone gates <cwd>/.hiro resources, so a cwd whose config directory is the user config root loads its skills as Project skills as Pi does for <home>/.pi (package-manager.ts:2398-2401, 2417, 2453).
 func TestHomeDirectoryProjectConfigDirIsNotSkippedAsUserConfigRoot(t *testing.T) {
 	home := t.TempDir()
-	configRoot := filepath.Join(home, ".pig")
+	configRoot := filepath.Join(home, ".hiro")
 	agentDir := filepath.Join(configRoot, "agent")
 	t.Setenv("HOME", home)
 	t.Setenv("PIG_HOME", configRoot)
@@ -939,7 +939,7 @@ func TestSkillInputOrderPreservesPiCollisionPrecedence(t *testing.T) {
 	// upstream's os.homedir().
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	t.Setenv("PIG_HOME", filepath.Join(home, ".pig"))
+	t.Setenv("PIG_HOME", filepath.Join(home, ".hiro"))
 
 	makeNamedSkill := func(root, relative, description string) string {
 		t.Helper()
@@ -960,7 +960,7 @@ func TestSkillInputOrderPreservesPiCollisionPrecedence(t *testing.T) {
 	userAgentsSkill := makeNamedSkill(home, ".agents/skills/review", "user agents")
 	userPigSkill := makeNamedSkill(agentDir, "skills/review", "user pig")
 	projectAgentsSkill := makeNamedSkill(cwd, ".agents/skills/review", "project agents")
-	projectPigSkill := makeNamedSkill(cwd, ".pig/skills/review", "project pig")
+	projectPigSkill := makeNamedSkill(cwd, ".hiro/skills/review", "project pig")
 	cliSkill := makeNamedSkill(t.TempDir(), "review", "cli")
 
 	sm := codingagent.NewSettingsManager(cwd, agentDir)
@@ -995,7 +995,7 @@ func TestCollectExtensionConfigsIgnoresRetiredTOMLPlanes(t *testing.T) {
 	retiredFile := "extensions." + "toml"
 	for _, path := range []string{
 		filepath.Join(pigHome, retiredFile),
-		filepath.Join(cwd, ".pig", retiredFile),
+		filepath.Join(cwd, ".hiro", retiredFile),
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -1074,7 +1074,7 @@ func TestCollectSkillInputsExplicitExclusionDisablesAutoDiscoveredSkill(t *testi
 		t.Run(name, func(t *testing.T) {
 			cwd, agentDir := t.TempDir(), filepath.Join(t.TempDir(), "agent")
 			for _, skill := range []string{"shared-skill", "other-skill"} {
-				dir := filepath.Join(cwd, ".pig", "skills", skill)
+				dir := filepath.Join(cwd, ".hiro", "skills", skill)
 				if err := os.MkdirAll(dir, 0o755); err != nil {
 					t.Fatal(err)
 				}
@@ -1082,7 +1082,7 @@ func TestCollectSkillInputsExplicitExclusionDisablesAutoDiscoveredSkill(t *testi
 					t.Fatal(err)
 				}
 			}
-			shared := entry(filepath.Join(cwd, ".pig", "skills", "shared-skill"))
+			shared := entry(filepath.Join(cwd, ".hiro", "skills", "shared-skill"))
 			if err := os.MkdirAll(agentDir, 0o755); err != nil {
 				t.Fatal(err)
 			}

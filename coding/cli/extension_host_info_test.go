@@ -11,8 +11,8 @@ func TestExtensionHostInfoNamesPigsConfigurationTree(t *testing.T) {
 	t.Setenv("PIG_CODING_AGENT_DIR", dir)
 	t.Setenv("PIG_USE_PI_DIRS", "")
 	info := extensionHostInfo()
-	if info.AgentDir != dir || info.ConfigDirName != ".pig" || info.Version != coding.UpstreamPackageVersion {
-		t.Fatalf("host info = %+v, want agent dir %q, .pig and Pi %s", info, dir, coding.UpstreamPackageVersion)
+	if info.AgentDir != dir || info.ConfigDirName != ".hiro" || info.Version != coding.UpstreamPackageVersion {
+		t.Fatalf("host info = %+v, want agent dir %q, .hiro and Pi %s", info, dir, coding.UpstreamPackageVersion)
 	}
 }
 

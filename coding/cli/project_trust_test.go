@@ -88,7 +88,7 @@ func TestResolveProjectTrustedInteractiveSelectionPersists(t *testing.T) {
 	if !trusted {
 		t.Fatal("interactive Trust selection was denied")
 	}
-	wantPrompt := "Trust project folder?\n" + project + "\n\nThis allows pig to load .pig settings and resources, install missing project packages, and execute project extensions."
+	wantPrompt := "Trust project folder?\n" + project + "\n\nThis allows hiro to load .hiro settings and resources, install missing project packages, and execute project extensions."
 	if ui.title != wantPrompt {
 		t.Fatalf("trust prompt = %q, want %q", ui.title, wantPrompt)
 	}

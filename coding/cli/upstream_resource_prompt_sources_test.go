@@ -17,11 +17,11 @@ func TestUpstreamResourceLoaderPromptSources(t *testing.T) {
 		// customSet mirrors Pi's defined customPrompt: resolvePromptInput returns undefined only for an empty source (resource-loader.ts:54-57,526-528).
 		customSet bool
 	}{
-		{name: "project-system", files: map[string]string{"project/.pig/SYSTEM.md": "Project system prompt."}, custom: "Project system prompt.", sources: []string{"project/.pig/SYSTEM.md"}, customSet: true},
+		{name: "project-system", files: map[string]string{"project/.hiro/SYSTEM.md": "Project system prompt."}, custom: "Project system prompt.", sources: []string{"project/.hiro/SYSTEM.md"}, customSet: true},
 		{name: "global-system", files: map[string]string{"agent/SYSTEM.md": "Global system prompt."}, custom: "Global system prompt.", sources: []string{"agent/SYSTEM.md"}, customSet: true},
 		{name: "literal-system", flags: Args{SystemPrompt: "Literal system prompt."}, custom: "Literal system prompt.", customSet: true},
 		{name: "file-system", files: map[string]string{"custom-system.md": "Custom system prompt."}, flags: Args{SystemPrompt: "@custom-system.md"}, custom: "Custom system prompt.", sources: []string{"custom-system.md"}, customSet: true},
-		{name: "project-append", files: map[string]string{"project/.pig/APPEND_SYSTEM.md": "Project append prompt."}, appendText: "Project append prompt.", sources: []string{"project/.pig/APPEND_SYSTEM.md"}},
+		{name: "project-append", files: map[string]string{"project/.hiro/APPEND_SYSTEM.md": "Project append prompt."}, appendText: "Project append prompt.", sources: []string{"project/.hiro/APPEND_SYSTEM.md"}},
 		{name: "literal-append", flags: Args{AppendSystemPrompt: []string{"Literal append prompt."}}, appendText: "Literal append prompt."},
 		{name: "file-and-literal-append", files: map[string]string{"custom-append.md": "Custom append prompt."}, flags: Args{AppendSystemPrompt: []string{"@custom-append.md", "Literal append prompt."}}, appendText: "Custom append prompt.\n\nLiteral append prompt.", sources: []string{"custom-append.md"}},
 		{name: "empty-file-system", files: map[string]string{"agent/SYSTEM.md": ""}, customSet: true, sources: []string{"agent/SYSTEM.md"}},

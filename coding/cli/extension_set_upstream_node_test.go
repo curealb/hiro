@@ -20,11 +20,11 @@ import (
 func TestUpstreamResourceLoaderProjectManifestDoesNotOwnProjectExtension(t *testing.T) {
 	root, cwd, agentDir := resourceExtensionFixture(t)
 	writeResourceTestFiles(t, root, map[string]string{
-		"project/package.json":                         `{"dependencies":{"@earendil-works/pi-coding-agent":"1.0.0"}}`,
-		"project/.pig/extensions/project-extension.ts": "export default function() {}",
+		"project/package.json":                          `{"dependencies":{"@earendil-works/pi-coding-agent":"1.0.0"}}`,
+		"project/.hiro/extensions/project-extension.ts": "export default function() {}",
 	})
 	result := loadProductionExtensionSetIn(t, cwd, agentDir, []string{"--approve"})
-	requirePaths(t, result.paths(), append([]string{filepath.Join(cwd, ".pig", "extensions", "project-extension.ts")}, builtinPaths()...))
+	requirePaths(t, result.paths(), append([]string{filepath.Join(cwd, ".hiro", "extensions", "project-extension.ts")}, builtinPaths()...))
 	if len(result.Diagnostics) != 0 {
 		t.Fatalf("a project manifest that depends on a host package produced diagnostics %+v", result.Diagnostics)
 	}

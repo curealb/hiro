@@ -47,10 +47,10 @@ func TestProductionBuiltInToolsLoadInactiveAndCanBeRemoved(t *testing.T) {
 		}
 	}
 
-	writeResourceTestFiles(t, root, map[string]string{"project/.pig/settings.json": `{"extensions":["-builtin:codemode"]}`})
+	writeResourceTestFiles(t, root, map[string]string{"project/.hiro/settings.json": `{"extensions":["-builtin:codemode"]}`})
 	removed := load()
 	requirePaths(t, removed.paths(), builtinPaths("codemode"))
-	writeResourceTestFiles(t, root, map[string]string{"project/.pig/settings.json": `{}`})
+	writeResourceTestFiles(t, root, map[string]string{"project/.hiro/settings.json": `{}`})
 
 	none := load("--no-extensions")
 	requirePaths(t, none.paths(), nil)

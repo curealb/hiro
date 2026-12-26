@@ -125,7 +125,7 @@ func TestExtensionPackageWarningManifestShapes(t *testing.T) {
 // Ports .upstream/v0.99.1/packages/coding-agent/src/core/resource-loader.ts:131-157 (omitReplacedExtensions). Upstream has no test
 // for the warning of a replaced built-in extension: it names the extension that took the tool, command or flag, the
 // registered name in its user-facing spelling, and the config remedy. Only `builtin:` paths warn, and only replaceable
-// extensions are dropped. The remedy names this binary's own command (D2): `pig config`, never `pi config`.
+// extensions are dropped. The remedy names this binary's own command (D2): `hiro config`, never `pi config`.
 func TestOmitReplacedExtensionsWarnsAboutReplacedBuiltin(t *testing.T) {
 	registers := func(path string, replaceable bool, tool, command, flag string) extension.Extension {
 		ext := extension.Extension{Path: path, Replaceable: replaceable}
@@ -141,7 +141,7 @@ func TestOmitReplacedExtensionsWarnsAboutReplacedBuiltin(t *testing.T) {
 		return ext
 	}
 	remedy := func(kind, name, builtin, owner string) extensionSetWarning {
-		return extensionSetWarning{Path: "builtin:" + builtin, Warning: "Extension " + owner + " registers " + kind + " `" + name + "`, so built-in extension `" + builtin + "` was not loaded. To use `" + builtin + "`, run `pig config` and make sure it is enabled under Built-in extensions, then disable or remove the existing extension. We recommend only having one or the other loaded at a time."}
+		return extensionSetWarning{Path: "builtin:" + builtin, Warning: "Extension " + owner + " registers " + kind + " `" + name + "`, so built-in extension `" + builtin + "` was not loaded. To use `" + builtin + "`, run `hiro config` and make sure it is enabled under Built-in extensions, then disable or remove the existing extension. We recommend only having one or the other loaded at a time."}
 	}
 	for _, tc := range []struct {
 		name         string
@@ -271,7 +271,7 @@ func TestEnabledBuiltinExtensionPaths(t *testing.T) {
 				files["agent/settings.json"] = tc.global
 			}
 			if tc.project != "" {
-				files["project/.pig/settings.json"] = tc.project
+				files["project/.hiro/settings.json"] = tc.project
 			}
 			writeResourceTestFiles(t, root, files)
 			sm := codingagent.NewSettingsManager(cwd, agentDir)

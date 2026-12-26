@@ -18,7 +18,7 @@ func TestUpstreamResourceLoaderSymlinkedExtensions(t *testing.T) {
 	agentDir, cwd := filepath.Join(root, "agent"), filepath.Join(root, "project")
 	t.Setenv("PIG_HOME", filepath.Join(root, "config"))
 	shared := filepath.Join(root, "shared-extensions")
-	for _, dir := range []string{agentDir, filepath.Join(cwd, ".pig"), shared} {
+	for _, dir := range []string{agentDir, filepath.Join(cwd, ".hiro"), shared} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -30,7 +30,7 @@ func TestUpstreamResourceLoaderSymlinkedExtensions(t *testing.T) {
 	}
 	// Upstream's "dir" symlinks (resource-loader.test.ts:198-199) need privilege on Windows; a junction there is the same symbolic link to Node.
 	testenv.RequireDirectoryLink(t, shared, filepath.Join(agentDir, "extensions"))
-	testenv.RequireDirectoryLink(t, shared, filepath.Join(cwd, ".pig", "extensions"))
+	testenv.RequireDirectoryLink(t, shared, filepath.Join(cwd, ".hiro", "extensions"))
 	sm := codingagent.NewSettingsManager(cwd, agentDir)
 	configs := collectExtensionConfigs(cwd, agentDir, sm, Args{}, nil)
 	host := subprocess.NewHostWithConfigRoot(cwd, filepath.Join(root, "host"))
@@ -42,7 +42,7 @@ func TestUpstreamResourceLoaderSymlinkedExtensions(t *testing.T) {
 	if len(loaded) != 1 {
 		t.Fatalf("loaded %d extensions, want one shared factory: %#v", len(loaded), loaded)
 	}
-	want := filepath.Join(cwd, ".pig", "extensions", "shared.ts")
+	want := filepath.Join(cwd, ".hiro", "extensions", "shared.ts")
 	if loaded[0].Path != want {
 		t.Fatalf("selected path = %q, want project alias %q", loaded[0].Path, want)
 	}

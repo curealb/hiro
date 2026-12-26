@@ -17,13 +17,13 @@ func TestResourceLoaderUpstreamSystemPromptSources(t *testing.T) {
 		wantCustom          string
 		wantAppend          string
 	}{
-		{name: "SYSTEM.md discovery", path: "project/.pig/SYSTEM.md", content: "You are a helpful assistant.", wantCustom: "You are a helpful assistant."},
-		{name: "APPEND_SYSTEM.md discovery", path: "project/.pig/APPEND_SYSTEM.md", content: "Additional instructions.", wantAppend: "Additional instructions."},
-		{name: "discovered project SYSTEM.md", path: "project/.pig/SYSTEM.md", content: "Project system prompt.", wantCustom: "Project system prompt."},
+		{name: "SYSTEM.md discovery", path: "project/.hiro/SYSTEM.md", content: "You are a helpful assistant.", wantCustom: "You are a helpful assistant."},
+		{name: "APPEND_SYSTEM.md discovery", path: "project/.hiro/APPEND_SYSTEM.md", content: "Additional instructions.", wantAppend: "Additional instructions."},
+		{name: "discovered project SYSTEM.md", path: "project/.hiro/SYSTEM.md", content: "Project system prompt.", wantCustom: "Project system prompt."},
 		{name: "discovered global SYSTEM.md", path: "agent/SYSTEM.md", content: "Global system prompt.", wantCustom: "Global system prompt."},
 		{name: "literal system prompt", flags: Args{SystemPrompt: "Literal system prompt."}, wantCustom: "Literal system prompt."},
 		{name: "file-backed system prompt", path: "custom-system.md", content: "Custom system prompt.", flags: Args{SystemPrompt: "@file"}, wantCustom: "Custom system prompt."},
-		{name: "discovered APPEND_SYSTEM.md", path: "project/.pig/APPEND_SYSTEM.md", content: "Project append prompt.", wantAppend: "Project append prompt."},
+		{name: "discovered APPEND_SYSTEM.md", path: "project/.hiro/APPEND_SYSTEM.md", content: "Project append prompt.", wantAppend: "Project append prompt."},
 		{name: "literal append prompt", flags: Args{AppendSystemPrompt: []string{"Literal append prompt."}}, wantAppend: "Literal append prompt."},
 		{name: "mixed append prompts", path: "custom-append.md", content: "Custom append prompt.", flags: Args{AppendSystemPrompt: []string{"@file", "Literal append prompt."}}, wantAppend: "Custom append prompt.\n\nLiteral append prompt."},
 	} {
@@ -100,7 +100,7 @@ func TestResourceLoaderUpstreamNoContextFiles(t *testing.T) {
 
 func TestResolvePromptInputsUsesTrustedProjectBeforeGlobal(t *testing.T) {
 	cwd, agentDir := t.TempDir(), t.TempDir()
-	projectDir := filepath.Join(cwd, ".pig")
+	projectDir := filepath.Join(cwd, ".hiro")
 	if err := os.MkdirAll(projectDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestResolvePromptInputsUsesTrustedProjectBeforeGlobal(t *testing.T) {
 
 func TestResolvePromptInputsReadsExplicitFilesAndSuppressesDiscoveredAppend(t *testing.T) {
 	cwd, agentDir := t.TempDir(), t.TempDir()
-	projectDir := filepath.Join(cwd, ".pig")
+	projectDir := filepath.Join(cwd, ".hiro")
 	if err := os.MkdirAll(projectDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

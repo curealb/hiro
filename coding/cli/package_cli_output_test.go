@@ -28,7 +28,7 @@ func TestPackageRemovalProgressAndEmptySettings(t *testing.T) {
 			settingsPath := sm.GlobalSettingsPath()
 			if local {
 				args = append(args, "-l")
-				settingsPath = filepath.Join(root, ".pig", "settings.json")
+				settingsPath = filepath.Join(root, ".hiro", "settings.json")
 			}
 			stdout, stderr, code := captureStdoutStderr(t, func() int { return runPackageCommand(args) })
 			if code != 0 || stdout != "Removing ./fixture...\nRemoved ./fixture\n" || stderr != "" {

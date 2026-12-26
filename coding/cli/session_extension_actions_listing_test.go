@@ -94,7 +94,7 @@ func TestSessionSlashCommandsPlaceResourcesWithoutSourceInfoByTheSessionDirector
 		}
 	})
 	userPrompt := filepath.Join(services.AgentDir(), "prompts", "mine.md")
-	projectSkill := filepath.Join(cwd, ".pig", "skills", "lint", "SKILL.md")
+	projectSkill := filepath.Join(cwd, ".hiro", "skills", "lint", "SKILL.md")
 	elsewhere := filepath.Join(t.TempDir(), "other.md")
 	live.SetPromptResources(
 		[]coding.PromptTemplate{{Name: "mine", FilePath: userPrompt}, {Name: "other", FilePath: elsewhere}},

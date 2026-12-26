@@ -17,6 +17,8 @@ func resourceExtensionFixture(t *testing.T) (root, cwd, agentDir string) {
 			t.Fatal(err)
 		}
 	}
+	t.Setenv("HOME", root)
+	t.Setenv("USERPROFILE", root)
 	t.Setenv("PIG_HOME", filepath.Join(root, "config"))
 	t.Setenv("PIG_CODING_AGENT_DIR", agentDir)
 	return root, cwd, agentDir

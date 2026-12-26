@@ -81,8 +81,8 @@ func TestCollectConfigResourceItems_IncludesAutoAndExplicitResolvedEntries(t *te
 		}
 	}
 
-	projectAuto := filepath.Join(cwd, ".pig", "prompts", "project-auto.md")
-	projectLocal := filepath.Join(cwd, ".pig", "prompts", "project-local.md")
+	projectAuto := filepath.Join(cwd, ".hiro", "prompts", "project-auto.md")
+	projectLocal := filepath.Join(cwd, ".hiro", "prompts", "project-local.md")
 	userAuto := filepath.Join(agentDir, "prompts", "user-auto.md")
 	userLocal := filepath.Join(agentDir, "prompts", "user-local.md")
 	projectAgentSkill := filepath.Join(cwd, ".agents", "skills", "project-skill", "SKILL.md")
@@ -97,7 +97,7 @@ func TestCollectConfigResourceItems_IncludesAutoAndExplicitResolvedEntries(t *te
 	mustWriteFile(filepath.Join(agentDir, "settings.json"), `{
   "prompts": ["prompts/user-local.md", "-prompts/user-local.md", "-prompts/user-auto.md"]
 }`)
-	mustWriteFile(filepath.Join(cwd, ".pig", "settings.json"), `{
+	mustWriteFile(filepath.Join(cwd, ".hiro", "settings.json"), `{
   "prompts": ["prompts/project-local.md", "-prompts/project-local.md"]
 }`)
 
@@ -311,7 +311,7 @@ func TestProjectDeltaBindsNormalizedRelativeGlobalPackage(t *testing.T) {
 	if len(projectPackages) != 1 {
 		t.Fatalf("project packages = %#v", projectPackages)
 	}
-	projectSource, err := filepath.Rel(filepath.Join(cwd, ".pig"), packageRoot)
+	projectSource, err := filepath.Rel(filepath.Join(cwd, ".hiro"), packageRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,10 +333,10 @@ func TestProjectDeltaBindsNormalizedRelativeGlobalPackage(t *testing.T) {
 func TestProjectConfigTopLevelOverridesPersistExactScopeShape(t *testing.T) {
 	cwd, agentDir := t.TempDir(), t.TempDir()
 	settings := codingagent.NewSettingsManager(cwd, agentDir)
-	projectPath := filepath.Join(cwd, ".pig", "prompts", "local.md")
+	projectPath := filepath.Join(cwd, ".hiro", "prompts", "local.md")
 	projectItem := &tui.ResourceItem{
 		Path: projectPath, ResourceType: tui.ResourcePrompts, Scope: "project",
-		Origin: "top-level", Source: "local", BaseDir: filepath.Join(cwd, ".pig"),
+		Origin: "top-level", Source: "local", BaseDir: filepath.Join(cwd, ".hiro"),
 	}
 	for _, state := range []string{"unload", "unload", "load"} {
 		if err := applyProjectConfigOverride(cwd, settings, projectItem, state); err != nil {

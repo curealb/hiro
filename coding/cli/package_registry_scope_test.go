@@ -248,11 +248,11 @@ if(args.includes('view')) process.stdout.write(process.env.NPM_METADATA_RESPONSE
 	installRoot := filepath.Join(agentDir, "npm")
 	if local {
 		project["packages"] = []string{"npm:fake-package"}
-		installRoot = filepath.Join(cwd, ".pig", "npm")
+		installRoot = filepath.Join(cwd, ".hiro", "npm")
 	} else {
 		global["packages"] = []string{"npm:fake-package"}
 	}
-	for path, settings := range map[string]map[string]any{filepath.Join(agentDir, "settings.json"): global, filepath.Join(cwd, ".pig", "settings.json"): project} {
+	for path, settings := range map[string]map[string]any{filepath.Join(agentDir, "settings.json"): global, filepath.Join(cwd, ".hiro", "settings.json"): project} {
 		data, err := json.Marshal(settings)
 		if err != nil {
 			t.Fatal(err)

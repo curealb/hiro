@@ -45,8 +45,8 @@ func TestUpstreamResourceLoaderNoExtensionsDisablesBuiltinsUnlessLoadedExplicitl
 func TestUpstreamResourceLoaderAppliesProjectBuiltinOverridesAfterTrust(t *testing.T) {
 	root, cwd, agentDir := resourceExtensionFixture(t)
 	writeResourceTestFiles(t, root, map[string]string{
-		"agent/settings.json":        `{"extensions":["-builtin:mcp"]}`,
-		"project/.pig/settings.json": `{"extensions":["+builtin:mcp","-builtin:llama"]}`,
+		"agent/settings.json":         `{"extensions":["-builtin:mcp"]}`,
+		"project/.hiro/settings.json": `{"extensions":["+builtin:mcp","-builtin:llama"]}`,
 	})
 	var loaded []string
 	record := func(name string) func() { return func() { loaded = append(loaded, name) } }
@@ -83,7 +83,7 @@ func TestBuiltinExtensionSourceInfoIsSynthetic(t *testing.T) {
 				files["agent/settings.json"] = tc.global
 			}
 			if tc.project != "" {
-				files["project/.pig/settings.json"] = tc.project
+				files["project/.hiro/settings.json"] = tc.project
 			}
 			writeResourceTestFiles(t, root, files)
 			loader := newExtensionSetTestLoader(t, cwd, agentDir, Args{}, extension.NamedInlineExtension{Name: "mcp", Builtin: true, Factory: commandFactory("mcp", "built-in mcp", nil)})

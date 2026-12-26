@@ -166,7 +166,7 @@ func TestPackageRegistrySourcesRequireProjectTrust(t *testing.T) {
 	for _, trusted := range []bool{false, true} {
 		t.Run(fmt.Sprintf("trusted=%t", trusted), func(t *testing.T) {
 			cwd, agentDir, record := npmTrustFixture(t)
-			projectPath := filepath.Join(cwd, ".pig", "settings.json")
+			projectPath := filepath.Join(cwd, ".hiro", "settings.json")
 			data, err := os.ReadFile(projectPath)
 			if err != nil {
 				t.Fatal(err)
@@ -285,10 +285,10 @@ func TestPackageNpmCommandDefaultsRespectTrust(t *testing.T) {
 
 func BenchmarkPackageCommandTrustResolution(b *testing.B) {
 	cwd, agentDir := b.TempDir(), b.TempDir()
-	if err := os.MkdirAll(filepath.Join(cwd, ".pig"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(cwd, ".hiro"), 0o755); err != nil {
 		b.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(cwd, ".pig", "settings.json"), []byte(`{"npmCommand":["untrusted"]}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(cwd, ".hiro", "settings.json"), []byte(`{"npmCommand":["untrusted"]}`), 0o600); err != nil {
 		b.Fatal(err)
 	}
 	opts := &packageCLIOptions{command: packageUpdate}
@@ -328,7 +328,7 @@ if (args.includes('list')) process.stdout.write('[]');
 `))
 	for _, scope := range []string{"global", "project"} {
 		settings := map[string]any{"npmCommand": []string{node, script, record, scope, "--", "pnpm"}}
-		path := filepath.Join(cwd, ".pig", "settings.json")
+		path := filepath.Join(cwd, ".hiro", "settings.json")
 		if scope == "global" {
 			settings["packages"] = []string{"npm:fake-package"}
 			settings["defaultProjectTrust"] = "always"

@@ -25,14 +25,14 @@ func TestResourceLoaderUpstreamSymlinkedExtensions(t *testing.T) {
 	writeResourceLoaderFixture(t, filepath.Join(shared, "shared.ts"), `export default function(pi) {
  pi.registerCommand("shared", {description: "shared command", handler: async () => {}});
 }`)
-	for _, dir := range []string{agentDir, filepath.Join(cwd, ".pig")} {
+	for _, dir := range []string{agentDir, filepath.Join(cwd, ".hiro")} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
 		testenv.RequireDirectoryLink(t, shared, filepath.Join(dir, "extensions"))
 	}
 	configs := collectExtensionConfigs(cwd, agentDir, codingagent.NewSettingsManager(cwd, agentDir), Args{}, nil)
-	wantPath := filepath.Join(cwd, ".pig", "extensions", "shared.ts")
+	wantPath := filepath.Join(cwd, ".hiro", "extensions", "shared.ts")
 	if len(configs) != 1 {
 		t.Fatalf("extension configs = %#v, want only project alias %s", configs, wantPath)
 	}
@@ -56,7 +56,7 @@ func TestResourceLoaderUpstreamExtensionConflicts(t *testing.T) {
 				if err := os.MkdirAll(cwd, 0o755); err != nil {
 					t.Fatal(err)
 				}
-				firstPath := filepath.Join(cwd, ".pig", "extensions", "project.ts")
+				firstPath := filepath.Join(cwd, ".hiro", "extensions", "project.ts")
 				secondPath := filepath.Join(agentDir, "extensions", "user.ts")
 				first, second := "project", "user"
 				flags := Args{}
@@ -155,7 +155,7 @@ func TestResourceLoaderUpstreamPreTrustExtensions(t *testing.T) {
 			t.Setenv("PIG_HOME", filepath.Join(root, "home"))
 			cwd, agentDir := filepath.Join(root, "project"), filepath.Join(root, "agent")
 			userPath := filepath.Join(agentDir, "extensions", "user.ts")
-			projectPath := filepath.Join(cwd, ".pig", "extensions", "project.ts")
+			projectPath := filepath.Join(cwd, ".hiro", "extensions", "project.ts")
 			countPath := filepath.Join(root, "load-count")
 			writeResourceLoaderFixture(t, userPath, fmt.Sprintf(`import { appendFileSync } from "node:fs";
 appendFileSync(%q, "loaded\n");

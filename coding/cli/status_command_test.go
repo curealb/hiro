@@ -36,7 +36,7 @@ func TestStatusJSONReportsHealthyEmptyState(t *testing.T) {
 	if !status.Healthy || status.Packages.Total != 0 || status.Resources.Total != 0 || status.Piglets.Total != 0 || len(status.Errors) != 0 {
 		t.Fatalf("status = %#v", status)
 	}
-	if status.Paths.Home != canonicalStatusPath(root) || status.Paths.Agent != canonicalStatusPath(agentDir) || status.Paths.Project != canonicalStatusPath(filepath.Join(cwd, ".pig")) {
+	if status.Paths.Home != canonicalStatusPath(root) || status.Paths.Agent != canonicalStatusPath(agentDir) || status.Paths.Project != canonicalStatusPath(filepath.Join(cwd, ".hiro")) {
 		t.Fatalf("paths = %#v", status.Paths)
 	}
 }
@@ -160,6 +160,7 @@ func TestStatusPrintsRedactedPackageSourcesAsPisRedactUrlSpellsThem(t *testing.T
 		if err := os.MkdirAll(cwd, 0o755); err != nil {
 			t.Fatal(err)
 		}
+		testenv.SetHome(t, root)
 		t.Setenv("PIG_HOME", root)
 		t.Setenv("PIG_CODING_AGENT_DIR", agentDir)
 		t.Chdir(cwd)
@@ -288,9 +289,9 @@ func TestStatusHelpAndUnknownOption(t *testing.T) {
 
 func TestStatusAtHomeDoesNotReportGlobalRootAsProject(t *testing.T) {
 	home := t.TempDir()
-	agentDir := filepath.Join(home, ".pig", "agent")
+	agentDir := filepath.Join(home, ".hiro", "agent")
 	t.Setenv("HOME", home)
-	t.Setenv("PIG_HOME", filepath.Join(home, ".pig"))
+	t.Setenv("PIG_HOME", filepath.Join(home, ".hiro"))
 	t.Setenv("PIG_CODING_AGENT_DIR", agentDir)
 	t.Chdir(home)
 
@@ -456,14 +457,14 @@ func TestCanonicalStatusPathResolvesTheExistingPartOfAMissingPath(t *testing.T) 
 	}
 	testenv.RequireDirectoryLink(t, real, link)
 	canonicalReal := canonicalStatusPath(real)
-	missing := filepath.Join(link, "agent", ".pig")
-	if got, want := canonicalStatusPath(missing), filepath.Join(canonicalReal, "agent", ".pig"); got != want {
+	missing := filepath.Join(link, "agent", ".hiro")
+	if got, want := canonicalStatusPath(missing), filepath.Join(canonicalReal, "agent", ".hiro"); got != want {
 		t.Errorf("missing path = %q, want %q", got, want)
 	}
-	if err := os.MkdirAll(filepath.Join(real, "agent", ".pig"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(real, "agent", ".hiro"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := canonicalStatusPath(missing), filepath.Join(canonicalReal, "agent", ".pig"); got != want {
+	if got, want := canonicalStatusPath(missing), filepath.Join(canonicalReal, "agent", ".hiro"); got != want {
 		t.Errorf("created path = %q, want %q", got, want)
 	}
 }

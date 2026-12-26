@@ -33,7 +33,7 @@ func TestModeGetCommandsIsTheSessionsCommandList(t *testing.T) {
 	})
 	live.SetPromptResources(
 		[]coding.PromptTemplate{{Name: "mine", FilePath: filepath.Join(services.AgentDir(), "prompts", "mine.md")}},
-		[]*coding.Skill{{Name: "lint", FilePath: filepath.Join(cwd, ".pig", "skills", "lint", "SKILL.md")}},
+		[]*coding.Skill{{Name: "lint", FilePath: filepath.Join(cwd, ".hiro", "skills", "lint", "SKILL.md")}},
 	)
 	runtime := extension.CreateExtensionRuntime()
 	runner := inproc.NewRunner(nil, cwd, runtime)
