@@ -10,7 +10,8 @@ import { ModePicker } from './Controls'
 import { Chat } from './Chat'
 import { ApprovalCard } from './harness/ApprovalCard'
 import { TasksPanel } from './Tasks'
-import { More, SessionInfo, Shortcuts, type MoreView } from './More'
+import type { View } from './Suggestions'
+import { More, SessionInfo, Shortcuts } from './More'
 import { PluginsPanel } from './Plugins'
 import { InputBar, type DraftActions } from './harness/InputBar'
 import layout from './harness/AppFrame.module.css'
@@ -38,7 +39,7 @@ function App() {
   const { state, models, sessions, post, error, connected, invalid } = useHiro()
   const preferences = usePreferences()
   const { dark, prefs, update } = preferences
-  const [panel, setPanel] = useState<MoreView | 'plugins' | 'tasks'>()
+  const [panel, setPanel] = useState<View>()
   const editor = useRef<DraftActions>(null)
   useEffect(() => { if (state?.dialog) setPanel(undefined) }, [state?.dialog])
   const narrow = useNarrow()
@@ -140,7 +141,7 @@ function App() {
           </div>}
           {!alert && models?.length === 0 && <div className="notice">暂无可用模型。请在终端运行 hiro login 或配置模型密钥，然后重启 hiro web。</div>}
           {state.dialog && <ApprovalCard dialog={state.dialog} call={pendingCall} post={post} connected={connected} />}
-          <InputBar ref={editor} settings={state.settings} showUsage={() => setPanel('info')} mode={state.mode} permission={state.permission} key={state.sessionId} hero={blank} modifierSend={prefs.sendKey === 'modifier'} model={state.model} models={models ?? []}
+          <InputBar ref={editor} settings={state.settings} open={setPanel} pluginRevision={state.pluginRevision} mode={state.mode} permission={state.permission} key={state.sessionId} hero={blank} modifierSend={prefs.sendKey === 'modifier'} model={state.model} models={models ?? []}
             busy={state.busy} connected={connected} post={post} blocked={!!state.dialog} />
         </div>
       </section>

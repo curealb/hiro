@@ -5,6 +5,7 @@ import { $getRoot, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, createEditor, K
 import { createEmptyHistoryState, registerHistory } from '@lexical/history'
 import { registerPlainText } from '@lexical/plain-text'
 import { ArrowUp, Square } from 'lucide-react'
+import { useSuggestions, type View } from '../Suggestions'
 import { useAttachments } from '../Attachments'
 import { ModelControls, PermissionPicker } from '../Controls'
 import type { Frame, Model, Post } from '../api'
@@ -13,9 +14,9 @@ import css from './InputBar.module.css'
 
 export type DraftActions = { insertCommand: (name: string) => void }
 
-type Props = Pick<Frame,'mode' | 'permission' | 'settings'> & {
+type Props = Pick<Frame,'mode' | 'permission' | 'settings' | 'pluginRevision'> & {
   ref?: Ref<DraftActions>
-  showUsage: () => void
+  open: (view: View) => void
   modifierSend: boolean
   hero: boolean
   model: Model
@@ -26,7 +27,7 @@ type Props = Pick<Frame,'mode' | 'permission' | 'settings'> & {
   blocked: boolean
 }
 
-export function InputBar({ ref, settings, showUsage, mode, permission, hero, modifierSend, model, models, busy, connected, post, blocked }: Props) {
+export function InputBar({ ref, settings, open, pluginRevision, mode, permission, hero, modifierSend, model, models, busy, connected, post, blocked }: Props) {
   const [editor] = useState(() => createEditor({ namespace: 'hiro', onError: error => { throw error } }))
   const [draft, setDraft] = useState<'empty' | 'command' | 'prompt'>('empty')
   const [sending, setSending] = useState(false)
@@ -35,10 +36,11 @@ export function InputBar({ ref, settings, showUsage, mode, permission, hero, mod
   const submit = useRef(() => {})
   const prompt = busy === 'prompt'
   const disabled = !connected || !!busy || sending || blocked
+  const suggestions = useSuggestions(editor, pluginRevision, open, disabled)
   const conflict = files.files.length && draft === 'command' ? '请将附件和斜杠指令分开发送'
     : files.hasImage && !model.images ? '当前模型不支持图片，请切换模型或移除图片' : ''
   const canSend = !disabled && !conflict && (draft === 'command' || ((draft === 'prompt' || files.files.length > 0) && models.length > 0))
-  const placeholder = hero ? '描述你想要构建的内容' : '给 hiro 发消息'
+  const placeholder = hero ? '描述你想要构建的内容，/ 调用指令' : '给 hiro 发消息，/ 调用指令'
 
   useLayoutEffect(() => {
     const plain = registerPlainText(editor)
@@ -75,6 +77,7 @@ export function InputBar({ ref, settings, showUsage, mode, permission, hero, mod
     if (!canSend || pending.current) return
     const message = editor.getEditorState().read(() => $getRoot().getTextContent())
     if (!message.trim() && !files.files.length) return
+    if (suggestions.localCommand(message)) return
     pending.current = true
     setSending(true)
     try {
@@ -94,7 +97,7 @@ export function InputBar({ ref, settings, showUsage, mode, permission, hero, mod
   useLayoutEffect(() => { submit.current = send })
 
   return <div className={css.root + (hero ? ' ' + css.hero : '')}>
-    <div className={css.card} data-dragging={files.drag}
+    <div className={css.card} data-dragging={files.drag} onKeyDownCapture={suggestions.onKeyDown}
       onPasteCapture={e => {
         if (e.clipboardData.files.length) {
           e.preventDefault()
@@ -117,6 +120,7 @@ export function InputBar({ ref, settings, showUsage, mode, permission, hero, mod
           files.add(e.dataTransfer.files)
         }
       }}>
+      {suggestions.menu}
       {files.preview}
       {conflict && <div className="attachment-note error" role="alert">{conflict}</div>}
       <div className={css.scroll}>
@@ -131,7 +135,7 @@ export function InputBar({ ref, settings, showUsage, mode, permission, hero, mod
           <PermissionPicker mode={mode} permission={permission} locked={disabled} post={post} />
         </div>
         <div className={css.trailing}>
-          <ModelControls model={model} models={models} settings={settings} locked={disabled} post={post} showUsage={showUsage} />
+          <ModelControls model={model} models={models} settings={settings} locked={disabled} post={post} showUsage={() => open('info')} />
           {prompt ?
             <button type="button" className={css.primary} disabled={!connected} title="停止 (Esc)" aria-label="停止" onClick={() => post('abort')}>
               <Square size={14} fill="currentColor" />

@@ -226,3 +226,15 @@ header .mode-picker + .new { margin-left: 0; }
 @container (max-width: 430px) {
   .attach { margin-right: 1px; width: 28px; height: 28px; }
 }
+
+.suggestions {
+  position: fixed; z-index: 4; overflow: auto; overscroll-behavior: contain;
+  border: 1px solid var(--rule); box-shadow: var(--dsw-elevation-panel), 0 6px 24px #10152012;
+  background: var(--dsw-alias-bg-base); border-radius: 15px; padding: 5px;
+}
+.suggestions button { width: 100%; text-align: left; justify-content: flex-start; border-radius: 10px; padding: 8px 10px; gap: 8px; }
+.suggestions button[aria-selected=true], .suggestions button:hover { background: var(--hover); }
+.suggestions span, .suggestions small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggestions span { max-width: 65%; flex-shrink: 0; }
+.suggestions small, .suggestions svg { color: var(--muted); font-size: 13px; }
+.suggestions small { flex: 1; }
