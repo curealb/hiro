@@ -8,7 +8,7 @@ import { ToolRow } from './harness/ToolRow'
 import { UserMessageBubble } from './harness/UserMessageBubble'
 import css from './harness/MessageItem.module.css'
 
-function CopyButton({ text }: { text: string }) {
+export function CopyButton({ text }: { text: string }) {
   const [state, setState] = useState('')
   return <button className="icon copy" title={state || '复制'} aria-label={state || '复制'} onClick={async () => {
     try {

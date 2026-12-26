@@ -50,6 +50,8 @@ export type Frame = {
   modified?: number
   error?: string
   notice?: string
+  noticeKind?: 'info' | 'warning' | 'success'
+  command?: string
   messages: Message[]
   from: number
   tools?: Record<string, Result>

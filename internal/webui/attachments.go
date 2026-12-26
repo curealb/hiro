@@ -117,6 +117,9 @@ func (a *app) prompt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	accepted(w, a.start(r.Header.Get("X-Hiro-Session"), "prompt", func(ctx context.Context, s *coding.Session) error {
+		if strings.HasPrefix(text, "/") {
+			a.labelCommand(s, text)
+		}
 		return s.Prompt(ctx, text, &coding.PromptOptions{Images: images})
 	}))
 }

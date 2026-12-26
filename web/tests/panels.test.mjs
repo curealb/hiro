@@ -242,6 +242,17 @@ test('the default plugin overview shows built-in tools and searchable commands',
   await editor.press('Enter')
   const state=await wait(s => !s.busy && s.notice?.includes('DeepSeek off'))
   assert.equal(state.messages.length,0)
+  const output=page.locator('.output')
+  await output.getByText('未启用',{exact:true}).waitFor()
+  await editor.fill('/purge help')
+  await editor.press('Enter')
+  await output.getByRole('term').getByText('/purge deepseek use <name>',{exact:true}).waitFor()
+  await shot('purge-help')
+  await page.setViewportSize({width:375,height:760})
+  assert.ok(await output.evaluate(el => el.scrollWidth <= el.clientWidth))
+  await shot('purge-help-mobile')
+  await button('关闭提示').click()
+  await output.waitFor({state:'hidden'})
 })
 
 test('plugins reflect live tools, reload extensions and insert a command without sending it', async t => {

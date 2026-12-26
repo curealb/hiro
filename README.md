@@ -54,7 +54,7 @@ GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
 | --- | --- |
 | `/compaction` | 查看或切换上下文压缩策略（`full-summary` / `multi-tier`） |
 | `/sprite` | 切换终端角色形象 |
-| `/purge` | 管理 DeepSeek 严格模式系统提示词。默认模板目录为 `~/.hiro/agent/purge/deepseek/`，参见[示例](examples/purge/) |
+| `/purge` | 管理 DeepSeek 系统提示词。默认模板目录为 `~/.hiro/agent/purge/deepseek/`，参见[示例](examples/purge/) |
 | `/exit` | 退出当前会话 |
 
 ### 浏览器界面
@@ -80,7 +80,9 @@ GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
 
 侧栏底部的「设置」也可用 Ctrl / ⌘ + 逗号打开。主题、字号、发送快捷键、思考和工具详情的显示保存在当前浏览器。切换模型、思考强度和压缩策略作用于当前会话。「设为全局默认模型」、自动压缩和自动重试会保存到 Hiro 配置，终端也会使用。
 
-加载内置 `/purge` 扩展后，可在「设置 → DeepSeek」查看和切换系统提示词模板。将 Markdown 模板放进面板显示的目录后点刷新。选择模板与启用严格模式分别保存，全局生效。开启后，下一次 DeepSeek 请求将使用所选模板正文和当前工作目录替换默认系统提示词，其他模型不受影响。
+加载内置 `/purge` 扩展后，在输入框发送 `/purge help` 可查看指令说明，`/purge status` 显示启用状态和模板路径，`/purge deepseek list` 标出当前模板。也可以在「设置 → DeepSeek」切换模板。将 Markdown 模板放进面板显示的目录后点刷新。
+
+网页中的「纯净模式」（Pure Mode）对应配置值 `strict`。模板选择和启用状态分别保存，全局生效。开启后，下一次 DeepSeek 请求将使用所选模板正文和当前工作目录替换默认系统提示词，其他模型不受影响。
 
 新会话默认使用标准模式与「逐次审批」。输入框左下的权限菜单可以切换为「只读」或「工作区内修改」。后者仅对当前工作区内的普通文件和新文件自动批准内置 `write`、`edit`，链接、其他写入和执行命令仍需确认。这是逐次调用的审批策略，不能当作文件系统沙箱。计划模式会附加本轮规划指令并限制为只读工具，返回标准模式后恢复之前的权限选择。切换会话会重置模式和权限。
 

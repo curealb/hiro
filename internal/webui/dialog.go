@@ -148,7 +148,7 @@ func (ui *browserUI) Notify(text, kind string) {
 	if kind == "error" {
 		a.Error = text
 	} else {
-		a.Notice = text
+		a.Notice, a.NoticeKind = text, kind
 	}
 	a.signal()
 }

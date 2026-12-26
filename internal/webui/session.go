@@ -129,6 +129,7 @@ func (a *app) start(id, op string, f func(context.Context, *coding.Session) erro
 	}
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.Busy, a.Error, a.Notice = op, "", ""
+	a.Command, a.NoticeKind = "", ""
 	if op == "prompt" {
 		a.abort = cancel
 	}

@@ -27,6 +27,27 @@ type catalog struct {
 	completions map[string]extension.ArgumentCompletionsFunc
 }
 
+// Label command output across tabs without echoing free-form arguments.
+// A template list can be a single filename, indistinguishable from plain text.
+func (a *app) labelCommand(s *coding.Session, text string) {
+	runner := s.ExtensionRunner()
+	if runner == nil {
+		return
+	}
+	label, args, _ := strings.Cut(text, " ")
+	cmd, ok := runner.Command(strings.TrimPrefix(label, "/"))
+	if !ok {
+		return
+	}
+	args = strings.TrimSpace(args)
+	if cmd.SourceInfo.Path == "builtin:purge" && (args == "help" || args == "deepseek list") {
+		label += " " + args
+	}
+	a.mu.Lock()
+	a.Command = label
+	a.mu.Unlock()
+}
+
 // Do not expose extension settings, tool schemas or the text of prompt files.
 func describePlugins(s *coding.Session) catalog {
 	out := catalog{
@@ -147,7 +168,7 @@ func (a *app) changePlugin(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			a.mu.Lock()
-			a.Notice = "已重新加载插件"
+			a.Notice, a.NoticeKind = "已重新加载插件", "success"
 			a.mu.Unlock()
 			return nil
 		}

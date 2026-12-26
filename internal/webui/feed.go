@@ -107,6 +107,8 @@ type status struct {
 	Modified        int64           `json:"modified,omitempty"`
 	Error           string          `json:"error,omitempty"`
 	Notice          string          `json:"notice,omitempty"`
+	NoticeKind      string          `json:"noticeKind,omitempty"`
+	Command         string          `json:"command,omitempty"`
 }
 
 // Completed messages are immutable. Each subscriber tracks its own prefix;
@@ -200,9 +202,9 @@ func (f *feed) observe(ev agent.AgentEvent) {
 		f.text.Reset()
 		f.thinking.Reset()
 	case agent.AutoRetryStartEvent:
-		f.Notice = e.ErrorMessage
+		f.Notice, f.NoticeKind = e.ErrorMessage, "warning"
 	case agent.AutoRetryEndEvent:
-		f.Notice = ""
+		f.Notice, f.NoticeKind = "", ""
 	case agent.SessionInfoChangedEvent:
 		f.Name = e.Name
 	default:

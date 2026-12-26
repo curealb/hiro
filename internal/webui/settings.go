@@ -48,6 +48,7 @@ func (a *app) changeSetting(w http.ResponseWriter, r *http.Request) {
 		var err error
 		switch in.Key {
 		case "deepSeekEnabled", "deepSeekTemplate":
+			a.labelCommand(s, "/purge")
 			return changeDeepSeek(ctx, s, in.Key, in.Value)
 		case "permission", "mode":
 			return a.setControl(s, in.Key, in.Value)
