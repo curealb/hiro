@@ -155,7 +155,8 @@
 }
 
 .trailing {
-  flex: none;
+  flex: 1 1 0;
+  justify-content: flex-end;
   margin-left: auto;
 }
 

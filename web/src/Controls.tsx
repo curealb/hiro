@@ -1,5 +1,6 @@
 import { Blend, Check, ChevronDown, Eye, ListChecks, ShieldCheck, ShieldQuestion } from 'lucide-react'
-import type { Frame, Post } from './api'
+import { levelNames } from './Settings'
+import type { Frame, Model, Post } from './api'
 import { Popup } from './Panel'
 
 const modes = {
@@ -36,4 +37,38 @@ export function PermissionPicker({mode,permission,post,locked}: Props) {
         <Symbol size={17} /><span>{name}<small>{description}</small></span>{value===active && <Check size={15} />}
       </button>)}
   </Popup>
+}
+
+function shortCount(tokens: number) {
+  if (tokens < 10000) return String(tokens)
+  return tokens < 1_000_000 ? (tokens / 1000).toFixed(1) + 'k' : (tokens / 1_000_000).toFixed(1) + 'M'
+}
+
+export function ModelControls({model,models,settings,locked,post,showUsage}: Pick<Frame,'settings'|'model'> & {
+  models: Model[]; locked: boolean; post: Post; showUsage: () => void
+}) {
+  const selected = models.findIndex(m => m.id === model.id && m.provider === model.provider)
+  const modelLabel = models.length === 0 ? '暂无可用模型' : model.name || model.id || '选择模型'
+  const {usage, thinking, levels} = settings
+  return <div className="model-controls">
+    {usage && usage.tokens !== null && <button className="usage" aria-label="上下文用量" onClick={showUsage}
+      title={'已用 ' + usage.tokens.toLocaleString('zh-CN') + ' / ' + usage.contextWindow.toLocaleString('zh-CN') + ' tokens'}>
+      {shortCount(usage.tokens)}
+    </button>}
+    <label className="model-picker" title={models.length ? model.provider + '/' + model.id : modelLabel}>
+      <span>{modelLabel}</span>
+      {levels?.length <= 1 && <ChevronDown size={13} />}
+      <select aria-label="模型" disabled={locked || !models.length} value={selected}
+        onChange={e => post('model', models[Number(e.target.value)])}>
+        {selected < 0 && <option value="-1" disabled>{modelLabel}</option>}
+        {models.map((m,i) => <option key={i} value={i}>{m.provider} / {m.name || m.id}</option>)}
+      </select>
+    </label>
+    {levels?.length > 1 && <label className="model-picker reasoning-picker" title="思考强度">
+      <span>{thinking}</span><ChevronDown size={13} />
+      <select aria-label="思考强度" value={thinking} disabled={locked} onChange={e => post('settings',{key:'thinking',value:e.target.value})}>
+        {levels.map(level => <option key={level} value={level}>{levelNames[level] || level}</option>)}
+      </select>
+    </label>}
+  </div>
 }

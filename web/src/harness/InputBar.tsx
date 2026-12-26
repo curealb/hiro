@@ -4,16 +4,17 @@ import { useEffect, useImperativeHandle, type Ref, useLayoutEffect, useRef, useS
 import { $getRoot, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, createEditor, KEY_ENTER_COMMAND } from 'lexical'
 import { createEmptyHistoryState, registerHistory } from '@lexical/history'
 import { registerPlainText } from '@lexical/plain-text'
-import { ArrowUp, ChevronDown, Cpu, Square } from 'lucide-react'
-import { PermissionPicker } from '../Controls'
+import { ArrowUp, Square } from 'lucide-react'
+import { ModelControls, PermissionPicker } from '../Controls'
 import type { Frame, Model, Post } from '../api'
 import { ComposerContentEditable } from './ComposerContentEditable'
 import css from './InputBar.module.css'
 
 export type DraftActions = { insertCommand: (name: string) => void }
 
-type Props = Pick<Frame,'mode' | 'permission'> & {
+type Props = Pick<Frame,'mode' | 'permission' | 'settings'> & {
   ref?: Ref<DraftActions>
+  showUsage: () => void
   modifierSend: boolean
   hero: boolean
   model: Model
@@ -24,7 +25,7 @@ type Props = Pick<Frame,'mode' | 'permission'> & {
   blocked: boolean
 }
 
-export function InputBar({ ref, mode, permission, hero, modifierSend, model, models, busy, connected, post, blocked }: Props) {
+export function InputBar({ ref, settings, showUsage, mode, permission, hero, modifierSend, model, models, busy, connected, post, blocked }: Props) {
   const [editor] = useState(() => createEditor({ namespace: 'hiro', onError: error => { throw error } }))
   const [draft, setDraft] = useState<'empty' | 'command' | 'prompt'>('empty')
   const [sending, setSending] = useState(false)
@@ -33,7 +34,6 @@ export function InputBar({ ref, mode, permission, hero, modifierSend, model, mod
   const prompt = busy === 'prompt'
   const disabled = !connected || !!busy || sending || blocked
   const canSend = !disabled && (draft === 'command' || (draft === 'prompt' && models.length > 0))
-  const modelLabel = models.length === 0 ? '暂无可用模型' : model.name || model.id || '选择模型'
   const placeholder = hero ? '描述你想要构建的内容' : '给 hiro 发消息'
 
   useLayoutEffect(() => {
@@ -83,7 +83,6 @@ export function InputBar({ ref, mode, permission, hero, modifierSend, model, mod
   }
   useLayoutEffect(() => { submit.current = send })
 
-  const selected = models.findIndex(m => m.id === model.id && m.provider === model.provider)
   return <div className={css.root + (hero ? ' ' + css.hero : '')}>
     <div className={css.card}>
       <div className={css.scroll}>
@@ -97,14 +96,7 @@ export function InputBar({ ref, mode, permission, hero, modifierSend, model, mod
           <PermissionPicker mode={mode} permission={permission} locked={disabled} post={post} />
         </div>
         <div className={css.trailing}>
-          <label className="model-picker" title={models.length ? model.provider + '/' + model.id : modelLabel}>
-            <Cpu size={15} /><span>{modelLabel}</span><ChevronDown size={13} />
-            <select aria-label="模型" disabled={disabled || !models.length} value={selected}
-              onChange={e => post('model', models[Number(e.target.value)])}>
-              {selected < 0 && <option value="-1" disabled>{modelLabel}</option>}
-              {models.map((m, i) => <option key={i} value={i}>{m.provider} / {m.name || m.id}</option>)}
-            </select>
-          </label>
+          <ModelControls model={model} models={models} settings={settings} locked={disabled} post={post} showUsage={showUsage} />
           {prompt ?
             <button type="button" className={css.primary} disabled={!connected} title="停止 (Esc)" aria-label="停止" onClick={() => post('abort')}>
               <Square size={14} fill="currentColor" />

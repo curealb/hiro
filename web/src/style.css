@@ -67,11 +67,10 @@ header strong { font-weight: 500; }
 .workspace-row { margin-top: 4px; display: flex; align-items: center; padding: 0 20px; }
 .model-picker {
   position: relative; display: flex; align-items: center; gap: 7px; padding: 5px 9px;
-  font-size: 13px; color: var(--soft); border-radius: 999px; max-width: min(380px, 100cqw - 110px);
+  font-size: 13px; color: var(--soft); border-radius: 999px; min-width: 0;
 }
 .model-picker:hover, .model-picker:focus-within { background: var(--hover); }
 .model-picker select { position: absolute; inset: 0; opacity: 0; width: 100%; }
-.model-picker svg:first-child { color: var(--blue); }
 [data-approval-key] button { padding: 6px 16px; border-radius: 999px; border: 1px solid var(--rule); font-size: 13px; }
 [data-approval-key] .allow { background: var(--blue); color: white; border-color: transparent; }
 [data-approval-key] .allow:hover { filter: brightness(.92); }

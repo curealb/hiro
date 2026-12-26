@@ -261,3 +261,33 @@ test('mode and permission menus track the live session, including reload and mob
   await wait(s=>!s.busy && s.permission==='readonly')
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),360)
 })
+
+test('composer shows real context usage and offers only the selected model’s reasoning levels', async t => {
+  const {page,button,shot,wait}=await openUI(t,{models:{providers:{local:{
+    api:'openai-completions',apiKey:'fake',baseUrl:'http://127.0.0.1:1/v1',
+    models:[{id:'long-name',name:'Long Model Name for Narrow Browser Verification',reasoning:true,contextWindow:65536}],
+  }}}})
+  const select=page.getByRole('combobox',{name:'模型',exact:true})
+  await select.selectOption({label:'local / Long Model Name for Narrow Browser Verification'})
+  await wait(s=>!s.busy && s.model.id==='long-name')
+  const level=page.getByRole('combobox',{name:'思考强度',exact:true})
+  await level.selectOption('high')
+  const current=await wait(s=>!s.busy && s.settings.thinking==='high')
+  const usage=button('上下文用量')
+  await usage.waitFor()
+  assert.match(await usage.getAttribute('title'),/65,536/)
+  assert.deepEqual(await level.locator('option').evaluateAll(opts=>opts.map(o=>o.value)),current.settings.levels)
+  await page.locator('.reasoning-picker span').getByText('high',{exact:true}).waitFor()
+  await shot('composer')
+  for (const width of [760,420,390,320]) {
+    await page.setViewportSize({width,height:740})
+    const send = await button('发送').boundingBox()
+    const permissions = await button('权限设置').boundingBox()
+    const picker = await select.boundingBox()
+    assert.ok(send.x+send.width<=width && picker.x>=permissions.x+permissions.width && picker.width>35,JSON.stringify({width,send,permissions,picker}))
+  }
+  await shot('composer-narrow')
+  await page.setViewportSize({width:1360,height:820})
+  await usage.click()
+  await page.getByRole('dialog',{name:'会话详情'}).waitFor()
+})

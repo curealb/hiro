@@ -140,7 +140,7 @@ function App() {
           </div>}
           {!alert && models?.length === 0 && <div className="notice">暂无可用模型。请在终端运行 hiro login 或配置模型密钥，然后重启 hiro web。</div>}
           {state.dialog && <ApprovalCard dialog={state.dialog} call={pendingCall} post={post} connected={connected} />}
-          <InputBar ref={editor} mode={state.mode} permission={state.permission} key={state.sessionId} hero={blank} modifierSend={prefs.sendKey === 'modifier'} model={state.model} models={models ?? []}
+          <InputBar ref={editor} settings={state.settings} showUsage={() => setPanel('info')} mode={state.mode} permission={state.permission} key={state.sessionId} hero={blank} modifierSend={prefs.sendKey === 'modifier'} model={state.model} models={models ?? []}
             busy={state.busy} connected={connected} post={post} blocked={!!state.dialog} />
         </div>
       </section>
