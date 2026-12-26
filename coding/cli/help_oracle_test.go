@@ -13,8 +13,8 @@ import (
 	"testing"
 )
 
-// cli/args.ts printHelp against pinned Pi: every line of Pi's help appears in Pig's, in order, after the program name (`pi` is `pig`), the
-// configuration directory and the environment variable prefix are renamed. PiG's own sections are skipped.
+// cli/args.ts printHelp against pinned Pi: every line of Pi's help appears in Hiro's, in order, after the program name (`pi` is `hiro`), the
+// configuration directory and the environment variable prefix are renamed. Hiro's own sections are skipped.
 func TestHelpMatchesPi(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "node", "testdata/help.mjs")
 	var stderr bytes.Buffer
@@ -24,8 +24,8 @@ func TestHelpMatchesPi(t *testing.T) {
 		t.Fatalf("Pi oracle: %v\n%s", err, &stderr)
 	}
 	word := regexp.MustCompile(`\bpi\b`)
-	// D2 ("Product name in messages"): the help lists PiG's names of PI_OFFLINE, PI_SELF_UPDATE_COMMAND and PI_TELEMETRY; Pi's names are still read.
-	rename := strings.NewReplacer("PI_CODING_AGENT", "PIG_CODING_AGENT", "PI_PACKAGE_DIR", "PIG_PACKAGE_DIR", "PI_OFFLINE", "PIG_OFFLINE", "PI_SELF_UPDATE_COMMAND", "PIG_SELF_UPDATE_COMMAND", "PI_TELEMETRY", "PIG_TELEMETRY", "~/.pi/", "~/.pig/", "https://pi.dev/", "https://pig.dev/")
+	// D2 ("Product name in messages"): the help lists Hiro's names of PI_OFFLINE, PI_SELF_UPDATE_COMMAND and PI_TELEMETRY; Pi's names are still read.
+	rename := strings.NewReplacer("PI_CODING_AGENT", "PIG_CODING_AGENT", "PI_PACKAGE_DIR", "PIG_PACKAGE_DIR", "PI_OFFLINE", "PIG_OFFLINE", "PI_SELF_UPDATE_COMMAND", "PIG_SELF_UPDATE_COMMAND", "PI_TELEMETRY", "PIG_TELEMETRY")
 	spaces := regexp.MustCompile(` {2,}`)
 	// Renaming an environment variable shifts its description column; Pig re-pads the line, so those lines compare by their words.
 	squash := func(line string) string {
@@ -36,7 +36,11 @@ func TestHelpMatchesPi(t *testing.T) {
 	}
 	var want []string
 	for line := range strings.SplitSeq(strings.TrimRight(string(output), "\n"), "\n") {
-		want = append(want, squash(rename.Replace(word.ReplaceAllString(line, "pig"))))
+		// Hiro uses the share gateway's canonical link and has no Pi viewer URL setting.
+		if line == "  PI_SHARE_VIEWER_URL              - Base URL for /share command (default: https://pi.dev/session/)" {
+			continue
+		}
+		want = append(want, squash(rename.Replace(word.ReplaceAllString(line, "hiro"))))
 	}
 	var help bytes.Buffer
 	printHelp(&help, false)
@@ -45,19 +49,8 @@ func TestHelpMatchesPi(t *testing.T) {
 		got[i] = squash(got[i])
 	}
 
-	knownGaps := map[string]string{
-		"  PIG_SHARE_VIEWER_URL              - Base URL for /share command (default: https://pig.dev/session/)": "PiG's /share has no viewer URL variable",
-		"  PI_SHARE_VIEWER_URL              - Base URL for /share command (default: https://pig.dev/session/)":  "PiG's /share has no viewer URL variable",
-	}
-	var expected []string
-	for i := 0; i < len(want); i++ {
-		if _, known := knownGaps[want[i]]; known {
-			continue
-		}
-		expected = append(expected, want[i])
-	}
 	next := 0
-	for _, line := range expected {
+	for _, line := range want {
 		found := false
 		for j := next; j < len(got); j++ {
 			if got[j] == line {
@@ -66,7 +59,7 @@ func TestHelpMatchesPi(t *testing.T) {
 			}
 		}
 		if !found {
-			t.Errorf("Pi's help line is missing from Pig's help (or out of order): %q", line)
+			t.Errorf("Pi's help line is missing from Hiro's help (or out of order): %q", line)
 		}
 	}
 }

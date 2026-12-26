@@ -1,8 +1,8 @@
 package cli
 
 // Mirrors upstream packages/coding-agent/src/cli/auth-command.ts: parsing,
-// usage, and argument validation for `pig auth check`, `pig auth
-// print-api-key`, and `pig auth print-bearer-token`.
+// usage, and argument validation for `hiro auth check`, `hiro auth
+// print-api-key`, and `hiro auth print-bearer-token`.
 
 import (
 	"fmt"
@@ -80,14 +80,14 @@ func IsAuthCommandHelp(args []string) bool {
 // authCommandHelp is upstream printAuthCommandHelp's text, with PiG's command
 // name (D2) where upstream prints the literal `pi`.
 const authCommandHelp = `Usage:
-  pig auth login <provider> [--api-key] [--no-browser]
-  pig auth logout <provider>
-  pig auth print-api-key [--provider <provider>] [--model <model>]
-  pig auth print-bearer-token [--provider <provider>] [--model <model>] [--min-expiry <duration>]
-  pig auth check [--provider <provider>] [--model <model>] [--json] [--credentials] [--no-refresh]
+  hiro auth login <provider> [--api-key] [--no-browser]
+  hiro auth logout <provider>
+  hiro auth print-api-key [--provider <provider>] [--model <model>]
+  hiro auth print-bearer-token [--provider <provider>] [--model <model>] [--min-expiry <duration>]
+  hiro auth check [--provider <provider>] [--model <model>] [--json] [--credentials] [--no-refresh]
 
 Log in to and out of model providers, print their credentials for external clients, or check that they are ready.
-Credentials are stored in ~/.pig/agent/auth.json.
+Credentials are stored in ~/.hiro/agent/auth.json.
 
 Commands:
   login <provider>        Sign in with an account in the browser, or save an API key, then exit

@@ -87,7 +87,7 @@ func TestRuntimeMetadataUsesLoadedExtensionsInEveryMode(t *testing.T) {
 		t.Errorf("plain list stdout=%q stderr=%q", listing, stderr)
 	}
 	help, stderr := run("--help")
-	if !strings.HasPrefix(help, "pig - ") || stderr != diagnostic {
+	if !strings.HasPrefix(help, "hiro - ") || stderr != diagnostic {
 		t.Errorf("plain help stdout=%q stderr=%q", help, stderr)
 	}
 	for _, mode := range []string{"json", "rpc"} {

@@ -17,7 +17,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/codingagent"
 )
 
-// runMcpCommand runs `pig mcp <command>` and returns its exit code, or -1 when args are not an `mcp` command. Upstream routes it after the package and config commands and before parsing arguments (main.ts:608-612).
+// runMcpCommand runs `hiro mcp <command>` and returns its exit code, or -1 when args are not an `mcp` command. Upstream routes it after the package and config commands and before parsing arguments (main.ts:608-612).
 //
 // This file and the `coding/mcpext` import are the boundary a Piglet strips with the pig_strip_mcp build tag (docs/design/builtin-mcp.md).
 func runMcpCommand(args []string) int {
@@ -31,14 +31,14 @@ func runMcpCommand(args []string) int {
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "pig mcp:", err)
+		fmt.Fprintln(os.Stderr, codingagent.AppName+" mcp:", err)
 		return 1
 	}
 	agentDir := codingagent.AgentDir()
 	// main.ts:591-593 applies the global proxy setting before it routes the command.
 	bootstrap := codingagent.NewSettingsManagerWithOptions(cwd, agentDir, codingagent.SettingsManagerCreateOptions{ProjectTrusted: new(false)})
 	if err := ai.ApplyHTTPProxySettings(bootstrap.GetGlobalSettings().HTTPProxy); err != nil {
-		fmt.Fprintln(os.Stderr, "pig mcp:", err)
+		fmt.Fprintln(os.Stderr, codingagent.AppName+" mcp:", err)
 		return 1
 	}
 	trust := codingagent.NewProjectTrustStore(agentDir)

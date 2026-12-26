@@ -243,12 +243,12 @@ func TestParseFlags(t *testing.T) {
 
 func TestHelpTextMentionsPiglets(t *testing.T) {
 	help := captureStdout(func() { printHelp(os.Stdout, false) })
-	for _, want := range []string{"--piglet <name|path>", "pig piglet <command>"} {
+	for _, want := range []string{"--piglet <name|path>", "hiro piglet <command>"} {
 		if !strings.Contains(help, want) {
 			t.Fatalf("help text missing %q:\n%s", want, help)
 		}
 	}
-	for _, removed := range []string{"  --piglets", "  pig piglets"} {
+	for _, removed := range []string{"  --piglets", "  hiro piglets"} {
 		if strings.Contains(help, removed) {
 			t.Fatalf("help text contains removed piglet syntax %q:\n%s", removed, help)
 		}
@@ -258,7 +258,7 @@ func TestHelpTextMentionsPiglets(t *testing.T) {
 // Pi main c23b9ec1 args.ts: the auth line reads "Log in or out, print credentials, or check provider readiness" now that auth login and logout exist.
 func TestHelpTextDescribesAuthLoginLogoutAndStatus(t *testing.T) {
 	help := captureStdout(func() { printHelp(os.Stdout, false) })
-	if want := "pig auth <command>            Log in or out, print credentials, or check provider readiness"; !strings.Contains(help, want) {
+	if want := "hiro auth <command>            Log in or out, print credentials, or check provider readiness"; !strings.Contains(help, want) {
 		t.Fatalf("help lacks the auth line %q:\n%s", want, help)
 	}
 }
