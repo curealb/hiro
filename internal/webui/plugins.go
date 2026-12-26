@@ -17,17 +17,22 @@ type resource struct {
 	Description string `json:"description,omitempty"`
 	Source      string `json:"source,omitempty"`
 	Active      bool   `json:"active,omitempty"`
+	Completes   bool   `json:"completes,omitempty"`
 }
 
 type catalog struct {
-	Extensions []resource `json:"extensions"`
-	Commands   []resource `json:"commands"`
-	Tools      []resource `json:"tools"`
+	Extensions  []resource `json:"extensions"`
+	Commands    []resource `json:"commands"`
+	Tools       []resource `json:"tools"`
+	completions map[string]extension.ArgumentCompletionsFunc
 }
 
 // Do not expose extension settings, tool schemas or the text of prompt files.
 func describePlugins(s *coding.Session) catalog {
-	out := catalog{[]resource{}, []resource{}, []resource{}}
+	out := catalog{
+		Extensions: []resource{}, Commands: []resource{}, Tools: []resource{},
+		completions: make(map[string]extension.ArgumentCompletionsFunc),
+	}
 	if runner := s.ExtensionRunner(); runner != nil {
 		names := runner.ExtensionNames()
 		for i, ext := range runner.ExtensionSources() {
@@ -38,8 +43,18 @@ func describePlugins(s *coding.Session) catalog {
 				Name: filepath.Base(names[i]), Description: ext.ResolvedPath, Source: ext.SourceInfo.Scope,
 			})
 		}
+		for _, cmd := range runner.Commands() {
+			name := strings.TrimPrefix(cmd.InvocationName, "/")
+			if cmd.GetArgumentCompletions != nil {
+				out.completions[name] = cmd.GetArgumentCompletions
+			}
+			out.Commands = append(out.Commands, resource{
+				Name: name, Description: cmd.Description, Source: "extension", Completes: cmd.GetArgumentCompletions != nil,
+			})
+		}
 	}
-	for _, cmd := range s.SlashCommands() {
+	// The runner commands above are followed by the session's templates and skills.
+	for _, cmd := range s.SlashCommandsFor(nil) {
 		out.Commands = append(out.Commands, resource{Name: cmd.Name, Description: cmd.Description, Source: cmd.Source})
 	}
 	active := s.ActiveToolNames()
@@ -53,6 +68,35 @@ func describePlugins(s *coding.Session) catalog {
 	}
 	slices.SortFunc(out.Tools, func(a, b resource) int { return strings.Compare(a.Name, b.Name) })
 	return out
+}
+
+func (a *app) completeCommand(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name     string `json:"name"`
+		Prefix   string `json:"prefix"`
+		Revision uint64 `json:"revision"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	a.mu.Lock()
+	complete := a.plugins.completions[in.Name]
+	current := a.Busy == "" && in.Revision == a.PluginRevision
+	a.mu.Unlock()
+	if !current || complete == nil {
+		writeJSON(w, []extension.AutocompleteItem{})
+		return
+	}
+	// The callback receives the entire argument prefix, including trailing spaces.
+	items, err := complete(in.Prefix)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if items == nil {
+		items = []extension.AutocompleteItem{}
+	}
+	writeJSON(w, items[:min(len(items), 80)])
 }
 
 func toggleTool(s *coding.Session, name string, enabled bool) error {

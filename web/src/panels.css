@@ -241,4 +241,9 @@ header .mode-picker + .new { margin-left: 0; }
 .suggestions span { max-width: 65%; flex-shrink: 0; }
 .suggestions small, .suggestions svg { color: var(--muted); font-size: 13px; }
 .suggestions small { flex: 1; }
+.suggestions .completion-key { display: flex; align-items: center; gap: 5px; color: var(--soft); font-size: 12px; }
+.completion-key kbd {
+  font: inherit; line-height: 17px; padding: 0 5px; border-radius: 5px;
+  background: var(--dsw-alias-bg-base); border: 1px solid var(--rule);
+}
 .suggestion-note { padding: 8px 10px; font-size: 13px; color: var(--muted); }

@@ -13,7 +13,8 @@ const local: Record<string, string> = {
   info:'会话详情与导出', shortcuts:'查看快捷键',
 }
 
-type Choice = {label: string; description?: string; view?: View; reference?: Reference}
+type Choice = {label: string; value?: string; description?: string; view?: View; reference?: Reference}
+type Completion = {value:string; label?:string; description?:string}
 
 function Suggestions({editor, choices, active, choose, mentions, note}: {
   editor: LexicalEditor; choices: Choice[]; active: number; choose: (item: Choice) => void
@@ -41,54 +42,77 @@ function Suggestions({editor, choices, active, choose, mentions, note}: {
   useLayoutEffect(() => {
     ref.current?.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest'})
   }, [active, choices[0]?.label])
-  return createPortal(<div ref={ref} className="suggestions" role="listbox" aria-label={mentions ? '文件和对话' : '指令建议'}>
-    {choices.map((item,idx) => <button type="button" role="option" aria-selected={active === idx}
-      key={item.reference ? item.reference.kind+item.reference.value : item.label}
+  return createPortal(<div ref={ref} id="suggestions" className="suggestions" role="listbox" aria-label={mentions ? '文件和对话' : '指令建议'}>
+    {choices.map((item,idx) => <button type="button" role="option" id={'suggestion-'+idx} aria-selected={active === idx}
+      key={item.reference ? item.reference.kind+item.reference.value : item.value ?? item.label}
       title={item.reference?.name ?? item.description} onMouseDown={e => e.preventDefault()} onClick={() => choose(item)}>
       {!item.reference ? <Terminal size={15} /> : item.reference.kind === 'file' ? <FileText size={15} /> : <MessageSquare size={15} />}
       <span>{item.label}</span><small>{item.description}</small>
-      {active===idx && <CornerDownLeft size={14} />}
+      {active===idx && (item.view || mentions ? <CornerDownLeft size={14} /> :
+        <span className="completion-key"><kbd>Tab</kbd>补全</span>)}
     </button>)}
     {note && <div className="suggestion-note" role="status">{note}</div>}
   </div>,document.body)
 }
 
 function currentToken() {
-  const text = $getRoot().getTextContent()
-  if (text.startsWith('/')) return /^\/[^\s/]*$/.test(text) ? text : ''
   const selection = $getSelection()
   if (!$isRangeSelection(selection) || !selection.isCollapsed() || selection.anchor.type !== 'text') return ''
   const {anchor} = selection
+  const root = $getRoot()
+  const text = root.getTextContent()
+  if (text.startsWith('/')) {
+    // A completion replaces the whole command line. Never eat text after the caret.
+    const node = anchor.getNode()
+    if (!node.is(root.getLastDescendant()) || anchor.offset !== node.getTextContentSize()) return ''
+    return /^\/[^\s/]*(?: [^\r\n]*)?$/.test(text) ? text : ''
+  }
   const before = anchor.getNode().getTextContent().slice(0,anchor.offset)
   return before.match(/(?:^|\s|[\u4e00-\u9fff])(@[^@\s]*)$/u)?.[1] ?? ''
 }
 
-function useFileNames(token:string) {
-  const [result,setResult] = useState<{token:string; files:string[]; error?:string}>()
+async function fetchChoices(token: string, revision: number, signal: AbortSignal): Promise<Choice[]> {
+  if (token.startsWith('@')) {
+    const response = await request('files?q='+encodeURIComponent(token.slice(1)), signal)
+    const files: string[] = await response.json()
+    return files.map(name => ({label:name, description:'工作区文件', reference:{kind:'file',value:name,name}}))
+  }
+  const space = token.indexOf(' ')
+  const name = token.slice(1, space)
+  const response = await request('plugins/complete', signal, {name, prefix:token.slice(space+1), revision})
+  const items: Completion[] = await response.json()
+  return items.map(({value,label,description}) => ({value:'/'+name+' '+value, label:label || value, description}))
+}
+
+function useRemoteChoices(token:string, revision:number) {
+  const [result,setResult] = useState<{token:string; revision:number; choices:Choice[]; error?:string}>()
   useEffect(() => {
     if (!token) return
     const controller = new AbortController()
     const handle = setTimeout(async () => {
       try {
-        const response = await request('files?q='+encodeURIComponent(token.slice(1)), controller.signal)
-        const files:string[] = await response.json()
-        if (!controller.signal.aborted) setResult({token,files})
+        const choices = await fetchChoices(token, revision, controller.signal)
+        if (!controller.signal.aborted) setResult({token,revision,choices})
       } catch (e) {
-        if (!controller.signal.aborted) setResult({token, files:[], error: e instanceof Error ? e.message : String(e)})
+        if (!controller.signal.aborted) setResult({token,revision,choices:[],error:e instanceof Error ? e.message : String(e)})
       }
     },100)
     return () => {clearTimeout(handle); controller.abort()}
-  },[token])
-  return result?.token === token ? result : undefined
+  },[token,revision])
+  return result?.token === token && result.revision === revision ? result : undefined
 }
 
 export function useSuggestions(editor: LexicalEditor, revision: number, open: (view:View) => void, disabled: boolean,
   sessions:Summary[], attach:(ref:Reference) => boolean) {
   const [token, setToken] = useState('')
   const [index, setIndex] = useState(0)
-  const {catalog} = useCatalog(revision, token.startsWith('/'))
+  const pendingTab = useRef('')
+  const {catalog, error} = useCatalog(revision, token.startsWith('/'))
+  const commands = catalog?.commands ?? []
   const mentions = token.startsWith('@') && !disabled
-  const result = useFileNames(mentions ? token : '')
+  const args = token.startsWith('/') && token.includes(' ')
+  const completeArgs = args && !disabled && commands.some(c => c.completes && token.startsWith('/'+c.name+' '))
+  const result = useRemoteChoices(mentions || completeArgs ? token : '', revision)
   const hide = () => setToken('')
   useEffect(() => editor.registerUpdateListener(({editorState}) => {
     setToken(editorState.read(currentToken))
@@ -104,22 +128,24 @@ export function useSuggestions(editor: LexicalEditor, revision: number, open: (v
     return () => document.removeEventListener('pointerdown',outside)
   },[editor,token])
 
-  const commands = catalog?.commands ?? []
   const localView = (name:string) => Object.hasOwn(local,name) && !commands.some(c => c.name === name) ? name as View : undefined
   const needle = token.slice(1).toLowerCase()
   const choices: Choice[] = !token || disabled ? [] : mentions ? [
     ...sessions.filter(s => s.name.toLowerCase().includes(needle)).slice(0,6).map(({name,id}) => ({
       label:name, description:'对话 · 最近 20 条', reference:{kind:'session' as const,value:id,name},
     })),
-    ...(result?.files ?? []).map(name => ({
-      label:name, description:'工作区文件', reference:{kind:'file' as const,value:name,name},
-    })),
-  ] : [
+    ...(result?.choices ?? []),
+  ] : args ? result?.choices ?? [] : [
     ...Object.entries(local).filter(([name]) => localView(name)).map(([name,description]) => ({label:'/'+name, description, view:name as View})),
     ...commands.map(c => ({label:'/'+c.name, description:c.description})),
   ].filter(c => c.label.slice(1).toLowerCase().startsWith(needle)).slice(0,80)
   const active = Math.min(index, choices.length-1)
-  const note = !mentions ? undefined : !result ? '正在查找文件…' : result.error || (!choices.length ? '未找到匹配的文件或对话' : undefined)
+  const selected = choices[active]
+  const target = selected?.value ?? selected?.label
+  const hint = !mentions && target?.startsWith(token) ? target.slice(token.length).trimEnd() : ''
+  const loading = !disabled && token.startsWith('/') && ((!catalog && !error) || (completeArgs && !result))
+  const note = mentions ? !result ? '正在查找文件…' : result.error || (!choices.length ? '未找到匹配的文件或对话' : undefined)
+    : token && !disabled ? result?.error || error : undefined
 
   function choose(item: Choice) {
     if (item.reference && !attach(item.reference)) return
@@ -134,12 +160,22 @@ export function useSuggestions(editor: LexicalEditor, revision: number, open: (v
         return
       }
       const root = $getRoot().clear()
-      if (!item.view) root.selectStart().insertText(item.label+' ')
+      if (!item.view) root.selectStart().insertText(item.value ?? item.label+' ')
     }, {discrete:true})
-    hide()
+    if (item.reference || item.view) hide()
     if (item.view) open(item.view)
     else editor.focus()
   }
+  // A quick Tab may beat the response over a forwarded port.
+  useEffect(() => {
+    if (!pendingTab.current) return
+    if (pendingTab.current !== token) pendingTab.current = ''
+    else if (!loading) {
+      pendingTab.current = ''
+      if (selected) choose(selected)
+    }
+  }, [token, loading, selected])
+
   function onKeyDown(e: KeyboardEvent) {
     if (editor.isComposing() || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
       // Leave the native IME in control. Lexical's plain-text fallback
@@ -147,10 +183,10 @@ export function useSuggestions(editor: LexicalEditor, revision: number, open: (v
       if (e.key === 'Enter' || e.key === 'Escape') e.stopPropagation()
       return
     }
-    if ((!choices.length && !mentions) || e.shiftKey || e.ctrlKey || e.metaKey) return
-    const selected = choices[active]
-    if (!mentions && e.key === 'Enter' && token === selected.label && !selected.view) return
+    if (!token || disabled || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return
+    if (!mentions && e.key === 'Enter' && (!selected || (token === target && !selected.view))) return
     if (e.key === 'Escape' || (!selected && e.key === 'Enter' && result)) hide()
+    else if (!selected && loading && e.key === 'Tab') pendingTab.current = token
     else if (!selected) {
       if (e.key !== 'Enter') return
     }
@@ -166,6 +202,6 @@ export function useSuggestions(editor: LexicalEditor, revision: number, open: (v
     choose({label:message,view})
     return true
   }
-  return {onKeyDown, localCommand, menu: (choices.length > 0 || mentions) &&
+  return {onKeyDown, localCommand, token, hint, activeId:selected ? 'suggestion-'+active : undefined, menu: !!(choices.length || note) &&
     <Suggestions editor={editor} choices={choices} active={active} choose={choose} mentions={mentions} note={note} />}
 }

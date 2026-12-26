@@ -105,6 +105,19 @@
   margin: 0;
 }
 
+/* Keep the preview out of the editable text, selection and undo history. */
+.completion {
+  position: absolute;
+  inset: 4px 8px auto 14px;
+  pointer-events: none;
+  user-select: none;
+  color: var(--muted);
+  white-space: pre;
+  overflow: hidden;
+}
+
+.completion > :first-child { visibility: hidden; }
+
 /* figma 34:10434: #ADB2B8 light / #81858C dark — the caption pair exactly.
    Insets mirror .input's pads (the other right 4px sits on .scroll). One
    ellipsized line: a wrapped second line would clip against the docked

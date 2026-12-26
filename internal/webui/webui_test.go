@@ -25,6 +25,35 @@ func testApp(t *testing.T) *app {
 	return a
 }
 
+func TestCommandCompletionUsesCurrentCatalog(t *testing.T) {
+	a := testApp(t)
+	a.PluginRevision = 2
+	var prefixes []string
+	a.plugins.completions = map[string]extension.ArgumentCompletionsFunc{
+		"project": func(prefix string) ([]extension.AutocompleteItem, error) {
+			prefixes = append(prefixes, prefix)
+			return []extension.AutocompleteItem{{Value: prefix + "one", Label: "First"}}, nil
+		},
+	}
+	handler := a.handler("private")
+	for _, tc := range []struct{ body, want string }{
+		{`{"name":"project","prefix":"open ","revision":2}`, `[{"value":"open one","label":"First"}]`},
+		{`{"name":"project","prefix":"old","revision":1}`, "[]"},
+		{`{"name":"unknown","prefix":"","revision":2}`, "[]"},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "http://localhost/api/plugins/complete", strings.NewReader(tc.body))
+		req.Header.Set("Authorization", "Bearer private")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != tc.want {
+			t.Errorf("%s: %d %s", tc.body, w.Code, w.Body)
+		}
+	}
+	if len(prefixes) != 1 || prefixes[0] != "open " {
+		t.Fatalf("unexpected completion calls %q", prefixes)
+	}
+}
+
 func TestWebLogoFollowsTerminalSprite(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HIRO_HOME", home)

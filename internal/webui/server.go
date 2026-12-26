@@ -129,6 +129,7 @@ func (a *app) handler(token string) http.Handler {
 		writeJSON(w, catalog)
 	})
 	api.HandleFunc("POST /api/plugins", a.changePlugin)
+	api.HandleFunc("POST /api/plugins/complete", a.completeCommand)
 	api.HandleFunc("GET /api/settings/deepseek", a.deepSeekOptions)
 	api.HandleFunc("POST /api/settings", a.changeSetting)
 	api.HandleFunc("POST /api/model", func(w http.ResponseWriter, r *http.Request) {

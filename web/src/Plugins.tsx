@@ -4,7 +4,7 @@ import { request, type Frame, type Post } from './api'
 import { Panel } from './Panel'
 import { Switch } from './Settings'
 
-export type Resource = { name: string; description?: string; active?: boolean; source?: string }
+export type Resource = { name: string; description?: string; active?: boolean; source?: string; completes?: boolean }
 type Catalog = { extensions: Resource[]; tools: Resource[]; commands: Resource[] }
 
 export function useCatalog(revision: number, enabled = true) {

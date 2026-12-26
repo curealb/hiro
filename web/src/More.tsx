@@ -19,7 +19,9 @@ export function Shortcuts({close, modifier}: {close: () => void; modifier: boole
     ['打开设置','Ctrl / ⌘ + ,'],
     ['发送消息',modifier ? 'Ctrl / ⌘ + Enter' : 'Enter'],
     ['插入换行','Shift + Enter'],
-    ['关闭面板或停止生成','Esc'],
+    ['切换补全候选','↑ / ↓'],
+    ['补全指令、参数或引用','Tab'],
+    ['关闭建议、面板或停止生成','Esc'],
   ]
   return <Panel title="快捷键" close={close}>
     <div className="panel-form shortcuts">

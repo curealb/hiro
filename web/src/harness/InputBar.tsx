@@ -126,7 +126,12 @@ export function InputBar({ ref, sessions, settings, open, pluginRevision, mode, 
       {conflict && <div className="attachment-note error" role="alert">{conflict}</div>}
       <div className={css.scroll}>
         <div className={css.grow}>
-          <ComposerContentEditable editor={editor} editable={!sending} aria-label="消息" spellCheck={false} className={css.input} />
+          <ComposerContentEditable editor={editor} editable={!sending} aria-label="消息" spellCheck={false} className={css.input}
+            aria-autocomplete="both" aria-controls={suggestions.menu ? 'suggestions' : undefined}
+            aria-activedescendant={suggestions.activeId} />
+          {suggestions.hint && <span className={css.completion} aria-hidden="true">
+            <span>{suggestions.token}</span><span>{suggestions.hint}</span>
+          </span>}
           {draft === 'empty' && <span className={css.placeholder}>{placeholder}</span>}
         </div>
       </div>
