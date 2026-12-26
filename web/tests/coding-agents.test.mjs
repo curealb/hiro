@@ -70,7 +70,7 @@ test('ordinary coding agents use a configured model, inherit approval and resume
   await h.request('prompt',{message:'resume'})
   assert.equal((await h.wait()).codingAgents[0]?.result,'worker reply')
   const workers=h.requests.filter(r=>r.model==='worker')
-  const collaboration=['spawn_agent','list_agents','close_agent','interrupt_agent','followup_task','wait_agent','send_message','read_mailbox']
+  const collaboration=['spawn_agent','list_agents','close_agent','interrupt_agent','followup_task','wait_agent','send_message','read_mailbox','task_create','task_list','task_get','task_update']
   assert.deepEqual(names(workers[0]),[...collaboration,'bash','read','write'].sort())
   assert.doesNotMatch(JSON.stringify(workers),/private parent note/)
   assert.match(JSON.stringify(workers.at(-1).messages),/first task/)
@@ -84,7 +84,7 @@ test('ordinary coding agents use a configured model, inherit approval and resume
 
 test('coding catalog declares all selected tools and respects startup restrictions', async t=>{
   const h=await codingChat(t,()=> 'done')
-  assert.equal(h.tools.length,33)
+  assert.equal(h.tools.length,37)
   await h.configure({...h.active,tools:h.tools})
   await h.request('prompt',{message:'catalog'})
   await h.wait()

@@ -30,7 +30,7 @@ func (t tool) Label() string { return t.name }
 func (t tool) ExecutionMode() agent.ToolExecutionMode {
 	switch t.name {
 	case "request_user_input", "update_plan", "view_image", "load_skill", "save_report",
-		"spawn_agent", "send_message", "read_mailbox", "followup_task", "list_agents", "wait_agent", "interrupt_agent", "close_agent",
+		"spawn_agent", "send_message", "read_mailbox", "task_create", "task_get", "task_list", "task_update", "followup_task", "list_agents", "wait_agent", "interrupt_agent", "close_agent",
 		"exec_command", "write_stdin", "apply_patch", "compact_context", "cache_result",
 		"list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource", "web_search":
 		return agent.ToolModeSequential
@@ -72,6 +72,10 @@ var specs = map[string]spec{
 	"apply_patch":                 {"Revise a saved report by id into a new .md or .txt name. Patch format: @@ then lines prefixed with space, - or +; use unique matching context. Never edits samples.", "id name patch", ""},
 	"spawn_agent":                 {"Start a read-only child on a focused task in message. Returns an id. Wait for results in this turn.", "message", "role"},
 	"send_message":                {"Send a message to an agent ID, parent for a progress report, or * to broadcast to everyone else. Direct messages can wake a completed agent. Broadcasts stay queued for idle recipients.", "id message", ""},
+	"task_create":                 {"Add a pending team task with a short subject, optional description and prerequisite task IDs in dependsOn. Share only relevant information.", "subject", "description dependsOn"},
+	"task_get":                    {"Read a shared task by ID, including its description, dependencies and final result.", "id", ""},
+	"task_list":                   {"List shared task IDs, subjects, owners, status and dependencies. Claim only ready work.", "", ""},
+	"task_update":                 {"Claim a ready task with status in_progress, release with pending or confirm completion with completed and result. Only the lead may assign another owner by ID or replace pending dependencies.", "id", "owner status dependsOn result"},
 	"read_mailbox":                {"Read and acknowledge your unread team messages. Pass includeRead=true to preview recent history without changing read state.", "", "includeRead"},
 	"followup_task":               {"Resume a finished analysis child by id with a new task.", "id message", ""},
 	"list_agents":                 {"List this session's child agents and their states.", "", ""},
@@ -106,6 +110,10 @@ func (t tool) Schema() ai.ToolSchema {
 			props[key] = map[string]any{"type": "integer", "minimum": minimum}
 		case "native", "includeRead":
 			props[key] = map[string]any{"type": "boolean"}
+		case "status":
+			props[key] = map[string]any{"type": "string", "enum": []string{"pending", "in_progress", "completed"}}
+		case "dependsOn":
+			props[key] = map[string]any{"type": "array", "maxItems": 32, "items": map[string]any{"type": "string", "minLength": 1}}
 		case "paths":
 			props[key] = map[string]any{"type": "array", "minItems": 1, "maxItems": 12, "items": map[string]any{"type": "string", "minLength": 1}}
 		case "depth", "keepTurns":
@@ -137,6 +145,12 @@ func (t tool) Schema() ai.ToolSchema {
 }
 
 type arguments struct {
+	Subject     string   `json:"subject"`
+	Description string   `json:"description"`
+	DependsOn   []string `json:"dependsOn"`
+	Owner       string   `json:"owner"`
+	Status      string   `json:"status"`
+	Result      string   `json:"result"`
 	IncludeRead bool     `json:"includeRead"`
 	inspect.Args
 	Paths       []string `json:"paths"`
@@ -211,7 +225,7 @@ func (t tool) run(ctx context.Context, params json.RawMessage, local bool) (insp
 		return result, err
 	}
 	switch t.name {
-	case "spawn_agent", "send_message", "read_mailbox", "followup_task", "list_agents", "wait_agent", "interrupt_agent", "close_agent":
+	case "spawn_agent", "send_message", "read_mailbox", "task_create", "task_get", "task_list", "task_update", "followup_task", "list_agents", "wait_agent", "interrupt_agent", "close_agent":
 		if local {
 			return result, errors.New("agent collaboration requires a model session")
 		}

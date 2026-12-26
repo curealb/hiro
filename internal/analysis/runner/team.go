@@ -25,6 +25,7 @@ type agentTeam struct {
 	turn      context.Context
 	members   map[string]*teamMember
 	nextID    int
+	board     teamBoard
 	mail      mailboxes
 	limits    analysis.AgentConfig
 	running   int
@@ -97,7 +98,8 @@ func (s *Session) endAgents() {
 func (s *Session) clearAgents() {
 	s.endAgents()
 	s.team.mu.Lock()
-	if len(s.team.members) != 0 || len(s.team.mail.log) != 0 {
+	if len(s.team.members) != 0 || len(s.team.mail.log) != 0 || len(s.team.board.order) != 0 {
+		s.team.board = teamBoard{}
 		s.team.mail = mailboxes{}
 		s.team.members = nil
 		s.team.publish()
@@ -369,6 +371,12 @@ func (s *Session) agentToolAs(ctx context.Context, actor, name string, a argumen
 	switch name {
 	case "send_message":
 		return t.send(actor, a.ID, a.Message)
+	case "task_create", "task_get", "task_list", "task_update":
+		out, err := t.board.run(name, actor, a, t.members)
+		if err == nil && (name == "task_create" || name == "task_update") {
+			t.publish()
+		}
+		return out, err
 	case "read_mailbox":
 		return t.readMail(actor, a.IncludeRead)
 	case "list_agents":
@@ -431,6 +439,7 @@ func (s *Session) agentToolAs(ctx context.Context, actor, name string, a argumen
 					d.acknowledge(a.ID)
 				}
 			}
+			t.board.release(a.ID)
 			delete(t.members, a.ID)
 			t.publish()
 			t.notify()
