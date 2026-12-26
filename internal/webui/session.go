@@ -83,7 +83,7 @@ func (a *app) bind(ctx context.Context, s *coding.Session) error {
 	if !hasWorkspace(a.Workspaces, a.CWD) {
 		a.Workspaces = append(slices.Clone(a.Workspaces), workspace{Path: a.CWD})
 	}
-	a.refreshModels(s)
+	a.refreshSessionInfo(s)
 	a.signal()
 	a.mu.Unlock()
 	s.Subscribe(func(ev agent.AgentEvent) {
@@ -100,8 +100,9 @@ func (a *app) bind(ctx context.Context, s *coding.Session) error {
 	})
 }
 
-func (a *app) refreshModels(s *coding.Session) {
+func (a *app) refreshSessionInfo(s *coding.Session) {
 	a.Model = modelInfo(s.Model())
+	a.Settings = describeSettings(s)
 	a.models = []model{}
 	for _, m := range s.AvailableModelSnapshot() {
 		a.models = append(a.models, modelInfo(m))
@@ -135,7 +136,7 @@ func (a *app) start(id, op string, f func(context.Context, *coding.Session) erro
 			a.Error = err.Error()
 		}
 		a.Name = a.session.SessionName()
-		a.refreshModels(a.session)
+		a.refreshSessionInfo(a.session)
 		a.signal()
 	})
 	return nil

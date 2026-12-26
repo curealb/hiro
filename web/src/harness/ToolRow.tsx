@@ -6,8 +6,8 @@ import { DisclosureRow } from './DisclosureRow'
 import { TextShimmer } from './TextShimmer'
 import css from './ToolRow.module.css'
 
-export const ToolRow = memo(function ToolRow({ call, result, busy, waiting }: { call: Call; result?: Result; busy: boolean; waiting: boolean }) {
-  const [open, setOpen] = useState(false)
+export const ToolRow = memo(function ToolRow({ call, result, busy, waiting, initialOpen }: { initialOpen: boolean; call: Call; result?: Result; busy: boolean; waiting: boolean }) {
+  const [open, setOpen] = useState(initialOpen)
   const { name, args } = call
   const Icon = name === 'bash' ? Terminal : name === 'read' ? FileText : name === 'write' || name === 'edit' ? FilePenLine : Wrench
   const running = busy && (!result || !!result.running)

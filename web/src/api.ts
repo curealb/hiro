@@ -24,7 +24,17 @@ export type Dialog = {
   options?: string[]
   prefill?: string
 }
+export type Settings = {
+  thinking: string
+  levels: string[]
+  usage?: { tokens: number | null; contextWindow: number; percent: number | null }
+  defaultModel?: string
+  retry: boolean
+  autoCompact: boolean
+  strategy: string
+}
 export type Frame = {
+  settings: Settings
   workspaces: Workspace[]
   sessionId: string
   name: string

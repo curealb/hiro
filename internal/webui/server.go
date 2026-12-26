@@ -106,6 +106,7 @@ func (a *app) handler(token string) http.Handler {
 	api.HandleFunc("POST /api/abort", func(w http.ResponseWriter, r *http.Request) {
 		accepted(w, a.stop(r.Header.Get("X-Hiro-Session")))
 	})
+	api.HandleFunc("POST /api/settings", a.changeSetting)
 	api.HandleFunc("POST /api/model", func(w http.ResponseWriter, r *http.Request) {
 		var selected model
 		if !decode(w, r, &selected) {

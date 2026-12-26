@@ -95,7 +95,7 @@ header strong { font-weight: 500; }
 .thinking { color: var(--muted); padding-left: 22px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
 .tool-state, .actions { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; flex-shrink: 0; }
 .copy { width: auto; height: 22px; padding: 0 5px; font-size: 12px; gap: 4px; color: var(--muted); }
-.markdown { overflow-wrap: anywhere; font-size: 14px; line-height: 24px; }
+.markdown { overflow-wrap: anywhere; font-size: var(--dsh-content-font-size, 14px); line-height: 1.7; }
 .markdown > :first-child { margin-top: 0; }
 .markdown > :last-child { margin-bottom: 0; }
 .markdown :is(h1,h2,h3,h4) { font-weight: 600; line-height: 1.4; margin: 1.2em 0 .6em; }

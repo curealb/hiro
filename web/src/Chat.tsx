@@ -56,6 +56,8 @@ function Thinking({ children, active }: { children: ReactNode; active: boolean }
 }
 
 type Props = {
+  showThinking: boolean
+  expandTools: boolean
   messages: Message[]
   tools?: Record<string, Result>
   waiting?: string
@@ -71,7 +73,7 @@ function previousPage(messages: Message[], end: number) {
   return start
 }
 
-export function Chat({ messages, tools, partial, busy, waiting }: Props) {
+export function Chat({ messages, tools, partial, busy, waiting, showThinking, expandTools }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const [away, setAway] = useState(false)
@@ -140,11 +142,11 @@ export function Chat({ messages, tools, partial, busy, waiting }: Props) {
             </div>
           </div>
           return <div key={start + i} className="assistant">
-            {m.thinking && <Thinking active={m === partial && !m.text}>{m.thinking}</Thinking>}
+            {showThinking && m.thinking && <Thinking active={m === partial && !m.text}>{m.thinking}</Thinking>}
             {m.text && <Body text={m.text} />}
             {m.calls?.map(call => {
               const active = pending.get(call.id) === call
-              return <ToolRow key={call.id} call={call} result={active ? tools?.[call.id] : results.get(call)}
+              return <ToolRow key={call.id + String(expandTools)} initialOpen={expandTools} call={call} result={active ? tools?.[call.id] : results.get(call)}
                 busy={active && busy} waiting={active && call.id === waiting} />
             })}
             {m.aborted ? <span className="muted">已停止</span> : m.error && <div className="error">{m.error}</div>}

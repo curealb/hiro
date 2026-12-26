@@ -10,6 +10,7 @@ import { ComposerContentEditable } from './ComposerContentEditable'
 import css from './InputBar.module.css'
 
 type Props = {
+  modifierSend: boolean
   hero: boolean
   model: Model
   models: Model[]
@@ -19,7 +20,7 @@ type Props = {
   blocked: boolean
 }
 
-export function InputBar({ hero, model, models, busy, connected, post, blocked }: Props) {
+export function InputBar({ hero, modifierSend, model, models, busy, connected, post, blocked }: Props) {
   const [editor] = useState(() => createEditor({ namespace: 'hiro', onError: error => { throw error } }))
   const [draft, setDraft] = useState<'empty' | 'command' | 'prompt'>('empty')
   const [sending, setSending] = useState(false)
@@ -40,12 +41,13 @@ export function InputBar({ hero, model, models, busy, connected, post, blocked }
     })
     const enter = editor.registerCommand(KEY_ENTER_COMMAND, event => {
       if (!event || event.shiftKey || event.isComposing || editor.isComposing() || event.keyCode === 229) return false
+      if (modifierSend && !event.ctrlKey && !event.metaKey) return false
       event.preventDefault()
       if (!event.repeat) submit.current()
       return true
     }, COMMAND_PRIORITY_HIGH)
     return () => { enter(); changed(); history(); plain() }
-  }, [editor])
+  }, [editor, modifierSend])
 
   useEffect(() => {
     if (matchMedia('(pointer: fine)').matches) editor.focus()
@@ -92,7 +94,7 @@ export function InputBar({ hero, model, models, busy, connected, post, blocked }
             <button type="button" className={css.primary} disabled={!connected} title="停止 (Esc)" aria-label="停止" onClick={() => post('abort')}>
               <Square size={14} fill="currentColor" />
             </button> :
-            <button type="button" className={css.primary} disabled={!canSend} title="发送 (Enter)，换行 (Shift+Enter)" aria-label="发送" onClick={send}>
+            <button type="button" className={css.primary} disabled={!canSend} title={modifierSend ? '发送 (Ctrl / ⌘ + Enter)' : '发送 (Enter)，换行 (Shift+Enter)'} aria-label="发送" onClick={send}>
               <ArrowUp size={21} strokeWidth={2.3} />
             </button>}
         </div>

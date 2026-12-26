@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   FolderOpen, Menu, Moon, PanelLeftClose, PanelLeftOpen,
-  SquarePen, Sun, X,
+  Settings, SquarePen, Sun, X,
 } from 'lucide-react'
 import { useHiro } from './api'
+import { usePreferences, SettingsPanel } from './Settings'
 import { Chat } from './Chat'
 import { ApprovalCard } from './harness/ApprovalCard'
 import { InputBar } from './harness/InputBar'
@@ -31,7 +32,9 @@ function useNarrow() {
 
 function App() {
   const { state, models, sessions, post, error, connected, invalid } = useHiro()
-  const [dark, setDark] = useState(() => (localStorage.getItem('hiro-theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark')
+  const preferences = usePreferences()
+  const { dark, prefs, update } = preferences
+  const [settings, setSettings] = useState(false)
   const narrow = useNarrow()
   const [show, setShow] = useState(!narrow)
   const [editing, setEditing] = useState<EditWorkspace>()
@@ -39,10 +42,6 @@ function App() {
   const alert = error || state?.error || state?.notice || ''
   useEffect(() => setDismissed(''), [alert, state?.busy])
   useEffect(() => setShow(!narrow), [narrow])
-  useEffect(() => {
-    document.body.toggleAttribute('data-ds-dark-theme', dark)
-    document.body.style.colorScheme = dark ? 'dark' : 'light'
-  }, [dark])
   const locked = !connected || !!state?.busy || !!state?.dialog
   function onChoose() {
     if (narrow) setShow(false)
@@ -53,6 +52,10 @@ function App() {
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || event.repeat || document.querySelector('dialog[open], :popover-open')) return
+      if ((event.ctrlKey || event.metaKey) && event.key === ',') {
+        event.preventDefault()
+        setSettings(true)
+      }
       if (event.key === 'Escape') {
         if (narrow && show) setShow(false)
         else if (state?.dialog) void post('ui-response', { id: state.dialog.id, cancelled: true })
@@ -93,9 +96,12 @@ function App() {
         </div>
         <Workspaces {...workspaceProps} sessions={sessions} />
         <footer>
+          <button className="open-settings" title="Ctrl / ⌘ + ," onClick={() => setSettings(true)}>
+            <Settings size={17} />设置
+          </button>
           <span className="connection" data-online={connected}>{connected ? '已连接' : '正在重连'}</span>
           <button className="icon" aria-label={dark ? '浅色模式' : '深色模式'} title={dark ? '浅色模式' : '深色模式'}
-            onClick={() => { localStorage.setItem('hiro-theme', dark ? 'light' : 'dark'); setDark(!dark) }}>
+            onClick={() => update({theme: dark ? 'light' : 'dark'})}>
             {dark ? <Sun /> : <Moon />}
           </button>
         </footer>
@@ -110,7 +116,7 @@ function App() {
         {!show && <button className="icon new" title="新建会话" aria-label="新建会话" onClick={() => choose()} disabled={locked}><SquarePen /></button>}
       </header>
       <section className={blank ? 'conversation blank' : 'conversation'}>
-        {!blank && <Chat key={state.sessionId} messages={state.messages} partial={state.partial} tools={state.tools} waiting={state.dialog?.callId} busy={state.busy === 'prompt'} />}
+        {!blank && <Chat key={state.sessionId} messages={state.messages} showThinking={prefs.thinking} expandTools={prefs.expandTools} partial={state.partial} tools={state.tools} waiting={state.dialog?.callId} busy={state.busy === 'prompt'} />}
         <div className="composer">
           {blank && <div className="workspace-row">
             <WorkspacePicker {...workspaceProps} />
@@ -122,11 +128,13 @@ function App() {
           </div>}
           {!alert && models?.length === 0 && <div className="notice">暂无可用模型。请在终端运行 hiro login 或配置模型密钥，然后重启 hiro web。</div>}
           {state.dialog && <ApprovalCard dialog={state.dialog} call={pendingCall} post={post} connected={connected} />}
-          <InputBar key={state.sessionId} hero={blank} model={state.model} models={models ?? []}
+          <InputBar key={state.sessionId} hero={blank} modifierSend={prefs.sendKey === 'modifier'} model={state.model} models={models ?? []}
             busy={state.busy} connected={connected} post={post} blocked={!!state.dialog} />
         </div>
       </section>
     </main>
+    {settings && <SettingsPanel {...preferences} state={state} post={post} locked={locked} models={models ?? []}
+      error={error || state.error || ''} close={() => setSettings(false)} />}
     {editing && <WorkspaceDialog change={editing} close={() => setEditing(undefined)} post={post} locked={locked} onChoose={onChoose} />}
   </div>
 }
