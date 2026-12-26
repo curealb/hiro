@@ -30,13 +30,14 @@ type app struct {
 	wg           sync.WaitGroup
 	queue        taskQueue
 
-	mu       sync.Mutex
-	session  *coding.Session
-	models   []model
-	plugins  catalog
-	abort    context.CancelFunc
-	stopping bool
-	pending  []*dialog
+	mu          sync.Mutex
+	session     *coding.Session
+	models      []model
+	plugins     catalog
+	abort       context.CancelFunc
+	stopping    bool
+	pending     []*dialog
+	loginPrompt *dialog
 	feed
 }
 
@@ -110,10 +111,14 @@ func (a *app) bind(ctx context.Context, s *coding.Session) error {
 func (a *app) refreshSessionInfo(s *coding.Session) {
 	a.Model = modelInfo(s.Model())
 	a.Settings = describeSettings(s)
-	a.models = []model{}
+	models := []model{}
 	for _, m := range s.AvailableModelSnapshot() {
-		a.models = append(a.models, modelInfo(m))
+		models = append(models, modelInfo(m))
 	}
+	if !slices.Equal(a.models, models) {
+		a.ModelRevision++
+	}
+	a.models = models
 }
 
 var errBusy = errors.New("session is busy or has changed")

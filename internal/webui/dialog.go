@@ -40,6 +40,11 @@ type answer struct {
 func (a *app) respond(r answer) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if d := a.loginPrompt; d != nil && d.ID == r.ID {
+		a.loginPrompt = nil
+		d.reply <- r
+		return true
+	}
 	if len(a.pending) == 0 || a.pending[0].ID != r.ID {
 		return false
 	}

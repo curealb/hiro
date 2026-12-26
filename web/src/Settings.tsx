@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Check, Cpu, Database, FileText, Monitor, Moon, RefreshCw, Search, SlidersHorizontal, Sun } from 'lucide-react'
+import { Check, CircleUserRound, Cpu, Database, FileText, Monitor, Moon, RefreshCw, Search, SlidersHorizontal, Sun } from 'lucide-react'
+import { Accounts } from './Accounts'
 import { request, type Frame, type Model, type Post } from './api'
 import { Panel } from './Panel'
 
@@ -68,7 +69,7 @@ export function Row({name, note, children}: { name: string; note?: string; child
 }
 
 type PromptOptions = {enabled:boolean; source:string; selected:string; directory:string; templates:string[]}
-const tabs = [['通用', SlidersHorizontal], ['模型', Cpu], ['上下文', Database], ['DeepSeek', FileText]] as const
+const tabs = [['通用', SlidersHorizontal], ['模型', Cpu], ['账号', CircleUserRound], ['上下文', Database], ['DeepSeek', FileText]] as const
 const themes = [['system','跟随系统', Monitor], ['light','浅色', Sun], ['dark','深色', Moon]] as const
 export const levelNames: Record<string, string> = { off: '关闭思考', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高' }
 
@@ -182,8 +183,11 @@ export function SettingsPanel({state, models, visibleModels, hidden, post, locke
           </Row>
           <button className="settings-reset" onClick={() => update(defaults)}>恢复界面默认设置</button>
         </>}
+        {tab === '账号' && <Accounts key={state.sessionId} session={state.sessionId} locked={locked} showModels={() => setTab('模型')} />}
         {tab === '模型' && <>
-          <div className="setting-caption">当前会话</div>
+          <div className="visibility-heading setting-caption"><span>当前会话</span>
+            <button onClick={() => setTab('账号')}><CircleUserRound size={14} /> 管理账号</button>
+          </div>
           <Row name="当前模型">
             <select aria-label="当前模型" disabled={locked || !visibleModels.length} value={selected}
               onChange={e => post('model', visibleModels[Number(e.target.value)])}>
@@ -202,7 +206,7 @@ export function SettingsPanel({state, models, visibleModels, hidden, post, locke
           <div className="panel-note">{settings.defaultModel ? '默认模型为 ' + settings.defaultModel : '未指定默认模型'}。更改后会影响终端和网页的新会话，启动参数优先。</div>
           {models.length ? <button className="secondary set-default" disabled={locked || !models.some(m => modelKey(m) === modelId) || isDefault} onClick={() => set('defaultModel', modelId)}>
             {isDefault && <Check size={15} />}{isDefault ? '已设为全局默认模型' : '设为全局默认模型'}
-          </button> : <div className="panel-note">请运行 hiro login 配置模型后重启服务。</div>}
+          </button> : <button className="secondary set-default" onClick={() => setTab('账号')}>登录或配置 API Key</button>}
         </>}
         {tab === '上下文' && <>
           <div className="setting-caption">当前会话</div>

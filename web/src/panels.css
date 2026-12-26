@@ -109,7 +109,7 @@
 .visibility-heading span, .visibility-list small { color: var(--soft); font-size: 12px; overflow-wrap: anywhere; }
 .visibility-heading button { margin-left: auto; color: var(--blue); font-size: 12px; padding: 3px 4px; flex: none; }
 .visibility-heading button:hover { text-decoration: underline; }
-.model-visibility .plugin-search { margin: 10px 0 6px; }
+.model-visibility .plugin-search, .accounts .plugin-search { margin: 10px 0 6px; }
 .visibility-list { max-height: 210px; overflow: auto; border: 1px solid var(--rule); border-radius: 10px; padding: 6px; }
 .visibility-list .visibility-heading { padding: 0 6px; margin: 0; }
 .visibility-list label { padding: 6px; border-radius: 6px; cursor: pointer; font-size: 13px; }
@@ -117,6 +117,16 @@
 .visibility-list span { overflow-wrap: anywhere; }
 .visibility-list small, .visibility-list input { flex: none; }
 .visibility-list small { color: var(--blue); margin-left: auto; }
+.account-row, .account-actions, .login-form a, .account-row .panel-note span { display: flex; align-items: center; gap: 6px; }
+.account-row { padding: 12px 0; border-bottom: 1px solid var(--rule); justify-content: space-between; flex-wrap: wrap; overflow-wrap: anywhere; }
+.account-row .panel-note { display: flex; gap: 10px; font-size: 12px; }
+.account-row .panel-note span, .login-form a { color: var(--blue); }
+.account-actions button { padding: 5px 9px; font-size: 13px; }
+.login-form, .login-form form { display: flex; flex-direction: column; gap: 12px; overflow-wrap: anywhere; }
+.login-form { padding: 16px 0; }
+.login-form strong { font-size: 16px; }
+.login-form form button { align-self: flex-end; }
+.device-code { align-self: flex-start; background: var(--hover); border-radius: 10px; font-size: 20px; padding: 8px 16px; user-select: all; letter-spacing: 2px; }
 .set-default { margin: 16px 0; font-size: 13px; }
 .toggle { width: 34px; height: 20px; border-radius: 16px; flex-shrink: 0; background: var(--dsw-alias-label-caption); padding: 2px; justify-content: flex-start; }
 .toggle span { width: 16px; height: 16px; border-radius: 100%; background: white; box-shadow: 0 1px 3px #0002; }

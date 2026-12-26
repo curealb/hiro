@@ -39,6 +39,7 @@ export type Frame = {
   permission: 'readonly' | 'ask' | 'workspace'
   taskRevision: number
   historyRevision: number
+  modelRevision: number
   pluginRevision: number
   settings: Settings
   workspaces: Workspace[]
@@ -101,9 +102,19 @@ async function stream(signal: AbortSignal, receive: (frame: Frame) => void) {
   } else if (token) {
     sessionStorage.setItem(storageKey, token)
   }
+  let history: Message[] = []
+  await readEvents<Frame>(response, frame => {
+    if (frame.from > history.length) throw new Error('消息同步中断')
+    if (frame.from !== history.length || frame.messages?.length) {
+      history = history.slice(0, frame.from).concat(frame.messages ?? [])
+    }
+    receive({ ...frame, messages: history })
+  })
+}
+
+export async function readEvents<T>(response: Response, receive: (event: T) => void) {
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
   let pending = ''
-  let history: Message[] = []
   try {
     for (;;) {
       const { done, value } = await reader.read()
@@ -114,12 +125,7 @@ async function stream(signal: AbortSignal, receive: (frame: Frame) => void) {
         const line = pending.slice(0, end)
         pending = pending.slice(end + 2)
         if (!line.startsWith('data: ')) continue
-        const frame: Frame = JSON.parse(line.slice(6))
-        if (frame.from > history.length) throw new Error('消息同步中断')
-        if (frame.from !== history.length || frame.messages?.length) {
-          history = history.slice(0, frame.from).concat(frame.messages ?? [])
-        }
-        receive({ ...frame, messages: history })
+        receive(JSON.parse(line.slice(6)))
       }
     }
   } finally {
@@ -185,7 +191,7 @@ export function useHiro() {
     void load<Summary[]>('sessions', setHistory)
     void load<Model[]>('models', setModels)
     return () => controller.abort()
-  }, [connected, sessionId, state?.historyRevision])
+  }, [connected, sessionId, state?.historyRevision, state?.modelRevision])
 
   const firstMessage = state?.messages.find(m => m.role === 'user')?.text
   const modified = state?.modified

@@ -96,6 +96,7 @@ type status struct {
 	Permission      string          `json:"permission"`
 	TaskRevision    uint64          `json:"taskRevision"`
 	HistoryRevision uint64          `json:"historyRevision"`
+	ModelRevision   uint64          `json:"modelRevision"`
 	PluginRevision  uint64          `json:"pluginRevision"`
 	Settings        sessionSettings `json:"settings"`
 	Workspaces      []workspace     `json:"workspaces"`

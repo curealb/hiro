@@ -139,7 +139,7 @@ function App() {
           {!connected && <Output kind="warning" text="连接已断开，正在重连…" />}
           {alert && alert !== dismissed && <Output key={alert} text={alert} command={error ? undefined : state.command}
             kind={error || state.error ? 'error' : state.noticeKind} close={() => setDismissed(alert)} />}
-          {!alert && models?.length === 0 && <Output text="暂无可用模型。请在终端运行 hiro login 或配置模型密钥，然后重启 hiro web。" />}
+          {!alert && models?.length === 0 && <Output text="暂无可用模型。请在「设置 → 账号」中登录或配置 API Key。" />}
           {state.dialog && <ApprovalCard dialog={state.dialog} call={pendingCall} post={post} connected={connected} />}
           <InputBar ref={editor} sessions={sessions.filter(s => s.id !== state.sessionId)} settings={state.settings} open={setPanel} pluginRevision={state.pluginRevision} mode={state.mode} permission={state.permission} key={state.sessionId} hero={blank} modifierSend={prefs.sendKey === 'modifier'} model={state.model} models={preferences.visibleModels} hasModels={!!models?.length}
             busy={state.busy} connected={connected} post={post} blocked={!!state.dialog} />

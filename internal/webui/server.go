@@ -139,6 +139,8 @@ func (a *app) handler(token string) http.Handler {
 	api.HandleFunc("POST /api/plugins", a.changePlugin)
 	api.HandleFunc("POST /api/plugins/complete", a.completeCommand)
 	api.HandleFunc("GET /api/settings/deepseek", a.deepSeekOptions)
+	api.HandleFunc("GET /api/accounts", a.accounts)
+	api.HandleFunc("POST /api/login", a.login)
 	api.HandleFunc("POST /api/settings", a.changeSetting)
 	api.HandleFunc("POST /api/model", func(w http.ResponseWriter, r *http.Request) {
 		var selected model
@@ -250,6 +252,17 @@ func writeJSON(w http.ResponseWriter, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
+func writeEvent(w http.ResponseWriter, value any) bool {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return false
+	}
+	controller := http.NewResponseController(w)
+	_ = controller.SetWriteDeadline(time.Now().Add(30 * time.Second))
+	_, err = fmt.Fprintf(w, "data: %s\n\n", data)
+	return err == nil && controller.Flush() == nil
+}
+
 // A closed change channel wakes all subscribers. Each writes its own latest
 // frame at most 30 times per second; no browser can stall agent delivery.
 func (a *app) events(w http.ResponseWriter, r *http.Request) {
@@ -261,18 +274,12 @@ func (a *app) events(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodHead {
 		return
 	}
-	controller := http.NewResponseController(w)
 	var c cursor
 	heartbeat := time.NewTicker(15 * time.Second)
 	defer heartbeat.Stop()
 	for {
 		update, changed := a.snapshot(&c)
-		data, err := json.Marshal(update)
-		if err != nil {
-			return
-		}
-		_ = controller.SetWriteDeadline(time.Now().Add(30 * time.Second))
-		if _, err := fmt.Fprintf(w, "data: %s\n\n", data); err != nil || controller.Flush() != nil {
+		if !writeEvent(w, update) {
 			return
 		}
 		select {
