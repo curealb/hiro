@@ -23,6 +23,36 @@ async function openUI(t, options) {
   return {...server, page, button, shot}
 }
 
+test('a delayed directory listing preserves pasted paths and can retry a missing folder', async t => {
+  const {page, button, cwd, wait} = await openUI(t)
+  const folder = join(dirname(cwd),'new project')
+  const path = page.getByRole('textbox',{name:'目录路径'})
+  const first = Promise.withResolvers()
+  await page.route('**/api/directories?*', async route => {
+    const response = await route.fetch()
+    await first.promise
+    await route.fulfill({response})
+  },{times:1})
+  await button('添加工作区').click()
+  await path.fill('"'+folder+'"')
+  first.resolve()
+  await page.getByText('按 Enter 打开输入的目录').waitFor()
+  assert.equal(await path.inputValue(),'"'+folder+'"')
+  await path.press('Enter')
+  await page.getByRole('alert').filter({hasText:'目录不存在'}).waitFor()
+  await mkdir(folder)
+  await button('打开目录').click()
+  await button('添加并切换').waitFor()
+  assert.equal(await path.inputValue(),folder)
+  await button('添加并切换').click()
+  await wait(s => !s.busy && s.cwd === folder)
+  await button('添加工作区').click()
+  await page.getByLabel('显示名称（可选）').fill('已收藏项目')
+  await button('添加并切换').click()
+  await button('已收藏项目').waitFor()
+  assert.equal((await wait()).workspaces.filter(w => w.path === folder).length,1)
+})
+
 test('workspace picker, bookmarks, grouping, search and mobile drawer', async t => {
   const {page, cwd, button, shot, wait} = await openUI(t)
   const other = join(dirname(cwd), 'other')

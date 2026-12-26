@@ -146,7 +146,7 @@ export function WorkspaceDialog({ change, close, post, locked, onChoose }: {
 }) {
   const { action, item, sessionId } = change
   const [path, setPath] = useState(item.path)
-  const [dir, setDir] = useState(item.path)
+  const [dir, setDir] = useState({path:item.path})
   const [name, setName] = useState(item.name || '')
   const [hidden, setHidden] = useState(false)
   const [listing, setListing] = useState<Listing>()
@@ -157,16 +157,17 @@ export function WorkspaceDialog({ change, close, post, locked, onChoose }: {
     const controller = new AbortController()
     setError('')
     setListing(undefined)
-    request('directories?path=' + encodeURIComponent(dir), controller.signal).then(r => r.json()).then((data: Listing) => {
+    request('directories?path=' + encodeURIComponent(dir.path), controller.signal).then(r => r.json()).then((data: Listing) => {
       if (controller.signal.aborted) return
       setListing(data)
-      setPath(data.path)
+      setPath(current => current === dir.path ? data.path : current)
     }).catch(e => { if (!controller.signal.aborted) setError(e.message) })
     return () => controller.abort()
   }, [browsing, dir])
   function browse(next: string) {
-    if (next === listing?.path) setPath(next)
-    else setDir(next)
+    setPath(next)
+    // Reopening the same path retries a failed or temporarily offline directory.
+    if (next !== listing?.path) setDir({path:next})
   }
   const entries = listing?.entries.filter(n => hidden || !n.startsWith('.'))
   const title = { add: '添加工作区', rename: '重命名工作区', remove: '移除工作区' }[action]
@@ -180,21 +181,24 @@ export function WorkspaceDialog({ change, close, post, locked, onChoose }: {
       }
     }}>
       {browsing ? <>
-        <label className="field">Hiro 所在机器的目录
+        <div className="field">
+          <label htmlFor="workspace-path">Hiro 所在机器的目录</label>
           <div className="folder-path">
             <button type="button" className="icon" aria-label="主目录" title="主目录" onClick={() => browse('~')}><House /></button>
             <button type="button" className="icon" aria-label="上一级" title="上一级" disabled={!listing || listing.path === listing.parent}
               onClick={() => browse(listing!.parent)}><ArrowUp /></button>
-            <input aria-label="目录路径" value={path} onChange={e => setPath(e.target.value)} required spellCheck={false} />
+            <input id="workspace-path" aria-label="目录路径" value={path} onChange={e => setPath(e.target.value)} required spellCheck={false} />
           </div>
-        </label>
+        </div>
         <div className="directory-list" key={listing?.path}>
+          {listing && path !== listing.path ? <div className="empty">按 Enter 打开输入的目录</div> : <>
           {entries?.map(n => <button key={n} type="button" onClick={() => {
             const {path, separator} = listing!
             browse(path + (path.endsWith(separator) ? '' : separator) + n)
           }}><Folder size={16} /><span>{n}</span></button>)}
           {error && <div className="error" role="alert">{error}</div>}
           {!error && !entries?.length && <div className="empty">{listing ? '没有子目录，可直接添加当前目录' : '正在读取…'}</div>}
+          </>}
         </div>
         <label className="check"><input type="checkbox" checked={hidden} onChange={e => setHidden(e.target.checked)} />显示隐藏目录</label>
       </> : <div className="panel-note">{path}</div>}

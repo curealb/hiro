@@ -3,8 +3,33 @@ package webui
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestWorkspaceExplorerPaths(t *testing.T) {
+	base := filepath.Join(t.TempDir(), "a b")
+	if err := os.Mkdir(base, 0700); err != nil {
+		t.Fatal(err)
+	}
+	got, err := workspacePath("\"" + base + "\"")
+	if err != nil || got != base {
+		t.Fatalf("quoted path: %q %v", got, err)
+	}
+	if filepath.Separator != '/' {
+		return
+	}
+	t.Setenv("WSL_DISTRO_NAME", "Ubuntu")
+	for _, host := range []string{"wsl.localhost", "wsl$"} {
+		path := "\\\\" + host + "\\ubuntu" + strings.ReplaceAll(base, "/", "\\")
+		if got, err := workspacePath("\"" + path + "\""); err != nil || got != base {
+			t.Fatalf("WSL %s: %q %v", host, got, err)
+		}
+		if _, err := workspacePath(strings.Replace(path, "ubuntu", "Debian", 1)); err == nil {
+			t.Fatal("resolved path from a different distribution")
+		}
+	}
+}
 
 func TestWorkspaceBookmarksAcrossRestarts(t *testing.T) {
 	dir := t.TempDir()

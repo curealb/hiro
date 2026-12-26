@@ -57,7 +57,23 @@ func (a *app) saveWebData(name string, value any) error {
 }
 
 func workspacePath(path string) (string, error) {
+	// Explorer's Copy as path includes surrounding quotes.
+	if len(path) >= 2 && path[0] == '"' && path[len(path)-1] == '"' {
+		path = path[1 : len(path)-1]
+	}
 	path = configroot.ExpandTilde(path)
+	if filepath.Separator == '/' && strings.HasPrefix(path, "\\\\") {
+		parts := strings.SplitN(strings.ReplaceAll(path[2:], "\\", "/"), "/", 3)
+		if len(parts) >= 2 && (strings.EqualFold(parts[0], "wsl.localhost") || strings.EqualFold(parts[0], "wsl$")) {
+			if parts[1] == "" || !strings.EqualFold(parts[1], os.Getenv("WSL_DISTRO_NAME")) {
+				return "", errors.New("请选择正在运行 Hiro 的 WSL 发行版中的目录")
+			}
+			path = "/"
+			if len(parts) == 3 {
+				path += parts[2]
+			}
+		}
+	}
 	if len(path) >= 3 && path[1] == ':' && (path[2] == '\\' || path[2] == '/') &&
 		(filepath.Separator == '/') && codingagent.IsWSL(os.Getenv, os.ReadFile) {
 		drive := strings.ToLower(path[:1])
@@ -151,10 +167,13 @@ func (a *app) changeWorkspace(w http.ResponseWriter, r *http.Request) {
 			if err := a.switchTo(ctx, in.Path, in.SessionID); err != nil {
 				return err
 			}
-			if index >= 0 {
+			if index < 0 {
+				items = append(items, in.workspace)
+			} else if in.Action == "add" && in.Name != "" {
+				items[index].Name = in.Name
+			} else {
 				return nil
 			}
-			items = append(items, in.workspace)
 		}
 		if err := a.saveWebData("workspaces.json", items); err != nil {
 			return err
