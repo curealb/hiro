@@ -3,15 +3,16 @@
 package purge
 
 import (
-	"regexp"
 	"strings"
+
+	"github.com/Pi-in-Go/PiG/internal/lazyregexp"
 )
 
 const modeStrict = "strict"
 
 var (
-	cwdPlaceholder = regexp.MustCompile(`[ \t]*\{\{cwd\}\}[ \t]*`)
-	trailingSpace  = regexp.MustCompile("[ \t]+\n")
+	cwdPlaceholder = lazyregexp.New(`[ \t]*\{\{cwd\}\}[ \t]*`)
+	trailingSpace  = lazyregexp.New("[ \t]+\n")
 )
 
 // strictPrompt takes no host text. Only the configured instructions and the
