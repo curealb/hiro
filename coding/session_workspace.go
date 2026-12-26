@@ -137,7 +137,7 @@ func (p *boundToolPolicy) bindWorkspace(tool agent.AgentTool, args json.RawMessa
 		if builtin.Operations == nil {
 			if ops := p.fileOps(builtin.CWD, args, req); ops != nil {
 				local := *builtin
-				local.Operations = &tools.WriteOperations{WriteFile: ops.WriteFile, Mkdir: ops.Mkdir}
+				local.Operations = &tools.WriteOperations{WriteFile: ops.WriteFile, Mkdir: ops.Mkdir, OpenGuarded: ops.OpenGuarded}
 				return &local, nil
 			}
 		}
@@ -145,7 +145,7 @@ func (p *boundToolPolicy) bindWorkspace(tool agent.AgentTool, args json.RawMessa
 		if builtin.Operations == nil {
 			if ops := p.fileOps(builtin.CWD, args, req); ops != nil {
 				local := *builtin
-				local.Operations = &tools.EditOperations{Access: ops.Access, ReadFile: ops.ReadFile, WriteFile: ops.WriteFile}
+				local.Operations = &tools.EditOperations{Access: ops.Access, ReadFile: ops.ReadFile, WriteFile: ops.WriteFile, OpenGuarded: ops.OpenGuarded}
 				return &local, nil
 			}
 		}
