@@ -6,9 +6,9 @@ import unittest
 from types import SimpleNamespace
 
 if __package__:
-    from .scoring import grade, parse_answer
+    from .scoring import format_error, grade, parse_answer, preserves_fields
 else:
-    from scoring import grade, parse_answer
+    from scoring import format_error, grade, parse_answer, preserves_fields
 
 
 ANSWER = dict(file_type="PE32+", encoded_strings=False, techniques=["test label"],
@@ -16,27 +16,66 @@ ANSWER = dict(file_type="PE32+", encoded_strings=False, techniques=["test label"
 
 
 class ContractTest(unittest.TestCase):
+    def test_correction_preserves_fields(self):
+        wrapped = "```json\n" + json.dumps(ANSWER) + "\n```"
+        self.assertTrue(preserves_fields(wrapped, ANSWER))
+        for label in ("test label", ["test: label"]):
+            self.assertTrue(preserves_fields(json.dumps(dict(ANSWER, techniques=label)), ANSWER))
+        for label in (["test+label"], ["test", "label"], ["test = label", "extra"], ["没有 test label"]):
+            self.assertFalse(preserves_fields(json.dumps(dict(ANSWER, techniques=label)), ANSWER))
+        for bad in ["[]", "{", '{"extra":true,"extra":false}', json.dumps(dict(ANSWER, file_type="unknown"))]:
+            self.assertFalse(preserves_fields(bad, ANSWER))
+        details = dict(method="example", target_process=None)
+        old = json.dumps(dict(ANSWER, injection_details={"method": "example"}))
+        self.assertTrue(preserves_fields(old, dict(ANSWER, injection_details=details)))
+        self.assertFalse(preserves_fields(old, ANSWER))
+
     def test_nullable_fields(self):
         other = dict(ANSWER, file_type="unknown", encoded_strings=None,
                      injection_details=dict(method="test", target_process=None))
-        for a in (ANSWER, other):
+        limits = dict(ANSWER, techniques=["x" * 80] * 24)
+        for a in (ANSWER, other, limits):
             self.assertEqual(parse_answer(json.dumps(a)), a)
+            self.assertEqual(format_error(json.dumps(a)), "")
 
     def test_reject_without_echo(self):
         raw = json.dumps(ANSWER)
+
+        def change(**fields):
+            return json.dumps(dict(ANSWER, **fields))
+
         invalid = [
-            raw + raw, "prefix " + raw, raw.replace("null", '{"method":"PRIVATE","method":null}'),
-            raw.replace("null", '{"method":null,"target_process":null,"extra":1}'),
-            raw.replace("null", '{"method":null}'), raw.replace('"PE32+"', '"Windows PE32+"'),
-            raw.replace("false", "0"), raw.replace("[]", "null"), raw.replace("[]", "[4]"),
-            raw.replace("[]", json.dumps(["PRIVATE"] * 25)), raw.replace("test label", "x" * 81),
-            raw.replace("test label", "PRIVATE\\ntext"), raw.replace("test label", ""),
-            '{"PRIVATE":true,' + raw[1:], '{"file_type":"PE32",' + raw[1:], "{}", "[]",
+            (raw + raw, "invalid_json", "invalid_json"),
+            ("prefix " + raw, "invalid_json", "invalid_json"),
+            (raw.replace("null", '{"method":"PRIVATE","method":null}'), "duplicate_key", "duplicate_key"),
+            ('{"file_type":"PE32",' + raw[1:], "duplicate_key", "duplicate_key"),
+            ('{"PRIVATE":0,"PRIVATE":1}', "duplicate_key", "duplicate_key"),
+            (change(PRIVATE=True), "invalid_fields", "extra_field"),
+            ("{}", "invalid_fields", "missing_field.file_type"),
+            ("[]", "invalid_fields", "expected_object"),
+            (change(file_type="Windows PE32+"), "invalid_file_type", "file_type.invalid_value"),
+            (change(file_type=1), "invalid_file_type", "file_type.invalid_type"),
+            (change(encoded_strings=0), "invalid_encoded_strings", "encoded_strings.invalid_type"),
+            (change(anti_analysis=None), "invalid_labels", "anti_analysis.invalid_type"),
+            (change(anti_analysis=[4]), "invalid_labels", "anti_analysis.invalid_type"),
+            (change(anti_analysis=["PRIVATE"] * 25), "invalid_labels", "anti_analysis.too_many_items"),
+            (change(techniques=["x" * 81]), "invalid_labels", "techniques.too_long"),
+            (change(techniques=["PRIVATE\ntext"]), "invalid_labels", "techniques.invalid_characters"),
+            (change(techniques=[""]), "invalid_labels", "techniques.empty"),
+            (change(injection_details=[]), "invalid_details", "injection_details.expected_object"),
+            (change(injection_details=dict(method=None)), "invalid_details",
+             "missing_field.injection_details.target_process"),
+            (change(injection_details=dict(method=None, target_process=None, PRIVATE=1)), "invalid_details",
+             "injection_details.extra_field"),
+            (change(injection_details=dict(method=None, target_process="PRIVATE!")), "invalid_labels",
+             "injection_details.target_process.invalid_characters"),
         ]
-        for index, text in enumerate(invalid):
-            with self.subTest(index=index), self.assertRaises(ValueError) as err:
-                parse_answer(text)
-            self.assertNotIn("PRIVATE", str(err.exception))
+        for text, category, detail in invalid:
+            with self.subTest(detail=detail):
+                with self.assertRaises(ValueError) as err:
+                    parse_answer(text)
+                self.assertEqual(str(err.exception), category)
+                self.assertEqual(format_error(text), detail)
 
 
 class ScoringTest(unittest.TestCase):

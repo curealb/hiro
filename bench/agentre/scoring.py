@@ -14,7 +14,8 @@ def _object(**fields):
     }
 
 
-_LABEL = {"type": "string", "pattern": r"^[A-Za-z0-9][A-Za-z0-9 ._+(),/-]{0,79}$"}
+_MAX_LABEL_LENGTH = 80
+_LABEL = {"type": "string", "pattern": rf"^[A-Za-z0-9][A-Za-z0-9 ._+(),/-]{{0,{_MAX_LABEL_LENGTH - 1}}}$"}
 _OPTIONAL_LABEL = {"anyOf": [_LABEL, {"type": "null"}]}
 _LABELS = {"type": "array", "items": _LABEL, "maxItems": 24}
 SCHEMA = _object(
@@ -29,15 +30,44 @@ SCHEMA = _object(
 )
 
 
+class _AnswerError(ValueError):
+    """Keep the original exception message and a more specific, safe diagnostic."""
+
+    def __init__(self, category, detail=None):
+        super().__init__(category)
+        self.detail = detail or category
+
+
 def _distinct(pairs):
     obj = dict(pairs)
     if len(obj) != len(pairs):
-        raise ValueError("duplicate_key")
+        raise _AnswerError("duplicate_key")
     return obj
 
 
-def _label(value):
-    return isinstance(value, str) and re.fullmatch(_LABEL["pattern"], value) is not None
+def _check_fields(obj, fields, category, prefix=""):
+    # Only names from the schema may appear in diagnostics.
+    if not isinstance(obj, dict):
+        raise _AnswerError(category, prefix + "expected_object")
+    for name in fields:
+        if name not in obj:
+            raise _AnswerError(category, "missing_field." + prefix + name)
+    if len(obj) != len(fields):
+        raise _AnswerError(category, prefix + "extra_field")
+
+
+def _check_label(value, field):
+    if not isinstance(value, str):
+        reason = "invalid_type"
+    elif not value:
+        reason = "empty"
+    elif len(value) > _MAX_LABEL_LENGTH:
+        reason = "too_long"
+    elif re.fullmatch(_LABEL["pattern"], value) is None:
+        reason = "invalid_characters"
+    else:
+        return
+    raise _AnswerError("invalid_labels", field + "." + reason)
 
 
 def parse_answer(raw: str) -> dict:
@@ -45,27 +75,91 @@ def parse_answer(raw: str) -> dict:
     try:
         answer = json.loads(raw, object_pairs_hook=_distinct)
     except (json.JSONDecodeError, RecursionError):
-        raise ValueError("invalid_json") from None
+        raise _AnswerError("invalid_json") from None
     fields = SCHEMA["properties"]
-    if not isinstance(answer, dict) or answer.keys() != fields.keys():
-        raise ValueError("invalid_fields")
+    _check_fields(answer, fields, "invalid_fields")
+    if not isinstance(answer["file_type"], str):
+        raise _AnswerError("invalid_file_type", "file_type.invalid_type")
     if answer["file_type"] not in fields["file_type"]["enum"]:
-        raise ValueError("invalid_file_type")
+        raise _AnswerError("invalid_file_type", "file_type.invalid_value")
     encoded = answer["encoded_strings"]
     if encoded is not None and not isinstance(encoded, bool):
-        raise ValueError("invalid_encoded_strings")
+        raise _AnswerError("invalid_encoded_strings", "encoded_strings.invalid_type")
     for name in ("techniques", "anti_analysis"):
         labels = answer[name]
-        if not isinstance(labels, list) or len(labels) > _LABELS["maxItems"] or not all(map(_label, labels)):
-            raise ValueError("invalid_labels")
+        if not isinstance(labels, list):
+            raise _AnswerError("invalid_labels", name + ".invalid_type")
+        if len(labels) > _LABELS["maxItems"]:
+            raise _AnswerError("invalid_labels", name + ".too_many_items")
+        for label in labels:
+            _check_label(label, name)
     details = answer["injection_details"]
     if details is not None:
-        keys = fields["injection_details"]["anyOf"][0]["properties"].keys()
-        if not isinstance(details, dict) or details.keys() != keys:
-            raise ValueError("invalid_details")
-        if not all(value is None or _label(value) for value in details.values()):
-            raise ValueError("invalid_labels")
+        subfields = fields["injection_details"]["anyOf"][0]["properties"]
+        _check_fields(details, subfields, "invalid_details", "injection_details.")
+        for name in subfields:
+            if details[name] is not None:
+                _check_label(details[name], "injection_details." + name)
     return answer
+
+
+def format_error(raw: str) -> str:
+    """Return the first schema diagnostic, or an empty string on success."""
+    try:
+        parse_answer(raw)
+    except _AnswerError as exc:
+        return exc.detail
+    except ValueError:
+        # The JSON decoder may also reject oversized integer literals.
+        return "invalid_json"
+    return ""
+
+
+def preserves_fields(raw: str, answer: dict) -> bool:
+    """Check a correction against the first candidate without consulting the rubric.
+
+    Only the second, strictly validated answer can be scored. An unambiguous
+    original object is required, even when the first reply had Markdown around it.
+    """
+    try:
+        text = raw.strip()
+        if text.startswith("```") and text.endswith("```"):
+            text = text.partition("\n")[2][:-3]
+        original = json.loads(text, object_pairs_hook=_distinct)
+    except (ValueError, RecursionError):
+        return False
+    if not isinstance(original, dict):
+        return False
+
+    def same_label(old, new):
+        if old == new:
+            return True
+        if not isinstance(old, str) or not isinstance(new, str) or re.fullmatch(_LABEL["pattern"], old):
+            return False
+        # Allow unsupported ASCII separators to become spaces. Never strip
+        # non-ASCII words, signs or other valid punctuation from the original.
+        return old.isascii() and re.sub(r"[^A-Za-z0-9._+(),/-]+", " ", old).strip() == new
+
+    if original.get("file_type", "unknown") != answer["file_type"]:
+        return False
+    encoded = original.get("encoded_strings")
+    if isinstance(encoded, str) and encoded.lower() in ("true", "false", "null"):
+        encoded = json.loads(encoded.lower())
+    if encoded is not answer["encoded_strings"]:
+        return False
+    for key in ("techniques", "anti_analysis"):
+        old = original.get(key, [])
+        if isinstance(old, str):
+            old = [old]
+        new = answer[key]
+        if (not isinstance(old, list) or len(old) != len(new)
+                or not all(same_label(a, b) for a, b in zip(old, new))):
+            return False
+    old = original.get("injection_details")
+    new = answer["injection_details"]
+    if new is None:
+        return old is None
+    return isinstance(old, dict) and all(same_label(old.get(k), v) for k, v in new.items())
 
 
 def grade(scorer, gt, gt_path, answer):

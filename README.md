@@ -468,6 +468,10 @@ ssh -N -L 3080:127.0.0.1:3080 user@host
 
 [AgentRE-Bench V3 配对测评](docs/development/agentre-comparison.md)采用 GPT-6.3 Astra 和相同的五项只读工具，对 20 个 Windows PE 样本各测一次。hiro 全量均分 **9.41**、静态分类专项均分 **14.15**，PiG SDK 对照分别为 **11.90** 和 **18.32**。满分 100，hiro 两次会话失败计零。结果仅适用于本次配置。可查看[逐题脱敏记录](bench/agentre/paired.jsonl)、[复现方式](bench/agentre/README.md)和[初测报告](docs/development/agentre-bench.md)。
 
+[DeepSeek Flash 三组对照](docs/development/agentre-flash.md)在同一批样本上额外测试了 `/purge` 的 `code-re.md` 模板。hiro 默认、hiro 加载模板和 PiG SDK 的全量均分分别为 **3.56、8.47、8.06**。三组共 60 次会话，仅 15 次通过格式和预算等校验。两组 hiro 通过校验的样本没有重叠，暂时无法判断模板对同题分类准确度的影响。
+
+以上成绩沿用原协议。新测评可加 [`--v2`](bench/agentre/README.md#v2-工具预算与结构化提交)，在执行前限制工具调用，并允许一次禁用工具的格式修正。总请求数、超时和计分规则保持不变。
+
 <details>
 <summary>按模块选择 Go 测试或静态检查</summary>
 
