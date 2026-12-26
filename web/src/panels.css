@@ -233,6 +233,8 @@ kbd { font: 12px/1.6 var(--ds-font-family-code); padding: 2px 7px; border: 1px s
 header .mode-picker { margin-left: auto; }
 header .mode-picker + .new { margin-left: 0; }
 .permission-picker { color: var(--soft); }
+.permission-picker.full, .popup [data-permission=full] svg:first-child { color: var(--dsw-alias-state-warn-label); }
+.permission-picker.full { background: color-mix(in srgb, currentColor 10%, transparent); }
 .popup .control-choice { padding: 9px 10px; min-width: min(260px, 80vw); }
 .control-choice small { display: block; color: var(--soft); white-space: normal; line-height: 1.5; margin-top: 3px; font-size: 12px; }
 .model-controls { display: flex; align-items: center; margin-right: 16px; max-width: 400px; min-width: 0; }

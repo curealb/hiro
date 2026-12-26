@@ -36,7 +36,7 @@ export type Settings = {
 }
 export type Frame = {
   mode: 'standard' | 'plan'
-  permission: 'readonly' | 'ask' | 'workspace'
+  permission: 'readonly' | 'ask' | 'workspace' | 'full'
   taskRevision: number
   historyRevision: number
   modelRevision: number

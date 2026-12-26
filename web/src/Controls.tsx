@@ -1,4 +1,4 @@
-import { Blend, Check, ChevronDown, Eye, ListChecks, ShieldCheck, ShieldQuestion } from 'lucide-react'
+import { Blend, Check, ChevronDown, Eye, ListChecks, ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react'
 import { levelNames } from './Settings'
 import type { Frame, Model, Post } from './api'
 import { Popup } from './Panel'
@@ -11,6 +11,7 @@ const permissions = {
   readonly: ['只读', '仅允许读取和搜索，拒绝写入和执行命令', Eye],
   ask: ['逐次审批', '写入、编辑和命令执行前请求确认', ShieldQuestion],
   workspace: ['工作区内修改', '自动允许项目内文件编辑，命令和其他写入仍需确认', ShieldCheck],
+  full: ['完全访问', '无需逐次审批，可执行命令、修改工作区内外的文件', ShieldAlert],
 } as const
 
 type Props = Pick<Frame,'mode' | 'permission'> & {post: Post; locked: boolean}
@@ -29,11 +30,11 @@ export function ModePicker({mode,locked,post}: Omit<Props,'permission'>) {
 export function PermissionPicker({mode,permission,post,locked}: Props) {
   const active = mode === 'plan' ? 'readonly' : permission
   const [label,note,Icon] = permissions[active] ?? permissions.ask
-  return <Popup className="permission-picker" label="权限设置" above title={mode === 'plan' ? '计划模式下仅允许只读工具' : note}
+  return <Popup className={'permission-picker ' + active} label="权限设置" above title={mode === 'plan' ? '计划模式下仅允许只读工具' : note}
     disabled={locked || mode === 'plan'} trigger={<><Icon size={16} /><span>{label}</span><ChevronDown size={13} /></>}>
     <div className="popup-label">当前会话的工具权限</div>
     {Object.entries(permissions).map(([value,[name,description,Symbol]]) =>
-      <button className="control-choice" aria-label={name} key={value} onClick={() => post('settings',{key:'permission',value})}>
+      <button className="control-choice" data-permission={value} aria-label={name} key={value} onClick={() => post('settings',{key:'permission',value})}>
         <Symbol size={17} /><span>{name}<small>{description}</small></span>{value===active && <Check size={15} />}
       </button>)}
   </Popup>

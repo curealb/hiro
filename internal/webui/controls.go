@@ -10,6 +10,13 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/codingagent/permissions"
 )
 
+var permissionModes = map[string]permissions.Mode{
+	"readonly":  permissions.ModePlan,
+	"ask":       permissions.ModeDefault,
+	"workspace": permissions.ModeDefault, // browserUI.Prompt checks the edit path.
+	"full":      permissions.ModeBypassPermissions,
+}
+
 func (a *app) setControl(s *coding.Session, key, value string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -20,13 +27,13 @@ func (a *app) setControl(s *coding.Session, key, value string) error {
 		}
 		a.Mode = value
 	case "permission":
-		if a.Mode == "plan" || value != "readonly" && value != "ask" && value != "workspace" {
+		if _, ok := permissionModes[value]; !ok || a.Mode == "plan" {
 			return errors.New("当前模式下不支持该权限设置")
 		}
 		a.Permission = value
 	}
-	mode := permissions.ModeDefault
-	if a.Mode == "plan" || a.Permission == "readonly" {
+	mode := permissionModes[a.Permission]
+	if a.Mode == "plan" {
 		mode = permissions.ModePlan
 	}
 	s.PermissionApprover().Engine.SetMode(mode)
