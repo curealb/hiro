@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { useHiro } from './api'
 import { usePreferences, SettingsPanel } from './Settings'
+import { ModePicker } from './Controls'
 import { Chat } from './Chat'
 import { ApprovalCard } from './harness/ApprovalCard'
 import { TasksPanel } from './Tasks'
@@ -81,6 +82,7 @@ function App() {
   const workspaceProps = {state, post, locked, onChoose, edit: setEditing}
   const project = projectName(state.workspaces.find(w => w.path === state.cwd) ?? {path: state.cwd})
   const blank = !state.messages.length && !state.partial && state.busy !== 'prompt'
+  const modePicker = <ModePicker mode={state.mode} locked={locked} post={post} />
   const pendingCall = state.dialog?.callId
     ? state.messages.findLast(m => m.calls?.some(call => call.id === state.dialog?.callId))?.calls?.find(call => call.id === state.dialog?.callId)
     : undefined
@@ -122,14 +124,14 @@ function App() {
       <header data-blank={blank}>
         {!show && <button className="icon" aria-label="展开侧栏" onClick={() => setShow(true)}>{narrow ? <Menu /> : <PanelLeftOpen />}</button>}
         {!blank && <><span className="workspace-title" title={state.cwd}><FolderOpen size={15} />{project}</span>
-          <span className="slash">/</span><button className="session-title" title="会话详情" onClick={() => setPanel('info')}><strong>{name}</strong></button></>}
+          <span className="slash">/</span><button className="session-title" title="会话详情" onClick={() => setPanel('info')}><strong>{name}</strong></button>{modePicker}</>}
         {!show && <button className="icon new" title="新建会话" aria-label="新建会话" onClick={() => choose()} disabled={locked}><SquarePen /></button>}
       </header>
       <section className={blank ? 'conversation blank' : 'conversation'}>
         {!blank && <Chat key={state.sessionId} messages={state.messages} showThinking={prefs.thinking} expandTools={prefs.expandTools} partial={state.partial} tools={state.tools} waiting={state.dialog?.callId} busy={state.busy === 'prompt'} />}
         <div className="composer">
           {blank && <div className="workspace-row">
-            <WorkspacePicker {...workspaceProps} />
+            <WorkspacePicker {...workspaceProps} />{modePicker}
           </div>}
           {!connected && <div className="notice" role="status">连接已断开，正在重连…</div>}
           {alert && alert !== dismissed && <div className="notice" role="alert">
@@ -138,7 +140,7 @@ function App() {
           </div>}
           {!alert && models?.length === 0 && <div className="notice">暂无可用模型。请在终端运行 hiro login 或配置模型密钥，然后重启 hiro web。</div>}
           {state.dialog && <ApprovalCard dialog={state.dialog} call={pendingCall} post={post} connected={connected} />}
-          <InputBar ref={editor} key={state.sessionId} hero={blank} modifierSend={prefs.sendKey === 'modifier'} model={state.model} models={models ?? []}
+          <InputBar ref={editor} mode={state.mode} permission={state.permission} key={state.sessionId} hero={blank} modifierSend={prefs.sendKey === 'modifier'} model={state.model} models={models ?? []}
             busy={state.busy} connected={connected} post={post} blocked={!!state.dialog} />
         </div>
       </section>

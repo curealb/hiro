@@ -1,0 +1,42 @@
+package webui
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestWorkspaceEditPaths(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "repo")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(dir, "secret")
+	if err := os.WriteFile(outside, []byte("not in project"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !workspaceFile(root, filepath.Join(root, "new", "file.go")) {
+		t.Fatal("rejected a new subdirectory")
+	}
+	for _, path := range []string{"", root, "relative", outside, filepath.Join(dir, "repo2", "file")} {
+		if workspaceFile(root, path) {
+			t.Errorf("accepted %q", path)
+		}
+	}
+	for _, target := range []string{outside, filepath.Join(dir, "missing"), dir} {
+		t.Run(filepath.Base(target), func(t *testing.T) {
+			link := filepath.Join(root, "link")
+			if err := os.Symlink(target, link); err != nil {
+				t.Skip(err)
+			}
+			defer os.Remove(link)
+			if workspaceFile(root, link) || workspaceFile(root, filepath.Join(link, "new")) {
+				t.Fatal("auto-approved symlink")
+			}
+		})
+	}
+	if err := os.Link(outside, filepath.Join(root, "hard")); err == nil && workspaceFile(root, filepath.Join(root, "hard")) {
+		t.Fatal("auto-approved hard link")
+	}
+}

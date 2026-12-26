@@ -90,6 +90,8 @@ func transcript(history []agent.AgentMessage) []message {
 }
 
 type status struct {
+	Mode            string          `json:"mode"`
+	Permission      string          `json:"permission"`
 	TaskRevision    uint64          `json:"taskRevision"`
 	HistoryRevision uint64          `json:"historyRevision"`
 	PluginRevision  uint64          `json:"pluginRevision"`

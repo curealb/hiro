@@ -5,13 +5,14 @@ import { $getRoot, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, createEditor, K
 import { createEmptyHistoryState, registerHistory } from '@lexical/history'
 import { registerPlainText } from '@lexical/plain-text'
 import { ArrowUp, ChevronDown, Cpu, Square } from 'lucide-react'
-import type { Model, Post } from '../api'
+import { PermissionPicker } from '../Controls'
+import type { Frame, Model, Post } from '../api'
 import { ComposerContentEditable } from './ComposerContentEditable'
 import css from './InputBar.module.css'
 
 export type DraftActions = { insertCommand: (name: string) => void }
 
-type Props = {
+type Props = Pick<Frame,'mode' | 'permission'> & {
   ref?: Ref<DraftActions>
   modifierSend: boolean
   hero: boolean
@@ -23,7 +24,7 @@ type Props = {
   blocked: boolean
 }
 
-export function InputBar({ ref, hero, modifierSend, model, models, busy, connected, post, blocked }: Props) {
+export function InputBar({ ref, mode, permission, hero, modifierSend, model, models, busy, connected, post, blocked }: Props) {
   const [editor] = useState(() => createEditor({ namespace: 'hiro', onError: error => { throw error } }))
   const [draft, setDraft] = useState<'empty' | 'command' | 'prompt'>('empty')
   const [sending, setSending] = useState(false)
@@ -93,6 +94,9 @@ export function InputBar({ ref, hero, modifierSend, model, models, busy, connect
       </div>
       <div className={css.row}>
         <div className={css.tools}>
+          <PermissionPicker mode={mode} permission={permission} locked={disabled} post={post} />
+        </div>
+        <div className={css.trailing}>
           <label className="model-picker" title={models.length ? model.provider + '/' + model.id : modelLabel}>
             <Cpu size={15} /><span>{modelLabel}</span><ChevronDown size={13} />
             <select aria-label="模型" disabled={disabled || !models.length} value={selected}
@@ -101,8 +105,6 @@ export function InputBar({ ref, hero, modifierSend, model, models, busy, connect
               {models.map((m, i) => <option key={i} value={i}>{m.provider} / {m.name || m.id}</option>)}
             </select>
           </label>
-        </div>
-        <div className={css.trailing}>
           {prompt ?
             <button type="button" className={css.primary} disabled={!connected} title="停止 (Esc)" aria-label="停止" onClick={() => post('abort')}>
               <Square size={14} fill="currentColor" />

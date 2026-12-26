@@ -176,3 +176,28 @@ kbd { font: 12px/1.6 var(--ds-font-family-code); padding: 2px 7px; border: 1px s
   .task-controls .panel-note { width: 100%; }
   .task-top .primary { padding-inline: 10px; }
 }
+
+/* Conversation controls */
+.mode-picker, .permission-picker {
+  font-size: 13px; line-height: 20px; white-space: nowrap; gap: 5px; padding: 4px 8px;
+  border-radius: 9px; min-height: 28px; flex-shrink: 0;
+}
+.mode-picker svg:last-child, .permission-picker svg:last-child { color: var(--muted); }
+.mode-picker:hover, .permission-picker:not(:disabled):hover { background: var(--hover); }
+.mode-picker.plan { color: var(--blue); background: color-mix(in srgb, var(--blue) 9%, transparent); }
+header .mode-picker { margin-left: auto; }
+header .mode-picker + .new { margin-left: 0; }
+.permission-picker { color: var(--soft); }
+.popup .control-choice { padding: 9px 10px; min-width: min(260px, 80vw); }
+.control-choice small { display: block; color: var(--soft); white-space: normal; line-height: 1.5; margin-top: 3px; font-size: 12px; }
+.model-picker { margin-right: 12px; }
+@container (max-width: 540px) {
+  .model-picker { max-width: calc(100cqw - 190px); margin-right: 2px; }
+  .model-picker svg:first-child { display: none; }
+  .permission-picker { padding-inline: 5px; gap: 3px; }
+  .workspace-picker { max-width: calc(100% - 115px); }
+}
+@container (max-width: 370px) {
+  .permission-picker span { display: none; }
+  .model-picker { max-width: calc(100cqw - 108px); }
+}

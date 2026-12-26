@@ -8,6 +8,7 @@ import (
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/permissions"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/sandbox"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
 )
 
 // ToolDecision contains no tool arguments, model output or file contents.
@@ -59,10 +60,11 @@ func (s *Session) permissionBeforeToolCallHook(ctx context.Context, toolCallID, 
 	sandboxed := s.isCommandSandboxedForPermissions(toolName, subject)
 
 	dec, _ := approver.Authorize(ctx, permissions.Request{
-		ToolCallID: toolCallID,
-		ToolName:   toolName,
-		Subject:    subject,
-		Sandboxed:  sandboxed,
+		BuiltinEditPath: s.builtinEditPath(toolName, args),
+		ToolCallID:      toolCallID,
+		ToolName:        toolName,
+		Subject:         subject,
+		Sandboxed:       sandboxed,
 	})
 	s.recordToolDecision(toolName, dec.Source, dec.Behavior == permissions.BehaviorDeny)
 	if dec.Behavior == permissions.BehaviorDeny {
@@ -115,4 +117,41 @@ func extractToolPermissionSubject(toolName string, rawArgs json.RawMessage) stri
 		}
 	}
 	return ""
+}
+
+// Resolve exactly the path the file tool will use, before the permission
+// subject is trimmed for display. Custom tools may have different semantics.
+func (s *Session) builtinEditPath(name string, args json.RawMessage) string {
+	if name != "write" && name != "edit" {
+		return ""
+	}
+	s.toolRegistryMu.RLock()
+	entry, _ := s.toolRegistry.entry(name)
+	s.toolRegistryMu.RUnlock()
+	var cwd string
+	switch tool := entry.tool.(type) {
+	case *tools.EditTool:
+		if tool.Operations != nil {
+			return ""
+		}
+		cwd = tool.CWD
+	case *tools.WriteTool:
+		if tool.Operations != nil {
+			return ""
+		}
+		cwd = tool.CWD
+	default:
+		return ""
+	}
+	var in struct {
+		Path string `json:"path"`
+	}
+	if json.Unmarshal(args, &in) != nil || in.Path == "" {
+		return ""
+	}
+	path, err := tools.ResolveToCwd(in.Path, cwd)
+	if err != nil {
+		return ""
+	}
+	return path
 }

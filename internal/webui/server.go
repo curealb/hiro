@@ -127,6 +127,12 @@ func (a *app) handler(token string) http.Handler {
 			return
 		}
 		accepted(w, a.start(r.Header.Get("X-Hiro-Session"), "prompt", func(ctx context.Context, s *coding.Session) error {
+			a.mu.Lock()
+			plan := a.Mode == "plan"
+			a.mu.Unlock()
+			if plan && !strings.HasPrefix(in.Message, "/") {
+				in.Message += "\n\n[本轮为计划模式。只进行只读调查，给出可执行的计划，等待确认后再实施。]"
+			}
 			return s.Prompt(ctx, in.Message)
 		}))
 	})

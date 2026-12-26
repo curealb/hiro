@@ -47,6 +47,8 @@ func (a *app) changeSetting(w http.ResponseWriter, r *http.Request) {
 		sm := s.SettingsManager()
 		var err error
 		switch in.Key {
+		case "permission", "mode":
+			return a.setControl(s, in.Key, in.Value)
 		case "thinking":
 			level := ai.ModelThinkingLevel(in.Value)
 			if !slices.Contains(s.AvailableThinkingLevels(), level) {

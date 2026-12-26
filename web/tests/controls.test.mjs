@@ -1,0 +1,57 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile, symlink, writeFile, unlink } from 'node:fs/promises'
+import { join, dirname } from 'node:path'
+import { launch } from './fixture.mjs'
+
+test('session controls enforce plan/readonly, scope automatic edits and reset on replacement', async t => {
+  const {cwd,wait,request}=await launch(t)
+  const set=async (key,value)=>{
+    await request('settings',{key,value})
+    const next=await wait()
+    assert.equal(next.error,undefined)
+    return next
+  }
+  const write=()=>request('prompt',{message:'Run: write parity-write-output.txt'})
+  const output=join(cwd,'parity-write-output.txt')
+  assert.equal((await wait()).permission,'ask')
+  await set('permission','workspace')
+  await write()
+  const ok = await wait(s=>!s.busy || s.dialog)
+  assert.equal(ok.dialog,undefined,JSON.stringify(ok.dialog))
+  assert.match(await readFile(output,'utf8'), /hello from faux/)
+  await unlink(output)
+  const outside=join(dirname(cwd),'private.txt')
+  await writeFile(outside,'unchanged')
+  await symlink(outside,output)
+  await write()
+  const pending=await wait(s=>s.dialog)
+  assert.equal(pending.dialog.title,'write')
+  await assert.rejects(request('settings',{key:'permission',value:'ask'}),/409/)
+  await request('ui-response',{id:pending.dialog.id,confirmed:false})
+  await wait()
+  assert.equal(await readFile(outside,'utf8'),'unchanged')
+  await unlink(output)
+  await request('prompt',{message:'Run: sleep for a while'})
+  const bash=await wait(s=>s.dialog)
+  assert.equal(bash.dialog.title,'bash')
+  await request('abort',{})
+  await wait()
+  await set('permission','readonly')
+  await write()
+  const denied=await wait()
+  assert.equal(denied.messages.filter(m=>m.result).at(-1).result.failed,true)
+  await assert.rejects(readFile(output),{code:'ENOENT'})
+  await set('permission','workspace')
+  await set('mode','plan')
+  await write()
+  const plan=await wait()
+  assert.equal(plan.mode,'plan')
+  await assert.rejects(readFile(output),{code:'ENOENT'})
+  await request('settings',{key:'permission',value:'bypassPermissions'})
+  assert.ok((await wait()).error)
+  await request('sessions',{})
+  const fresh=await wait()
+  assert.equal(fresh.permission,'ask')
+  assert.equal(fresh.mode,'standard')
+})

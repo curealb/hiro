@@ -97,7 +97,17 @@ func (ui *browserUI) ask(ctx context.Context, d dialog, opts extension.Extension
 	return answer{}, context.Canceled
 }
 
-func (ui *browserUI) Prompt(ctx context.Context, req permissions.Request, _ permissions.Decision) (permissions.PromptResult, error) {
+func (ui *browserUI) Prompt(ctx context.Context, req permissions.Request, decision permissions.Decision) (permissions.PromptResult, error) {
+	if req.BuiltinEditPath != "" && decision.Source == "default" {
+		a := ui.app
+		a.mu.Lock()
+		allowed := ui.session == a.session && a.Mode == "standard" && a.Permission == "workspace"
+		cwd := a.CWD
+		a.mu.Unlock()
+		if allowed && workspaceFile(cwd, req.BuiltinEditPath) {
+			return permissions.PromptResult{Choice: permissions.ChoiceAllowOnce}, nil
+		}
+	}
 	r, err := ui.ask(ctx, dialog{Kind: "permission", CallID: req.ToolCallID, Title: req.ToolName, Message: req.Subject}, extension.ExtensionUIDialogOptions{})
 	choice := permissions.ChoiceDeny
 	if err == nil && r.Confirmed {

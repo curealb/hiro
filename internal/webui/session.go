@@ -81,6 +81,7 @@ func (a *app) bind(ctx context.Context, s *coding.Session) error {
 	a.mu.Lock()
 	a.cancelDialogs()
 	a.session = s
+	a.Mode, a.Permission = "standard", "ask"
 	a.reset(history)
 	a.SessionID, a.CWD, a.Name = s.ID(), s.CWD(), s.SessionName()
 	if !hasWorkspace(a.Workspaces, a.CWD) {

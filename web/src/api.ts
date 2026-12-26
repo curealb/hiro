@@ -34,6 +34,8 @@ export type Settings = {
   strategy: string
 }
 export type Frame = {
+  mode: 'standard' | 'plan'
+  permission: 'readonly' | 'ask' | 'workspace'
   taskRevision: number
   historyRevision: number
   pluginRevision: number
