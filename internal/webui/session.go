@@ -24,6 +24,7 @@ type app struct {
 	cancel     context.CancelFunc
 	rt         *coding.Runtime
 	agentDir   string
+	stableLink bool
 	sessionDir string
 	wg         sync.WaitGroup
 	queue      taskQueue

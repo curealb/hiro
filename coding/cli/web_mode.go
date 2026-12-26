@@ -86,7 +86,7 @@ func runWebMode(parent context.Context, opts webOptions, resources rpcModeResour
 	defer close(done)
 	setTerminationShutdownHook(func() { cancel(); <-done })
 	defer setTerminationShutdownHook(nil)
-	err = webui.Serve(ctx, listener, rt, func(url string) {
+	err = webui.Serve(ctx, listener, rt, opts.port, func(url string) {
 		fmt.Fprintln(codingagent.RawStdoutWriter(), url)
 		if !opts.noOpen && os.Getenv("SSH_CONNECTION") == "" && os.Getenv("SSH_CLIENT") == "" && os.Getenv("SSH_TTY") == "" {
 			codingagent.OpenBrowser(url)

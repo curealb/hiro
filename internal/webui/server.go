@@ -3,7 +3,6 @@ package webui
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
@@ -25,16 +24,20 @@ import (
 //go:embed dist
 var assets embed.FS
 
-// Serve owns rt through shutdown. The URL secret stays in the fragment until
-// the browser moves it to sessionStorage, scoped to the tab and forwarded port.
-func Serve(ctx context.Context, listener net.Listener, rt *coding.Runtime, ready func(string)) error {
+// Serve owns rt through shutdown. A requested port of zero is temporary even
+// though the listener already has a concrete address.
+func Serve(ctx context.Context, listener net.Listener, rt *coding.Runtime, requestedPort int, ready func(string)) error {
 	a := newApp(ctx, rt)
+	token, err := a.accessToken(requestedPort)
+	if err != nil {
+		return errors.Join(err, a.close())
+	}
+	a.stableLink = requestedPort != 0
 	if err := a.initTasks(); err != nil {
 		a.queue.err = err
 	} else {
 		a.wg.Go(a.schedule)
 	}
-	token := rand.Text()
 	server := &http.Server{
 		Handler:           a.handler(token),
 		ReadHeaderTimeout: 5 * time.Second,
@@ -48,7 +51,6 @@ func Serve(ctx context.Context, listener net.Listener, rt *coding.Runtime, ready
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
 	ready("http://" + listener.Addr().String() + "/#" + token)
-	var err error
 	select {
 	case <-a.ctx.Done():
 		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -247,6 +249,9 @@ func writeJSON(w http.ResponseWriter, value any) {
 func (a *app) events(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("X-Accel-Buffering", "no")
+	if a.stableLink {
+		w.Header().Set("X-Hiro-Stable-Link", "1")
+	}
 	if r.Method == http.MethodHead {
 		return
 	}
