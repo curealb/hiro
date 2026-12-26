@@ -5,22 +5,24 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding"
+	"github.com/Pi-in-Go/PiG/internal/analysis"
 )
 
-// Exercise admission and cancellation at the HTTP boundary with no model
-// credentials. A pending analysis decision must never leak to a later turn.
-func TestAnalysisAbort(t *testing.T) {
+func analysisTestApp(t *testing.T) (*app, *coding.Session) {
+	t.Helper()
 	cwd, dir := t.TempDir(), t.TempDir()
 	services, err := coding.CreateAgentSessionServices(coding.CreateAgentSessionServicesOptions{AgentDir: dir, CWD: cwd})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer services.Close()
+	t.Cleanup(services.Close)
 	manager, err := coding.NewInMemorySessionManager(cwd)
 	if err != nil {
 		t.Fatal(err)
@@ -32,28 +34,10 @@ func TestAnalysisAbort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer session.Close()
+	t.Cleanup(func() { _ = session.Close() })
 	a := testApp(t)
 	a.session, a.agentDir, a.CWD, a.SessionID = session, dir, cwd, session.ID()
-	a.Notice = "keep the existing coding notice"
-	handler := a.handler("private")
-	post := func(id string, in analysisRequest) *httptest.ResponseRecorder {
-		raw, _ := json.Marshal(in)
-		req := httptest.NewRequest(http.MethodPost, "http://localhost/api/analysis", bytes.NewReader(raw))
-		req.Header.Set("Authorization", "Bearer private")
-		req.Header.Set("X-Hiro-Session", id)
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, req)
-		return w
-	}
-	start := analysisRequest{Action: "start", Root: cwd}
-	if w := post("stale", start); w.Code != http.StatusConflict {
-		t.Fatalf("stale: %d", w.Code)
-	}
-	if w := post(session.ID(), start); w.Code != 200 {
-		t.Fatalf("start: %s", w.Body)
-	}
-	defer func() {
+	t.Cleanup(func() {
 		a.mu.Lock()
 		if a.abort != nil {
 			a.abort()
@@ -62,7 +46,92 @@ func TestAnalysisAbort(t *testing.T) {
 		a.mu.Unlock()
 		a.wg.Wait()
 		a.endAnalysis()
-	}()
+	})
+	return a, session
+}
+
+func analysisHTTP(handler http.Handler, id string, in analysisRequest) *httptest.ResponseRecorder {
+	method := http.MethodPost
+	if in.Action == "" {
+		method = http.MethodGet
+	}
+	raw, _ := json.Marshal(in)
+	req := httptest.NewRequest(method, "http://localhost/api/analysis", bytes.NewReader(raw))
+	req.Header.Set("Authorization", "Bearer private")
+	req.Header.Set("X-Hiro-Session", id)
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
+	return w
+}
+
+func TestAnalysisDefaultsRepair(t *testing.T) {
+	a, session := analysisTestApp(t)
+	handler := a.handler("private")
+	call := func(in analysisRequest, want int) analysisSnapshot {
+		t.Helper()
+		w := analysisHTTP(handler, session.ID(), in)
+		if w.Code != want {
+			t.Fatalf("%s: %d %s", in.Action, w.Code, w.Body)
+		}
+		var state analysisSnapshot
+		if want == 200 {
+			if err := json.Unmarshal(w.Body.Bytes(), &state); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return state
+	}
+	sm := session.SettingsManager()
+	malformed := []byte(`{"keep":42,"analysis":{"tools":"invalid","future":true}}`)
+	damage := func() {
+		if err := os.WriteFile(sm.GlobalPath(), malformed, 0600); err != nil {
+			t.Fatal(err)
+		}
+		sm.Reload()
+	}
+	damage()
+	start := analysisRequest{Action: "start", Root: a.CWD}
+	call(start, 400)
+	recovery := call(analysisRequest{}, 200)
+	if !recovery.DefaultsInvalid || !reflect.DeepEqual(recovery.Defaults, analysis.DefaultConfig()) || recovery.Active != nil {
+		t.Fatalf("unexpected recovery: %+v", recovery)
+	}
+	call(analysisRequest{Action: "defaults"}, 400)
+	if raw, err := os.ReadFile(sm.GlobalPath()); err != nil || !bytes.Equal(raw, malformed) {
+		t.Fatalf("overwrote settings before repair: %s %v", raw, err)
+	}
+	recovery.Defaults.Tools = []string{"read"}
+	repaired := call(analysisRequest{Action: "defaults", Config: recovery.Defaults}, 200)
+	if repaired.DefaultsInvalid || !reflect.DeepEqual(repaired.Defaults, recovery.Defaults) {
+		t.Fatalf("unexpected repair: %+v", repaired)
+	}
+	sm.Reload()
+	s := call(start, 200)
+	damage()
+	snapshot := call(analysisRequest{}, 200)
+	if !snapshot.DefaultsInvalid || snapshot.Active == nil || s.Active == nil || !reflect.DeepEqual(snapshot.Active, s.Active) {
+		t.Fatalf("live session lost: %+v", snapshot)
+	}
+	call(analysisRequest{Action: "close", ID: s.Active.ID}, 200)
+}
+
+// Exercise admission and cancellation at the HTTP boundary with no model
+// credentials. A pending analysis decision must never leak to a later turn.
+func TestAnalysisAbort(t *testing.T) {
+	a, session := analysisTestApp(t)
+	cwd := a.CWD
+	a.Notice = "keep the existing coding notice"
+	handler := a.handler("private")
+	post := func(id string, in analysisRequest) *httptest.ResponseRecorder {
+		return analysisHTTP(handler, id, in)
+	}
+	start := analysisRequest{Action: "start", Root: cwd}
+	if w := post("stale", start); w.Code != http.StatusConflict {
+		t.Fatalf("stale: %d", w.Code)
+	}
+	if w := post(session.ID(), start); w.Code != 200 {
+		t.Fatalf("start: %s", w.Body)
+	}
 	if w := post(session.ID(), analysisRequest{Action: "close", ID: "stale"}); w.Code != 400 {
 		t.Fatal("accepted stale ID")
 	}

@@ -19,7 +19,7 @@ type Session = {
   agents?: CodingAgent[]
   team?: TeamState
 }
-type Snapshot = { defaults: Config; tools: string[]; active?: Session }
+type Snapshot = { defaults: Config; defaultsInvalid?: boolean; tools: string[]; active?: Session }
 type Skill = { id: string; description: string }
 type Change =
   | {action:'defaults' | 'configure'; id?: string; config: Config}
@@ -265,16 +265,16 @@ export function Services({config, change}: {config: Config['external']; change: 
   </details>
 }
 
-function ConfigEditor({base, tools, session, disabled, send, done}: {
-  base: Config; tools: string[]; session?: string; disabled: boolean; send: Send; done?: () => void
+function ConfigEditor({base, tools, session, repair, disabled, send, done}: {
+  base: Config; tools: string[]; session?: string; repair?: boolean; disabled: boolean; send: Send; done?: () => void
 }) {
   const [draft, setDraft] = useState<Config>()
   const [saved, setSaved] = useState(false)
   const cfg = draft ?? base
   return <form className="analysis-config" onSubmit={async e => {
     e.preventDefault()
-    if (!draft || disabled) return
-    if (await send({action: session ? 'configure' : 'defaults', id: session, config:draft})) {
+    if ((!draft && !repair) || disabled) return
+    if (await send({action: session ? 'configure' : 'defaults', id: session, config:cfg})) {
       setDraft(undefined)
       setSaved(true)
       done?.()
@@ -294,7 +294,7 @@ function ConfigEditor({base, tools, session, disabled, send, done}: {
     <div className="panel-buttons">
       {saved && !draft && <span className="panel-note" role="status">已保存</span>}
       {done && <button type="button" className="secondary" disabled={disabled} onClick={done}>取消</button>}
-      <button className="primary" disabled={disabled || !draft}>{session ? '应用到本次会话' : '保存全局默认值'}</button>
+      <button className="primary" disabled={disabled || (!draft && !repair)}>{session ? '应用到本次会话' : '保存全局默认值'}</button>
     </div>
   </form>
 }
@@ -403,6 +403,9 @@ export function Analysis({state, locked, global}: {state: Frame; locked: boolean
   const active = data?.active
   const stop = () => request('abort', undefined, {}, state.sessionId).catch(e => setError(e.message))
   return <div className={global ? 'analysis-settings' : 'analysis'}>
+    {data?.defaultsInvalid && <div className="error" role="alert">分析默认配置无效。{global
+      ? '当前显示内置默认值，保存后才会替换原配置。'
+      : '请在「设置 → 分析」修复后再启动新会话。'}</div>}
     {error && <div className="error" role="alert">{error}
       <button type="button" className="secondary" disabled={disabled} onClick={() => {
         setError('')
@@ -411,13 +414,13 @@ export function Analysis({state, locked, global}: {state: Frame; locked: boolean
     </div>}
     {!data ? !error && <div className="panel-note">{busy
       ? <>分析中… <button className="secondary" onClick={stop}>停止</button></> : '正在读取分析配置…'}</div>
-      : global ? <ConfigEditor tools={data.tools} base={data.defaults} disabled={disabled} send={send} />
+      : global ? <ConfigEditor tools={data.tools} base={data.defaults} repair={data.defaultsInvalid} disabled={disabled} send={send} />
       : active ? <Conversation key={active.id} active={active} tools={data.tools} disabled={disabled}
         live={state.analysisTeam?.sessionId === active.id ? state.analysisTeam : undefined}
         running={busy || pending === 'prompt'} send={send} stop={stop} />
       : <form onSubmit={e => {
         e.preventDefault()
-        if (!disabled && root.trim()) void send({action:'start',root:root.trim()})
+        if (!disabled && !data.defaultsInvalid && root.trim()) void send({action:'start',root:root.trim()})
       }}>
         <strong>新建独立分析会话</strong>
         <p className="panel-note">分析工具只读访问所选目录，默认断网。报告保存到单独目录。普通会话的消息和工具不会带入。</p>
@@ -426,7 +429,7 @@ export function Analysis({state, locked, global}: {state: Frame; locked: boolean
         </label>
         <div className="panel-buttons">
           <button type="button" disabled={disabled} className="secondary" onClick={() => setRoot(state.cwd)}><FolderOpen size={15} />当前工作区</button>
-          <button className="primary" disabled={disabled || !root.trim()}>开始分析</button>
+          <button className="primary" disabled={disabled || data.defaultsInvalid || !root.trim()}>开始分析</button>
         </div>
       </form>}
   </div>

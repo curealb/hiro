@@ -361,6 +361,33 @@ test('team progress shows mailbox delivery, shared task dependencies and session
   await team.waitFor({state:'detached'})
 })
 
+test('analysis settings repair invalid defaults only on explicit save', async t => {
+  const {page,button,cwd,restart,request}=await openUI(t,{extra:['--require-token']})
+  await page.goto('about:blank')
+  const file=join(dirname(cwd),'agent','settings.json')
+  const malformed={tools:['cache_result'],future:true}
+  await writeFile(file,JSON.stringify({analysis:malformed,keep:42}))
+  await page.goto((await restart()).href)
+  await button('插件').click()
+  await button('分析').click()
+  await page.getByText(/分析默认配置无效/).waitFor()
+  await button('当前工作区').click()
+  assert.ok(await button('开始分析').isDisabled())
+  await button('关闭面板').click()
+  await button('设置').click()
+  await button('分析').click()
+  await page.getByText(/保存后才会替换原配置/).waitFor()
+  assert.deepEqual(JSON.parse(await readFile(file,'utf8')).analysis,malformed)
+  await button('保存全局默认值').click()
+  await page.getByText('已保存',{exact:true}).waitFor()
+  assert.equal(await page.getByText(/分析默认配置无效/).count(),0)
+  const saved=JSON.parse(await readFile(file,'utf8'))
+  assert.equal(saved.keep,42)
+  assert.ok(saved.analysis.future)
+  assert.ok(saved.analysis.tools.includes('read_artifact'))
+  assert.deepEqual(saved.analysis.tools,(await request('analysis')).defaults.tools)
+})
+
 test('analysis defaults, isolated session settings, explicit skills and model consent', async t => {
   const {page,button,request,cwd,shot}=await openUI(t)
   const local = join(cwd,'.agents','skills','demo')

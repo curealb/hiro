@@ -33,6 +33,13 @@ func (u analysisUI) Ask(ctx context.Context, question string, options []string) 
 	return u.ui.Input(ctx, question, "", extension.ExtensionUIDialogOptions{})
 }
 
+type analysisSnapshot struct {
+	Defaults        analysis.Config `json:"defaults"`
+	DefaultsInvalid bool            `json:"defaultsInvalid,omitempty"`
+	Tools           []string        `json:"tools"`
+	Active          *runner.State   `json:"active,omitempty"`
+}
+
 // Only a completed turn is published to other tabs. Neither the provider
 // transcript nor the contents of a manually invoked Skill are returned.
 func (a *app) getAnalysis(w http.ResponseWriter, r *http.Request) {
@@ -45,14 +52,11 @@ func (a *app) getAnalysis(w http.ResponseWriter, r *http.Request) {
 	}
 	defaults, err := s.SettingsManager().GetAnalysisConfig()
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+		// Keep the live session readable. These are editable suggestions only.
+		// Starting a new session still requires a valid saved configuration.
+		defaults = analysis.DefaultConfig()
 	}
-	writeJSON(w, struct {
-		Defaults analysis.Config `json:"defaults"`
-		Tools    []string        `json:"tools"`
-		Active   *runner.State   `json:"active,omitempty"`
-	}{defaults, analysis.ToolNames(), active})
+	writeJSON(w, analysisSnapshot{Defaults: defaults, DefaultsInvalid: err != nil, Tools: analysis.ToolNames(), Active: active})
 }
 
 func (a *app) analysisSkills(w http.ResponseWriter, r *http.Request) {
@@ -144,7 +148,7 @@ func (a *app) runAnalysis(ctx context.Context, s *coding.Session, in analysisReq
 		}
 		cfg, err := sm.GetAnalysisConfig()
 		if err != nil {
-			return err
+			return errors.New("分析默认配置无效，请在「设置 → 分析」修复后再启动新会话")
 		}
 		if s.Model() == nil {
 			return errors.New("请先选择可用模型")
