@@ -14,6 +14,7 @@ import (
 
 // Pi: packages/coding-agent/src/core/agent-session.ts:1653 (Session.setScopedModels). A missing current model selects the first entry forward and the last backward (Pi 5732bac06).
 func TestSessionModelCycleBoundaries(t *testing.T) {
+	clearProviderEnvKeys(t)
 	for _, tc := range []struct {
 		name, direction, current, want string
 		scope                          []int

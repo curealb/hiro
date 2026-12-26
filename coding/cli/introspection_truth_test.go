@@ -30,7 +30,7 @@ func newIntrospectionFixture(t *testing.T) introspectionFixture {
 	t.Setenv(piglet.ActiveSourceEnv, "")
 	t.Chdir(mustMkdirAll(t, f.cwd))
 	writeResourceFixture(t, filepath.Join(f.agentDir, "skills", "gskill", "SKILL.md"), "---\nname: gskill\ndescription: user skill\n---\nbody\n")
-	project := filepath.Join(f.cwd, ".pig")
+	project := filepath.Join(f.cwd, ".hiro")
 	writeResourceFixture(t, filepath.Join(project, "extensions", "proj.js"), "export default function () {}\n")
 	writeResourceFixture(t, filepath.Join(project, "skills", "myskill", "SKILL.md"), "---\nname: myskill\ndescription: project skill\n---\nbody\n")
 	writeResourceFixture(t, filepath.Join(project, "prompts", "pp.md"), "project prompt\n")
@@ -161,7 +161,7 @@ func TestReportProjectTrustNamesTheDeciding(t *testing.T) {
 			mustMkdirAll(t, cwd)
 			mustMkdirAll(t, agentDir)
 			if tc.project {
-				writeResourceFixture(t, filepath.Join(cwd, ".pig", "skills", "s", "SKILL.md"), "---\nname: s\ndescription: d\n---\n")
+				writeResourceFixture(t, filepath.Join(cwd, ".hiro", "skills", "s", "SKILL.md"), "---\nname: s\ndescription: d\n---\n")
 			}
 			if tc.saved != nil {
 				if err := codingagent.NewProjectTrustStore(agentDir).Set(cwd, tc.saved); err != nil {
@@ -286,12 +286,10 @@ func defaultModelSection(t *testing.T, out string) string {
 func newBenchFixture(t *testing.T, globalSettings, projectSettings string) introspectionFixture {
 	t.Helper()
 	f := newIntrospectionFixture(t)
-	for _, key := range []string{"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "CEREBRAS_API_KEY"} {
-		t.Setenv(key, "")
-	}
+	clearAuthEnvForNoAuthTest(t)
 	writeResourceFixture(t, filepath.Join(f.agentDir, "models.json"), benchModelsJSON)
 	writeResourceFixture(t, filepath.Join(f.agentDir, "settings.json"), globalSettings)
-	writeResourceFixture(t, filepath.Join(f.cwd, ".pig", "settings.json"), projectSettings)
+	writeResourceFixture(t, filepath.Join(f.cwd, ".hiro", "settings.json"), projectSettings)
 	return f
 }
 
@@ -299,7 +297,7 @@ func newBenchFixture(t *testing.T, globalSettings, projectSettings string) intro
 func TestDiagnoseIgnoresUntrustedProjectDefaultModel(t *testing.T) {
 	f := newBenchFixture(t, `{"defaultProvider":"bench","defaultModel":"bench-1"}`, `{"defaultProvider":"bench","defaultModel":"bench-2"}`)
 	section := defaultModelSection(t, diagnoseOutput(t))
-	projectFile := filepath.Join(f.cwd, ".pig", "settings.json")
+	projectFile := filepath.Join(f.cwd, ".hiro", "settings.json")
 	for _, want := range []string{
 		"project trust:  untrusted",
 		"configured:     bench/bench-1 (defaultProvider from " + filepath.Join(f.agentDir, "settings.json") + ", defaultModel from " + filepath.Join(f.agentDir, "settings.json") + ")",
@@ -320,7 +318,7 @@ func TestDiagnoseReportsTrustedProjectDefaultModelAndItsFile(t *testing.T) {
 	f.setTrust(t, true)
 	out := diagnoseOutput(t)
 	section := defaultModelSection(t, out)
-	projectFile := filepath.Join(f.cwd, ".pig", "settings.json")
+	projectFile := filepath.Join(f.cwd, ".hiro", "settings.json")
 	for _, want := range []string{
 		"project trust:  trusted",
 		"configured:     bench/bench-2 (defaultProvider from " + filepath.Join(f.agentDir, "settings.json") + ", defaultModel from " + projectFile + ")",

@@ -391,6 +391,7 @@ func TestEveryEntryPointListsTheNoModelsWarningAsPiDoes(t *testing.T) {
 // restored sets "Could not restore" (sdk.ts:230, covered with exact text by the process tests above). A session with no saved model and a usable model has no message. Expectations
 // are Pi's, probed: no models, a provider whose models have no credential, and an expired OAuth login (not usable as a login of this agent directory) all end without a model.
 func TestRuntimeDiagnosticsEndWithTheNoModelsWarningForTheShapesPiGivesNoModel(t *testing.T) {
+	clearAuthEnvForNoAuthTest(t)
 	const noKeyModels = `{"providers":{"fake":{"baseUrl":"http://127.0.0.1:9/v1","api":"openai-completions","models":[{"id":"zzz-model"}]}}}`
 	shapes := []struct {
 		fallbackShape

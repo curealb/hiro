@@ -59,6 +59,7 @@ func TestDefaultModelPerProviderMatchesPinnedUpstream(t *testing.T) {
 }
 
 func TestResolveModelUsesFirstAvailableCustomModel(t *testing.T) {
+	clearAuthEnvForNoAuthTest(t)
 	dir := t.TempDir()
 	models := `{"providers":{"fixture":{"baseUrl":"http://127.0.0.1:1/v1","apiKey":"fixture-key","api":"openai-completions","models":[{"id":"model-two","name":"Model Two","reasoning":true},{"id":"model-one","name":"Model One"}]}}}`
 	if err := os.WriteFile(filepath.Join(dir, "models.json"), []byte(models), 0o644); err != nil {

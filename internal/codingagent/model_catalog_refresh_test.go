@@ -260,6 +260,7 @@ func storedPickerModel(id, name string) json.RawMessage {
 }
 
 func TestModelPickerRefreshUpdatesSnapshotAndPreservesScope(t *testing.T) {
+	clearAllAuthEnv(t)
 	t.Setenv("PI_OFFLINE", "1")
 	for _, query := range []string{"", "new"} {
 		t.Run("query="+query, func(t *testing.T) {

@@ -102,6 +102,7 @@ func TestGetAvailableModelDataListsARadiusCatalogExactlyWhenItsProviderHasAuth(t
 
 // Every Radius auth question answers a runtime key as Pi does (RuntimeCredentials, model-runtime.ts:219): the provider has configured auth, its status is the runtime source, its models are available and it counts as an available provider, as it does with a stored key.
 func TestRadiusRuntimeKeyIsRadiusAuthEverywhere(t *testing.T) {
+	clearAllAuthEnv(t)
 	t.Setenv("RADIUS_API_KEY", "")
 	registry, _, _ := radiusTestRegistry(t, "", nil)
 	if registry.HasConfiguredAuth(RadiusProviderID) {
@@ -130,6 +131,7 @@ func TestRadiusRuntimeKeyIsRadiusAuthEverywhere(t *testing.T) {
 
 // A start with no Radius auth does not build the Radius catalog: its models are discarded unseen, so listing the available models costs less than reading that catalog.
 func TestGetAvailableModelDataDoesNotBuildAnUnconfiguredRadiusCatalog(t *testing.T) {
+	clearAllAuthEnv(t)
 	registry := NewModelRegistry(t.TempDir())
 	registry.SetRuntimeAPIKey("xai", "key-xai")
 	if registry.HasConfiguredAuth(RadiusProviderID) {

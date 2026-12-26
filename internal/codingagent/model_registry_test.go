@@ -447,6 +447,7 @@ func TestModelRegistry_RegisterProvider_OAuthGetAPIKeyFallbackAndCallback(t *tes
 }
 
 func TestModelRegistry_GetAvailable(t *testing.T) {
+	clearAllAuthEnv(t)
 	dir := t.TempDir()
 	authPath := filepath.Join(dir, "auth.json")
 	_ = os.WriteFile(authPath, []byte(`{"authed-prov":{"type":"oauth","access":"tok"}}`), 0o644)

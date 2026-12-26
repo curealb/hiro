@@ -15,6 +15,7 @@ import (
 // subscription flag. OAuth alone does not imply (sub), nor does API-key auth
 // on a subscription-capable provider (footer.ts, model-runtime.ts).
 func TestExtensionOAuthSubscriptionFooter(t *testing.T) {
+	clearAllAuthEnv(t)
 	t.Setenv("PIG_HOME", t.TempDir())
 	fixture, err := filepath.Abs("../../test/parity/scenarios/footer/testdata/subscription.mjs")
 	if err != nil {

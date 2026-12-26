@@ -75,6 +75,7 @@ func TestGetAvailableModelDataOmitsTheModelsOfAStrippedAPI(t *testing.T) {
 // The available catalog interleaves plain bundled providers (built on demand) with composed ones in the provider order of the full catalog.
 // The middle of three keyed bundled providers is composed by a models.json baseUrl override (provider-composer.ts applies it to the built-in models).
 func TestGetAvailableModelDataKeepsProviderOrderAcrossPlainAndComposedCatalogs(t *testing.T) {
+	clearAllAuthEnv(t)
 	keyed := func(id string) bool {
 		probe := NewModelRegistry(t.TempDir())
 		probe.SetRuntimeAPIKey(id, "key-"+id)

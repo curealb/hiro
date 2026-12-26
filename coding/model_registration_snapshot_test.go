@@ -311,6 +311,7 @@ func TestNativeProviderRegistrationSchedulesLocalRefresh(t *testing.T) {
 
 // A registration made through the Session-bound extension runtime is immediately cycleable, as Pi's cycleModel reads getAvailableSnapshot (agent-session.ts:2175,2215).
 func TestSessionCycleModelSeesExtensionProviderRegistration(t *testing.T) {
+	clearProviderEnvKeys(t)
 	synctest.Test(t, func(t *testing.T) {
 		services := registrationServices(t, nil)
 		runtime := services.ModelRuntime()

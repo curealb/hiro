@@ -36,6 +36,7 @@ func TestModelRegistrySetProviderReplacesInsteadOfMerging(t *testing.T) {
 // the registry: models appear once a credential resolves and disappear again
 // when it is removed, as upstream availability follows provider auth.
 func TestLlamaProviderPublishesCatalogIntoModelRegistry(t *testing.T) {
+	clearAllAuthEnv(t)
 	t.Setenv("LLAMA_BASE_URL", "")
 	t.Setenv("LLAMA_API_KEY", "")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

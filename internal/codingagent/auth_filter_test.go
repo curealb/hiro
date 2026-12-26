@@ -26,7 +26,7 @@ func writeAuthJSON(t *testing.T, dir string, contents map[string]any) {
 // clearAllAuthEnv unsets the env vars AuthenticatedProviders inspects so
 // the test environment doesn't leak the developer's keys into the
 // "no auth" assertion.
-func clearAllAuthEnv(t *testing.T) {
+func clearAllAuthEnv(t testing.TB) {
 	t.Helper()
 	for _, v := range []string{
 		"OPENAI_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "OLLAMA_HOST",

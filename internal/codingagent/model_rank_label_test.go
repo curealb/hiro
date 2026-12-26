@@ -44,6 +44,7 @@ func TestResolveModelReferencePrefersLowestRank(t *testing.T) {
 
 // Ports packages/coding-agent/src/modes/interactive/interactive-mode.ts: /model argument autocomplete shows label and ranks by penalty.
 func TestModelArgCompletionsShowsLabelAndRanksByPenalty(t *testing.T) {
+	clearAllAuthEnv(t)
 	dir := t.TempDir()
 	reg := NewModelRegistry(dir)
 	if err := reg.RegisterExtensionProvider("llama.cpp", extension.ProviderConfig{

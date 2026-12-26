@@ -262,6 +262,7 @@ func runRuntimeWithPig(t *testing.T, scenario runtimeScenario, dir string) runti
 
 // AgentSessionRuntime (agent-session-runtime.ts) against pinned Pi over 150 seeded scenarios on persisted session files: switchSession to a stored file or a missing path, newSession with or without a parent session, importFromJsonl of an external file, an already stored one, or a missing one, with the rebind and before-invalidate callbacks installed or removed; after each op the result or error, the callbacks that ran and in which order, the current session file, cwd, entries and header, and the session directory's file count must agree.
 func TestAgentSessionRuntimeMatchesPi(t *testing.T) {
+	clearProviderEnvKeys(t)
 	scenarios := runtimeScenarios()
 	input, err := json.Marshal(scenarios)
 	if err != nil {

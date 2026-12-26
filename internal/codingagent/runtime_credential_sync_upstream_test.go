@@ -95,6 +95,7 @@ func requireStoredRuntimeKey(t *testing.T, store ai.CredentialStore, id, key str
 
 // .upstream/v0.87.1/packages/coding-agent/test/model-runtime-credential-sync.test.ts:63
 func TestCredentialRuntimePublishesBeforeLoginLogoutResolveUpstream(t *testing.T) {
+	clearAllAuthEnv(t)
 	store := ai.NewInMemoryAuthStorage(nil)
 	r := credentialTestRuntime(t, store, credentialTestProvider("dynamic"))
 	if _, err := r.LoginNativeProvider(t.Context(), "dynamic", ai.CredentialAPIKey, ai.AuthInteraction{}); err != nil {

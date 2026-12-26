@@ -19,6 +19,7 @@ var pickerBenchmarkProviders = []string{"nvidia", "ant-ling", "radius", "anthrop
 // fixtureModelRegistry is the production registry (NewModelRegistry) over the models.json of catalogfixture.ModelsJSON: all catalogfixture.LiveEntries fixture models as custom models of 19 providers, those of pickerBenchmarkProviders with an API key, so they are the available models. The built-in catalog adds no available model, so the picker benchmarks do not move when it is refreshed. A built-in provider that the environment configures lists a model outside the fixture, and the registry fails the benchmark or test.
 func fixtureModelRegistry(tb testing.TB) *ModelRegistry {
 	tb.Helper()
+	clearAllAuthEnv(tb)
 	tb.Setenv("PIG_OFFLINE", "1")
 	dir := tb.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "models.json"), catalogfixture.ModelsJSON("benchmark-key", pickerBenchmarkProviders...), 0o600); err != nil {
@@ -30,7 +31,7 @@ func fixtureModelRegistry(tb testing.TB) *ModelRegistry {
 	}
 	for _, entry := range registry.GetAvailable() {
 		if !strings.HasPrefix(entry.ProviderID, catalogfixture.ProviderPrefix) {
-			tb.Fatalf("the registry lists a model of the built-in provider %s; unset its API key variables", entry.ProviderID)
+			tb.Fatalf("the registry lists a model of the built-in provider %s after isolating provider credentials", entry.ProviderID)
 		}
 	}
 	return registry
