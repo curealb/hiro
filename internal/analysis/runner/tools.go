@@ -363,9 +363,13 @@ func (s *Session) limits() inspect.Limits {
 }
 
 func (s *Session) resetBudget() {
-	s.budgetMu.Lock()
-	defer s.budgetMu.Unlock()
-	s.remaining = s.Config.Results.BatchTokenBudget
+	s.resultBudget.reset(s.Config.Results.BatchTokenBudget)
+}
+
+func (b *resultBudget) reset(batch int) {
+	b.budgetMu.Lock()
+	defer b.budgetMu.Unlock()
+	b.remaining = batch
 }
 
 // Count a UTF-8 byte per token as a conservative approximation, independent

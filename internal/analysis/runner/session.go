@@ -77,6 +77,11 @@ type Session struct {
 	compact   contextSummary
 	consented bool
 	slots     chan struct{}
+	resultBudget
+}
+
+// Each agent owns one allowance shared by its analysis and team tools.
+type resultBudget struct {
 	budgetMu  sync.Mutex
 	remaining int
 }

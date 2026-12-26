@@ -19,6 +19,7 @@ import (
 type teamCall struct {
 	id, body string
 	tools    []string
+	results  map[string]string
 	stream   *ai.AssistantMessageEventStream
 }
 
@@ -27,6 +28,12 @@ type teamRuntime chan teamCall
 func (r teamRuntime) StreamSimple(ctx context.Context, _ *ai.Model, req ai.Context, options ...ai.StreamOptions) *ai.AssistantMessageEventStream {
 	body, _ := json.Marshal(req.Messages)
 	call := teamCall{id: options[0].SessionID, body: string(body), stream: ai.NewAssistantMessageEventStream()}
+	call.results = make(map[string]string)
+	for _, msg := range req.Messages {
+		if result, ok := msg.(ai.ToolResultMessage); ok {
+			call.results[result.ToolCallID] = ai.ContentText(result.Content)
+		}
+	}
 	for _, schema := range ai.GetCurrentTools(req.Messages) {
 		call.tools = append(call.tools, schema.Name)
 	}
