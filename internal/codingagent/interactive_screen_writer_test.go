@@ -297,10 +297,10 @@ func TestTerminalScreenWriterSetting(t *testing.T) {
 	if got := NewSettingsManager(cwd, agentDir).GetTerminalScreenWriter(); got != byDefault {
 		t.Fatalf("with no settings file = %q, want the default %q", got, byDefault)
 	}
-	if err := os.MkdirAll(filepath.Join(cwd, ".pig"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(cwd, ".hiro"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeSettingsFixture(t, filepath.Join(cwd, ".pig", "settings.json"), `{"terminal":{"screenWriter":"`+other+`","showTerminalProgress":true}}`)
+	writeSettingsFixture(t, filepath.Join(cwd, ".hiro", "settings.json"), `{"terminal":{"screenWriter":"`+other+`","showTerminalProgress":true}}`)
 	project := NewSettingsManager(cwd, agentDir)
 	if got, merged := project.GetTerminalScreenWriter(), project.Get().GetTerminalScreenWriter(); got != byDefault || merged != byDefault {
 		t.Fatalf("a project file selected %q (merged view %q)", got, merged)

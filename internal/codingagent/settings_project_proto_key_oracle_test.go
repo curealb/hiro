@@ -26,7 +26,7 @@ func TestAProjectSettingsKeyNamedProtoSetsNoSetting(t *testing.T) {
 	for _, c := range cases {
 		root := t.TempDir()
 		p := probe{Cwd: filepath.Join(root, "proj"), AgentDir: filepath.Join(root, "agent")}
-		for dir, text := range map[string]string{p.AgentDir: `{"theme":"dark"}`, filepath.Join(p.Cwd, ".pig"): c.project, filepath.Join(p.Cwd, ".pi"): c.project} {
+		for dir, text := range map[string]string{p.AgentDir: `{"theme":"dark"}`, filepath.Join(p.Cwd, ".hiro"): c.project, filepath.Join(p.Cwd, ".pi"): c.project} {
 			if err := os.MkdirAll(dir, 0o755); err != nil {
 				t.Fatal(err)
 			}
