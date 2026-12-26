@@ -25,7 +25,8 @@ import (
 
 type sessionBoundTool struct {
 	agent.AgentTool
-	session *Session
+	session    *Session
+	authorized bool // set only on a per-call copy by BindExecution
 	// description replaces the tool's declared description when set, as a prepareLoadout hook does.
 	description *string
 }
@@ -49,7 +50,19 @@ func (tool *sessionBoundTool) withDescription(schema ai.ToolSchema) ai.ToolSchem
 	if tool.description != nil {
 		schema.Description = *tool.description
 	}
+	if tool.workspaceBash() {
+		return workspaceBashSchema(schema)
+	}
 	return schema
+}
+
+func (tool *sessionBoundTool) workspaceBash() bool {
+	bash, ok := tool.AgentTool.(*tools.BashTool)
+	if !ok || bash.Operations != nil || bash.SpawnHook != nil || tool.session == nil {
+		return false
+	}
+	p := tool.session.boundPermissions.Load()
+	return p != nil && p.workspace != nil
 }
 
 type sessionArgumentSchema interface {
@@ -62,6 +75,13 @@ type sessionBoundArgumentTool struct {
 }
 
 func (tool *sessionBoundArgumentTool) ArgumentSchema() json.RawMessage {
+	if tool.workspaceBash() {
+		params, err := tool.BorrowedSchema().ParametersJSON()
+		if err != nil {
+			panic(err) // source literals, as in tools.argumentSchemaOnce
+		}
+		return params
+	}
 	return tool.schema.ArgumentSchema()
 }
 
@@ -78,6 +98,14 @@ func (s *Session) bindTool(tool agent.AgentTool, description ...string) agent.Ag
 }
 
 func (tool *sessionBoundTool) Execute(ctx context.Context, id string, args json.RawMessage, update agent.ToolUpdateCallback) (agent.AgentToolResult, error) {
+	// SDK callers can also execute the tools returned by Session.Tools directly.
+	if !tool.authorized && tool.session.boundPermissions.Load() != nil {
+		bound, err := tool.BindExecution(ctx, id, args)
+		if err != nil {
+			return agent.AgentToolResult{}, err
+		}
+		return bound.Execute(ctx, id, args, update)
+	}
 	if _, bound := agent.ToolEnvironmentFrom(ctx); !bound {
 		session := tool.session
 		env := agent.ToolEnvironment{SessionID: session.ID(), SessionFile: session.Path(), ThinkingLevel: string(session.ThinkingLevel())}
@@ -176,6 +204,7 @@ type sessionToolRegistry struct {
 	// scope is the Piglet tool scope (SessionOptions.ToolScope); nil places no restriction.
 	scope          *extension.ToolScope
 	skipExtensions bool
+	noCodingTools  bool
 	// usesDefaultTools reports that the initial tools come from the defaultTools setting, so a reload activates tools newly added to it.
 	// upstream: agent-session.ts:263-267 (usesDefaultTools), sdk.ts:448
 	usesDefaultTools bool
@@ -237,6 +266,7 @@ func toolDefinition(tool agent.AgentTool) (extension.ToolDefinition, error) {
 
 func createSessionToolRegistry(services *AgentSessionServices, opts SessionOptions) (sessionToolRegistry, []agent.AgentTool, error) {
 	registry := sessionToolRegistry{allowed: maps.Clone(opts.AllowedTools), excluded: maps.Clone(opts.ExcludedTools), scope: opts.ToolScope, skipExtensions: opts.skipExtensionTools,
+		noCodingTools:    opts.SkipBuiltinTools || opts.BaseToolsOverride != nil || opts.NoTools != "",
 		usesDefaultTools: usesDefaultTools(opts), defaultToolModifiers: slices.Clone(opts.DefaultToolModifiers)}
 	if opts.toolRegistry != nil {
 		registry = *opts.toolRegistry
@@ -248,6 +278,14 @@ func createSessionToolRegistry(services *AgentSessionServices, opts SessionOptio
 		registry.allowed = maps.Clone(registry.allowed)
 		registry.excluded = maps.Clone(registry.excluded)
 		registry.filter = registry.compileFilter()
+		// Cloning a session must not retain another parent's live agents,
+		// private report handles, UI callbacks or delegated permissions.
+		if slices.ContainsFunc(registry.base, isCodingEntry) {
+			registry.base = slices.DeleteFunc(registry.base, isCodingEntry)
+			if err := registry.refresh(opts.Runner); err != nil {
+				return registry, nil, err
+			}
+		}
 		if opts.InitialActiveToolNames != nil {
 			return registry, registry.selectTools(opts.InitialActiveToolNames), nil
 		}

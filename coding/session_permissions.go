@@ -45,12 +45,20 @@ func (s *Session) EnablePermissions(policy permissions.Policy, prompter permissi
 
 // PermissionApprover returns the active permission Approver, or nil if disabled.
 func (s *Session) PermissionApprover() *permissions.Approver {
+	if p := s.boundPermissions.Load(); p != nil {
+		return p.approver
+	}
 	s.compactMu.Lock()
 	defer s.compactMu.Unlock()
 	return s.permissionApprover
 }
 
 func (s *Session) permissionBeforeToolCallHook(ctx context.Context, toolCallID, toolName string, args json.RawMessage) agent.ToolCallHookResult {
+	// Subagents also inherit this hook. Bound permissions run once, after
+	// all argument transformations, for parent, child and nested calls.
+	if s.boundPermissions.Load() != nil {
+		return agent.ToolCallHookResult{}
+	}
 	approver := s.PermissionApprover()
 	if approver == nil {
 		return agent.ToolCallHookResult{}

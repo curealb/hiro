@@ -62,6 +62,13 @@ func TestEnginePriorityAndSandboxAutoAllow(t *testing.T) {
 	if dec := engine.Evaluate(Request{ToolName: "bash", Subject: "go test ./...", Sandboxed: false}); dec.Behavior != BehaviorAllow || dec.Source != "allow_rule" {
 		t.Fatalf("expected allow_rule on go test, got %+v", dec)
 	}
+	host := Request{ToolName: "bash", Subject: "go test ./...", HostReason: "download missing modules"}
+	if dec := engine.Evaluate(host); dec.Behavior != BehaviorAsk {
+		t.Fatalf("explicit host access inherited a grant: %+v", dec)
+	}
+	if dec := engine.Evaluate(Request{ToolName: "edit", BuiltinEditPath: "/repo/test.go", Sandboxed: true}); dec.Source != "sandbox" {
+		t.Fatalf("confined edit was not auto-approved: %+v", dec)
+	}
 
 	// 4. Sandboxed bash auto-allowed via AutoAllowBashIfSandboxed; unsandboxed asks.
 	if dec := engine.Evaluate(Request{ToolName: "bash", Subject: "make build", Sandboxed: true}); dec.Behavior != BehaviorAllow || dec.Source != "sandbox" {
@@ -87,6 +94,9 @@ func TestEnginePriorityAndSandboxAutoAllow(t *testing.T) {
 		t.Fatalf("plan mode should allow read, got %+v", dec)
 	}
 	engine.SetMode(ModeDontAsk)
+	if dec := engine.Evaluate(host); dec.Behavior != BehaviorDeny {
+		t.Fatalf("host request in dontAsk: %+v", dec)
+	}
 	if dec := engine.Evaluate(Request{ToolName: "edit", Subject: "a.go"}); dec.Behavior != BehaviorDeny {
 		t.Fatalf("dontAsk mode should deny unapproved edit, got %+v", dec)
 	}

@@ -654,6 +654,19 @@ func (b *cliRuntimeBuilder) buildSession(ctx context.Context, build *cliBuild, i
 		settings.DefaultTools = []string{"+grep", "+find", "+ls"}
 	}
 	selection := resolveToolSelection(flags, settings.GetDefaultTools(), tools.BuiltinToolNames())
+	if flags.NoSkills || flags.NoMcp {
+		if selection.excluded == nil {
+			selection.excluded = make(map[string]struct{})
+		}
+		if flags.NoSkills {
+			selection.excluded["load_skill"] = struct{}{}
+		}
+		if flags.NoMcp {
+			for _, name := range []string{"list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"} {
+				selection.excluded[name] = struct{}{}
+			}
+		}
+	}
 	agentToolNames, allowed, activeBuiltin, initialActive := selection.agentToolNames, selection.allowed, selection.activeBuiltin, selection.initialActive
 	excludedTools, skipBuiltinTools := selection.excluded, selection.skipBuiltin
 	build.Flags = flags

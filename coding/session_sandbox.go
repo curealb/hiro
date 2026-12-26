@@ -72,6 +72,9 @@ func (s *Session) NewSandboxedBashTool() *tools.BashTool {
 }
 
 func (s *Session) closeSandbox() {
+	if p := s.boundPermissions.Load(); p != nil {
+		p.workspace.Close()
+	}
 	s.compactMu.Lock()
 	mgr := s.sandboxManager
 	s.sandboxManager = nil

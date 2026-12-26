@@ -30,11 +30,15 @@ const (
 
 // Request describes one pending tool invocation to evaluate.
 type Request struct {
+	// GuardedBuiltin is set only for concrete built-ins limited to reading,
+	// session state, or delegation with its own execution-time authorization.
+	GuardedBuiltin  bool
 	BuiltinEditPath string // resolved only for the built-in file writers, never an extension of the same name
 	ToolCallID      string // correlates interactive decisions with concurrent tool calls
 	ToolName        string
 	Subject         string // command string for bash, path for read/edit/write, etc.
-	Sandboxed       bool   // true when the command will execute inside the local sandbox
+	Sandboxed       bool   // restricted execution is already bound to this call
+	HostReason      string // reason for a one-time request to run outside the workspace sandbox
 }
 
 // Decision explains why a tool invocation was allowed, denied, or flagged for confirmation.
@@ -170,7 +174,7 @@ func (e *Engine) Evaluate(req Request) Decision {
 	}
 
 	// Asking for approval must not turn a prohibited plan-time action into an allow.
-	if policy.Mode == ModePlan && !isReadOnlyTool(tool) &&
+	if policy.Mode == ModePlan && !isReadOnlyTool(tool) && !req.GuardedBuiltin &&
 		!(isEditTool(tool) && isPlanFileMatch(req.Subject, policy.PlanFilePath)) {
 		return Decision{Behavior: BehaviorDeny, Reason: fmt.Sprintf("tool %q is blocked in plan mode (read-only except plan file)", tool), Source: "mode"}
 	}
@@ -195,6 +199,13 @@ func (e *Engine) Evaluate(req Request) Decision {
 		}
 	}
 
+	// Explicit host access must never inherit a sandbox or session grant.
+	if req.HostReason != "" {
+		if policy.Mode == ModeDontAsk {
+			return Decision{Behavior: BehaviorDeny, Reason: "host execution requires approval", Source: "mode"}
+		}
+		return Decision{Behavior: BehaviorAsk, Reason: "host execution requires approval", Source: "host_request"}
+	}
 	// 4. Explicit Allow rules.
 	for _, r := range policy.AllowRules {
 		if r.Matches(tool, req.Subject) {
@@ -216,7 +227,7 @@ func (e *Engine) Evaluate(req Request) Decision {
 			Source:   "mode",
 		}
 	case ModePlan:
-		if isReadOnlyTool(tool) {
+		if isReadOnlyTool(tool) || req.GuardedBuiltin {
 			return Decision{
 				Behavior: BehaviorAllow,
 				Reason:   "read-only tool allowed in plan mode",
@@ -227,7 +238,7 @@ func (e *Engine) Evaluate(req Request) Decision {
 		return Decision{Behavior: BehaviorAllow, Reason: "plan file write allowed in plan mode", Source: "mode"}
 	}
 
-	if isReadOnlyTool(tool) {
+	if isReadOnlyTool(tool) || req.GuardedBuiltin {
 		return Decision{
 			Behavior: BehaviorAllow,
 			Reason:   "read-only tool auto-allowed",
@@ -244,6 +255,9 @@ func (e *Engine) Evaluate(req Request) Decision {
 	}
 
 	// 6. Sandbox linkage: auto-allow sandboxed bash commands when enabled.
+	if isEditTool(tool) && req.Sandboxed && req.BuiltinEditPath != "" && policy.Mode == ModeDefault {
+		return Decision{Behavior: BehaviorAllow, Reason: "workspace-confined edit", Source: "sandbox"}
+	}
 	if tool == "bash" && req.Sandboxed && policy.AutoAllowBashIfSandboxed {
 		return Decision{
 			Behavior: BehaviorAllow,

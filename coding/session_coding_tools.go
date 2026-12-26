@@ -1,0 +1,248 @@
+package coding
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/Pi-in-Go/PiG/agent"
+	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/internal/analysis"
+	"github.com/Pi-in-Go/PiG/internal/analysis/runner"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/permissions"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
+)
+
+// codingTools belongs to exactly one parent transcript. Configuration changes
+// occur only while idle. Workers receive the parent's bound tool objects so
+// approvals apply to the final arguments and the actual implementation.
+type codingTools struct {
+	cfg       analysis.CodingConfig
+	run       *runner.Session
+	model     *ai.Model
+	previous  []agent.AgentTool
+	policy    *boundToolPolicy
+	sessionID string
+	notice    codingToolNotice
+}
+
+func (s *Session) CodingToolsConfig() analysis.CodingConfig {
+	if c := s.codingTools.Load(); c != nil {
+		return c.cfg.Clone()
+	}
+	cfg := analysis.DefaultCodingConfig()
+	cfg.Tools = []string{}
+	return cfg
+}
+
+func (s *Session) CodingSkillPrompt(id, text string) (string, error) {
+	c := s.codingTools.Load()
+	if c == nil || !slices.Contains(s.ActiveToolNames(), "load_skill") {
+		return "", errors.New("load_skill is disabled")
+	}
+	return c.run.SkillPrompt(id, text)
+}
+
+// ConfigureCodingTools changes the ordinary session only. Never register
+// unselected tools: reload, restore and nested calls must obey the same list.
+func (s *Session) ConfigureCodingTools(cfg analysis.CodingConfig, ui runner.UI, progress func([]runner.MemberInfo)) error {
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	if !s.IsIdle() {
+		return errors.New("cannot reconfigure tools while a prompt is active")
+	}
+	c := &codingTools{cfg: cfg.Clone(), sessionID: s.ID()}
+	if old := s.codingTools.Load(); old != nil && old.sessionID == c.sessionID {
+		c.notice = old.notice
+	} else {
+		c.notice.restored = len(s.agent.MessagesSnapshot()) != 0
+	}
+	if cfg.AgentModel != "" {
+		provider, id, _ := strings.Cut(cfg.AgentModel, "/")
+		c.model = s.ModelRuntime().GetModel(provider, id)
+		if c.model == nil {
+			return fmt.Errorf("找不到子代理模型 %s", cfg.AgentModel)
+		}
+	}
+	if ui == nil {
+		ui = codingToolUI{s}
+	}
+	s.loadout.applyMu.Lock()
+	defer s.loadout.applyMu.Unlock()
+	s.toolRegistryMu.Lock()
+	defer s.toolRegistryMu.Unlock()
+
+	r := s.toolRegistry
+	r.base = slices.DeleteFunc(slices.Clone(r.base), isCodingEntry)
+	// An explicit CLI selection may opt in to individual extra tools. Do
+	// not expand wildcards into every optional service or local skill.
+	if s.codingTools.Load() == nil {
+		for _, name := range analysis.CodingToolNames() {
+			_, named := r.allowed[name]
+			if (named || slices.Contains(r.defaultToolModifiers, "+"+name)) && !slices.Contains(c.cfg.Tools, name) {
+				c.cfg.Tools = append(c.cfg.Tools, name)
+			}
+		}
+	}
+	c.cfg.Tools = slices.DeleteFunc(c.cfg.Tools, func(name string) bool {
+		if r.noCodingTools || slices.Contains(r.defaultToolModifiers, "-"+name) {
+			return true
+		}
+		if !r.filter.AllowsTool(extension.ToolInfo{Name: name, SourceInfo: syntheticToolSource(name, "builtin")}) {
+			return true
+		}
+		entry, exists := r.entry(name)
+		return exists && !isCodingEntry(entry)
+	})
+	// A CLI filter may remove just one half of a dependent pair.
+	if !slices.Contains(c.cfg.Tools, "exec_command") || !slices.Contains(c.cfg.Tools, "write_stdin") {
+		c.cfg.Tools = slices.DeleteFunc(c.cfg.Tools, func(n string) bool { return n == "exec_command" || n == "write_stdin" })
+	}
+	if !slices.Contains(c.cfg.Tools, "save_report") {
+		c.cfg.Tools = slices.DeleteFunc(c.cfg.Tools, func(n string) bool { return n == "apply_patch" })
+	}
+
+	before := slices.Clone(s.callerHooks.beforeToolCall)
+	before = append(before, s.permissionBeforeToolCallHook, s.editGuardBeforeToolCallHook, c.childGuard(s))
+	after := append(slices.Clone(s.callerHooks.afterToolCall), s.editGuardAfterToolCallHook)
+	c.run = runner.NewCoding(runner.Options{
+		Root: s.CWD(), Config: c.cfg.Config, Runtime: s.ModelRuntime(), UI: ui,
+		Skills: analysis.SkillCatalog{AgentDir: s.services.AgentDir(), ProjectDir: s.CWD()},
+	}, s.agent, runner.CodingOptions{
+		AgentModel: c.cfg.AgentModel, AgentTools: c.cfg.AgentTools,
+		ChildTools:  func() []agent.AgentTool { return c.childTools(s) },
+		ChildBefore: before, ChildAfter: after, Progress: progress,
+		Usage: func(id, provider, model string, usage ai.Usage) {
+			if usage.TotalTokens > 0 {
+				_, _ = s.AppendUsage(extension.UsageRecord{Kind: "subagent", Provider: provider, Model: model, Usage: usage, Note: id})
+			}
+		},
+	})
+	for _, tool := range c.run.CodingTools() {
+		def := codingToolDefinition(tool)
+		r.base = append(r.base, sessionToolEntry{tool: tool, registration: extension.RegisteredTool{
+			Definition: def, SourceInfo: syntheticToolSource(tool.Name(), "builtin"),
+		}})
+	}
+	if err := r.refresh(s.currentRunner()); err != nil {
+		return err
+	}
+	active := slices.DeleteFunc(s.ActiveToolNames(), func(name string) bool {
+		entry, ok := s.toolRegistry.entry(name)
+		return ok && isCodingEntry(entry)
+	})
+	s.toolRegistry = r
+	s.tools = r.tools()
+	s.refreshPartialArgToolsLocked()
+	old := s.codingTools.Swap(c)
+	s.setActiveToolsByName(append(active, c.cfg.Tools...))
+	if old != nil {
+		_ = old.run.Close()
+	}
+	return nil
+}
+
+func isCodingEntry(entry sessionToolEntry) bool { return runner.IsCodingTool(entry.tool) }
+
+func boundImplementation(t agent.AgentTool) agent.AgentTool {
+	switch b := t.(type) {
+	case *sessionBoundTool:
+		return b.AgentTool
+	case *sessionBoundArgumentTool:
+		return b.AgentTool
+	}
+	return nil
+}
+
+func (c *codingTools) childTools(s *Session) []agent.AgentTool {
+	var result []agent.AgentTool
+	approver := s.PermissionApprover()
+	readOnly := approver != nil && approver.Engine.Mode() == permissions.ModePlan
+	for _, t := range s.agent.Tools() {
+		if !slices.Contains(c.cfg.AgentTools, t.Name()) {
+			continue
+		}
+		switch boundImplementation(t).(type) {
+		case *tools.ReadTool, *tools.GrepTool, *tools.LsTool, *tools.FindTool:
+			result = append(result, t)
+		case *tools.WriteTool, *tools.EditTool, *tools.BashTool:
+			if !readOnly {
+				result = append(result, t)
+			}
+		}
+	}
+	return result
+}
+
+// Re-check membership at execution as an extension can change the active
+// loadout even in the middle of a parent prompt.
+func (c *codingTools) childGuard(s *Session) agent.BeforeToolCallHook {
+	return func(_ context.Context, _, name string, _ json.RawMessage) agent.ToolCallHookResult {
+		if s.codingTools.Load() == c && slices.ContainsFunc(c.childTools(s), func(t agent.AgentTool) bool { return t.Name() == name }) {
+			return agent.ToolCallHookResult{}
+		}
+		return agent.ToolCallHookResult{Block: true, Reason: "tool no longer available to this child"}
+	}
+}
+
+func (c *codingTools) begin(ctx context.Context, s *Session) {
+	parent, child := s.Model(), c.model
+	if child == nil {
+		child = parent
+	}
+	level := s.ThinkingLevel()
+	if child != nil {
+		level = ai.ClampThinkingLevel(child, level)
+	}
+	active, policy := c.childTools(s), s.boundPermissions.Load()
+	// A prompt re-wraps the same native tools. Compare the implementations
+	// so a follow-up can resume the worker until a capability changes.
+	for i, t := range active {
+		active[i] = boundImplementation(t)
+	}
+	if c.sessionID != s.ID() {
+		c.run.ResetCoding()
+		c.sessionID = s.ID()
+		c.notice = codingToolNotice{restored: len(s.agent.MessagesSnapshot()) != 0}
+	}
+	reset := !slices.Equal(active, c.previous) || c.policy != policy
+	c.previous, c.policy = active, policy
+	c.run.BeginCoding(ctx, parent, child, level, reset)
+}
+
+func (s *Session) closeCodingTools() {
+	if c := s.codingTools.Swap(nil); c != nil {
+		_ = c.run.Close()
+	}
+}
+
+// Resolve the UI at call time: interactive mode binds it after startup and
+// replaces it on reload. Headless runs cannot silently approve requests.
+type codingToolUI struct{ s *Session }
+
+func (u codingToolUI) current() extension.UIContext {
+	if r := u.s.currentRunner(); r != nil {
+		return r.GetUIContext()
+	}
+	return extension.NoopUIContext
+}
+
+func (u codingToolUI) Confirm(ctx context.Context, title, text string) (bool, error) {
+	return u.current().Confirm(ctx, title, text, extension.ExtensionUIDialogOptions{})
+}
+
+func (u codingToolUI) Ask(ctx context.Context, question string, options []string) (string, error) {
+	ui := u.current()
+	if ui == extension.NoopUIContext {
+		return "", errors.New("interactive input unavailable")
+	}
+	if len(options) > 0 {
+		return ui.Select(ctx, question, options, extension.ExtensionUIDialogOptions{})
+	}
+	return ui.Input(ctx, question, "", extension.ExtensionUIDialogOptions{})
+}

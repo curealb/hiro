@@ -39,8 +39,9 @@ type cliRebuild[S any] func(ctx context.Context, options coding.CreateAgentSessi
 
 // cliSessionFactory is Pi's createRuntime closure for one process and mode. The first Session takes the inputs startup already built. Every replacement calls the rebuild function, which recreates the destination cwd's services, resources and extension host, as Pi's factory does.
 type cliSessionFactory[S any] struct {
-	ctx     context.Context
-	rebuild cliRebuild[S]
+	codingTools bool
+	ctx         context.Context
+	rebuild     cliRebuild[S]
 
 	mu    sync.Mutex
 	hosts map[*subprocess.Host]struct{}
@@ -143,6 +144,16 @@ func (f *cliSessionFactory[S]) create(ctx context.Context, options coding.Create
 		_ = low.Close()
 		release("construct session failed")
 		return coding.CreateAgentSessionRuntimeResult{}, err
+	}
+	// Piglets have their own curated capability set.
+	if f.codingTools && start.ToolScope == nil {
+		cfg, cfgErr := session.SettingsManager().GetCodingToolsConfig()
+		if cfgErr == nil {
+			cfgErr = session.ConfigureCodingTools(cfg, nil, nil)
+		}
+		if cfgErr != nil {
+			printCLIError("coding tools disabled: %v", cfgErr)
+		}
 	}
 	f.mu.Lock()
 	f.states[session] = state

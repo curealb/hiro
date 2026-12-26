@@ -153,6 +153,7 @@ func startPrintMode(ctx context.Context, host printModeRuntime, opts printModeOp
 		}
 		return next.inputs(), struct{}{}, nil
 	})
+	factory.codingTools = true
 	defer factory.Close()
 	manager, err := coding.SessionManagerFor(host.Services, host.startOptions())
 	if err != nil {

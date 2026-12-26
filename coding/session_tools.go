@@ -248,7 +248,7 @@ func (s *Session) applyTranscriptTools(messages []agent.AgentMessage, modifiers 
 		}
 		if _, builtin := base[name]; builtin {
 			// Explicitly opted-in history tools may be new to a resumed transcript.
-			if _, history := entry.tool.(historyAgentTool); history {
+			if _, history := entry.tool.(historyAgentTool); history || isCodingEntry(entry) {
 				names = append(names, name)
 			}
 			continue

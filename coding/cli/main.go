@@ -859,6 +859,8 @@ func Main(cliArgs []string, options *MainOptions) {
 			exitProcess(code)
 		}
 		switch args[0] {
+		case "analysis":
+			exitProcess(runAnalysisCommand(args[1:], initialCWD, os.Stdin, os.Stdout, os.Stderr))
 		case "config":
 			exitProcess(runConfigCommand(args[1:], commandRuntime))
 		case "mcp":
@@ -1559,6 +1561,7 @@ func Main(cliArgs []string, options *MainOptions) {
 		}
 		return builder.interactiveInputs(next, coding.SessionStartOptions{}), next, nil
 	})
+	sessionFactory.codingTools = true
 	defer sessionFactory.Close()
 	terminateSessionExtensions = sessionFactory.TerminateProcesses
 	trace.Mark("pre-session")

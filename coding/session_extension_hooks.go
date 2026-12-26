@@ -156,6 +156,13 @@ func (s *Session) toolResultHook(ctx context.Context, toolCallID, parentToolCall
 // unchanged conversation keeps every system message in place, and a changed
 // one gets the current prompt and tool state as one leading system message.
 func (s *Session) extensionContextHook(ctx context.Context, messages []agent.AgentMessage) ([]agent.AgentMessage, error) {
+	if c := s.codingTools.Load(); c != nil {
+		var err error
+		messages, err = c.run.CodingContext(ctx, messages)
+		if err != nil {
+			return nil, err
+		}
+	}
 	runner := s.currentRunner()
 	if runner == nil {
 		return messages, nil

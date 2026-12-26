@@ -221,6 +221,10 @@ type Session struct {
 	branchSumCancel         context.CancelFunc            // non-nil while tree navigation owns its abortable operation
 	branchSumDone           chan struct{}                 // closed when the current tree navigation releases ownership
 
+	// Bound policies decide after argument transforms and before queue admission.
+	boundPermissions atomic.Pointer[boundToolPolicy]
+	codingTools      atomic.Pointer[codingTools]
+
 	// overflowRecoveryAttempted prevents recursive overflow compaction.
 	// Set to true on the first overflow recovery attempt; any subsequent
 	// overflow emits a CompactionEndEvent with an error instead of retrying.
@@ -611,6 +615,9 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 			}
 			// upstream: agent-session.ts:1683-1706 (_installHiddenDeclarationsProjection) runs before convertToLlm.
 			messages = sess.hideDeclarations(messages)
+			if c := sess.codingTools.Load(); c != nil {
+				messages = c.notice.project(messages)
+			}
 			if !blocksImages || !svcs.SettingsManager().GetBlockImages() {
 				return messages
 			}
@@ -1678,6 +1685,7 @@ func (s *Session) Dispose() {
 	s.AbortBranchSummary()
 	s.AbortBash()
 	s.RequestAbort()
+	s.closeCodingTools()
 	s.closeCacheWarming()
 	_ = ai.CleanupSessionResources(s.ID())
 }
@@ -1703,7 +1711,6 @@ func (s *Session) Close() error {
 	s.AbortBranchSummary()
 	s.cancelSubagentTasks()
 	s.cancelMemoryJobs()
-	s.closeSandbox()
 	s.closeCacheWarming()
 	s.closeOnce.Do(func() {
 		if s.detachModelObserver != nil {
@@ -1724,6 +1731,8 @@ func (s *Session) Close() error {
 		defer runner.DrainMcpServersChanges()
 	}
 	s.shutdownRuns()
+	s.closeCodingTools()
+	s.closeSandbox()
 	if s.detachAgentEvents != nil {
 		s.detachAgentEvents()
 	}

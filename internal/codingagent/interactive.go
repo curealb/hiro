@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1570,6 +1571,22 @@ func (m *InteractiveMode) rebuildToolSystemPrompt() {
 	}
 	if m.agent != nil {
 		opts.SelectedTools = m.activeToolNames()
+	}
+	// The CLI builds its base options before the session registers coding
+	// tools. Fill in their metadata on startup, reload and session switches.
+	// Explicit CLI metadata and extension overrides retain precedence.
+	if session, ok := m.opts.SessionHandle.(interface {
+		GetSystemPromptOptions() *extension.BuildSystemPromptOptions
+	}); ok {
+		live := session.GetSystemPromptOptions()
+		for _, name := range opts.SelectedTools {
+			if _, exists := opts.ToolSnippets[name]; !exists && live.ToolSnippets[name] != "" {
+				opts.ToolSnippets[name] = live.ToolSnippets[name]
+			}
+			if _, exists := opts.ToolGuidelines[name]; !exists && len(live.ToolGuidelines[name]) != 0 {
+				opts.ToolGuidelines[name] = slices.Clone(live.ToolGuidelines[name])
+			}
+		}
 	}
 	if m.newRunner != nil {
 		options := prompts.WithToolDefinitions(prompts.FromExtensionOptions(*opts), m.newRunner.Tools())

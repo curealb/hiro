@@ -68,7 +68,14 @@ func (s *Session) handleAgentEvent(ctx context.Context, event agent.AgentEvent) 
 			s.normalizeDeliveredImages(event)
 		}
 	case agent.AgentStartEvent:
+		if c := s.codingTools.Load(); c != nil {
+			c.begin(ctx, s)
+		}
 		s.boundaryTurnIndex = 0
+	case agent.AgentEndEvent:
+		if c := s.codingTools.Load(); c != nil {
+			c.run.EndCoding()
+		}
 	case agent.TurnEndEvent:
 		if event.Message.Assistant != nil && event.Message.Assistant != s.boundaryDispatchedMessage {
 			if _, err := s.dispatchTurnEndBoundary(ctx, event); err != nil {

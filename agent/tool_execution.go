@@ -440,6 +440,20 @@ func prepareToolCall(ctx context.Context, tools []AgentTool, hooks ToolCallHooks
 			args = hookResult.Args
 		}
 	}
+	// Bind any per-call permissions to the actual implementation and final
+	// arguments, before reserving mutation tickets or starting parallel work.
+	if binder, ok := tool.(interface {
+		BindExecution(context.Context, string, json.RawMessage) (AgentTool, error)
+	}); ok {
+		bound, err := binder.BindExecution(ctx, call.id, args)
+		if err != nil {
+			return immediateOutcome(call, errorToolResult(err.Error()))
+		}
+		if ctx.Err() != nil {
+			return immediateOutcome(call, errorToolResult("Operation aborted"))
+		}
+		tool = bound
+	}
 	return toolCallOutcome{prepared: &preparedToolCall{call: call, tool: tool, args: args}}
 }
 

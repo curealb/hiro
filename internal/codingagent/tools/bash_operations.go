@@ -63,6 +63,9 @@ func resolveTimeoutMs(timeout *float64) (time.Duration, bool, error) {
 type LocalShellOperations struct {
 	ShellName    string
 	ResolveShell func() (ShellConfig, error)
+	// ExtraFiles are pinned mount sources for a sandbox launcher. The caller
+	// retains ownership for the duration of Exec.
+	ExtraFiles []*os.File
 	// WrapCommand, when set, rewrites the command for the shell ResolveShell returned. The shell is resolved before the timeout and the abort are
 	// checked (createLocalPowerShellOperations calls getPowerShellConfig first), so a missing shell is the error.
 	WrapCommand func(command string, shell ShellConfig) string
@@ -152,6 +155,7 @@ func (o *LocalShellOperations) Exec(ctx context.Context, command, cwd string, op
 	//nolint:gosec // G204 (class d): the bash tool sink: the resolved shell with its -c (or stdin/env) transport on the command the model proposes, exactly like Pi's bash.ts; the user's shellPath setting picks the shell.
 	cmd := exec.Command(shell.Path, args...)
 	cmd.Dir = cwd
+	cmd.ExtraFiles = o.ExtraFiles
 	// Upstream passes env as the spawn's env option.
 	nodespawn.SetEnv(cmd, env)
 	// The shell writes straight into an OS pipe (no exec copy goroutine), so

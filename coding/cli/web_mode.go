@@ -33,7 +33,7 @@ func parseWebArgs(args []string, out, errOut io.Writer) (*webOptions, []string, 
 	flags.BoolVar(&opts.requireToken, "require-token", false, "require a private link on shared machines (always enabled for port 0)")
 	// Pass these through the existing argument parser and validation.
 	headless := []string{"--mode", "rpc"}
-	for _, name := range []string{"model", "provider", "tools", "extension", "e"} {
+	for _, name := range []string{"model", "provider", "tools", "exclude-tools", "extension", "e"} {
 		key := "--" + name
 		if name == "e" {
 			key = "-e"
@@ -43,7 +43,7 @@ func parseWebArgs(args []string, out, errOut io.Writer) (*webOptions, []string, 
 			return nil
 		})
 	}
-	for _, name := range []string{"offline", "no-extensions", "no-mcp", "continue"} {
+	for _, name := range []string{"offline", "no-extensions", "no-mcp", "no-tools", "no-builtin-tools", "no-skills", "continue"} {
 		flags.BoolFunc(name, "same as hiro --"+name, func(value string) error {
 			enabled, err := strconv.ParseBool(value)
 			if enabled {
