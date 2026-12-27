@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Check, CircleUserRound, CodeXml, Cpu, Database, FileSearch, FileText, Monitor, Moon, RefreshCw, Search, SlidersHorizontal, Sun } from 'lucide-react'
+import { Check, CircleUserRound, CodeXml, Cpu, Database, FileSearch, FileText, Monitor, Moon, RefreshCw, Search, Settings2, SlidersHorizontal, Sun } from 'lucide-react'
 import { Accounts } from './Accounts'
 import { Analysis } from './Analysis'
 import { CodingTools } from './CodingTools'
+import { ModelScope } from './ModelScope'
 import { request, type Frame, type Model, type Post } from './api'
 import { Panel } from './Panel'
 
@@ -71,7 +72,7 @@ export function Row({name, note, children}: { name: string; note?: string; child
 }
 
 type PromptOptions = {enabled:boolean; source:string; selected:string; directory:string; templates:string[]}
-const tabs = [['通用', SlidersHorizontal], ['模型', Cpu], ['账号', CircleUserRound], ['上下文', Database], ['编程工具', CodeXml], ['分析', FileSearch], ['DeepSeek', FileText]] as const
+const tabs = [['通用', SlidersHorizontal], ['模型', Cpu], ['账号', CircleUserRound], ['上下文', Database], ['运行', Settings2], ['编程工具', CodeXml], ['分析', FileSearch], ['DeepSeek', FileText]] as const
 const themes = [['system','跟随系统', Monitor], ['light','浅色', Sun], ['dark','深色', Moon]] as const
 export const levelNames: Record<string, string> = { off: '关闭思考', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高' }
 
@@ -132,10 +133,55 @@ function ModelVisibility({models, current, hidden, change}: {
   </section>
 }
 
-export function SettingsPanel({state, models, visibleModels, hidden, post, locked, close, prefs, update, error}: {
+function RuntimeSettings({settings,locked,set}: {
+  settings:Frame['settings']; locked:boolean; set:(key:string,value:string|boolean)=>void
+}) {
+  const timeouts = [[30000,'30 秒'],[60000,'1 分钟'],[120000,'2 分钟'],[300000,'5 分钟'],[0,'关闭']] as const
+  return <>
+    <div className="setting-caption">消息队列 · Hiro 全局配置</div>
+    {([['steeringMode','引导消息','当前工具执行完后交给模型'],['followUpMode','追加消息','任务结束后交给模型']] as const).map(([key,label,note]) =>
+      <Row key={key} name={label} note={note}>
+        <select aria-label={label} value={settings[key]} disabled={locked} onChange={e=>set(key,e.target.value)}>
+          <option value="one-at-a-time">逐条发送</option>
+          <option value="all">一次发送全部</option>
+        </select>
+      </Row>)}
+    <div className="setting-caption">模型请求 · Hiro 全局配置</div>
+    <Row name="传输方式" note="仅对支持多种传输方式的提供商生效">
+      <select aria-label="传输方式" value={settings.transport} disabled={locked} onChange={e=>set('transport',e.target.value)}>
+        <option value="auto">自动</option>
+        <option value="sse">SSE</option>
+        <option value="websocket">WebSocket</option>
+        <option value="websocket-cached">WebSocket 缓存</option>
+      </select>
+    </Row>
+    <Row name="HTTP 空闲超时" note="等待响应头或后续数据的最长间隔">
+      <select aria-label="HTTP 空闲超时" value={settings.httpIdleTimeoutMs} disabled={locked} onChange={e=>set('httpIdleTimeoutMs',e.target.value)}>
+        {!timeouts.some(([value])=>value===settings.httpIdleTimeoutMs) && <option disabled value={settings.httpIdleTimeoutMs}>{settings.httpIdleTimeoutMs/1000} 秒</option>}
+        {timeouts.map(([value,label])=><option key={value} value={value}>{label}</option>)}
+      </select>
+    </Row>
+    <Row name="缓存预热" note="可能产生额外模型请求和费用">
+      <select aria-label="缓存预热" value={settings.cacheWarmingMode} disabled={locked} onChange={e=>set('cacheWarmingMode',e.target.value)}>
+        <option value="off">关闭</option>
+        <option value="streaming">仅任务运行时</option>
+        <option value="idle">空闲时也预热</option>
+      </select>
+    </Row>
+    <Row name="阻止发送图片" note="向模型发送上下文时过滤图片">
+      <Switch label="阻止发送图片" checked={settings.blockImages} disabled={locked} change={on=>set('blockImages',on)} />
+    </Row>
+    <Row name="自动调整图片大小" note="按模型要求处理图片。上传附件仍受大小限制">
+      <Switch label="自动调整图片大小" checked={settings.imageAutoResize} disabled={locked || settings.blockImages} change={on=>set('imageAutoResize',on)} />
+    </Row>
+  </>
+}
+
+export function SettingsPanel({state, models, visibleModels, hidden, post, locked, close, prefs, update, error, initialTab}: {
+  initialTab?: string
   state: Frame; models: Model[]; post: Post; locked: boolean; close: () => void; error: string
 } & ReturnType<typeof usePreferences>) {
-  const [tab, setTab] = useState<string>('通用')
+  const [tab, setTab] = useState<string>(initialTab ?? '通用')
   const [options,setOptions] = useState<PromptOptions | null>(null)
   const [loadingError,setLoadingError] = useState('')
   const [refresh,setRefresh] = useState(0)
@@ -155,7 +201,8 @@ export function SettingsPanel({state, models, visibleModels, hidden, post, locke
   const selected = visibleModels.findIndex(m => modelKey(m) === modelId)
   const isDefault = settings.defaultModel === modelId
   const usage = settings.usage
-  const set = (key: string, value: string | boolean) => post('settings', {key, value:String(value)})
+  const set = (key: string, value: string | boolean) => post('settings', {key, value:String(value),
+    model: ['thinking','globalThinking','modelThinking'].includes(key) ? modelId : undefined})
   return <Panel title="设置" className="settings-panel" close={close}>
     <div className="settings-body">
       <div className="settings-tabs">
@@ -192,6 +239,7 @@ export function SettingsPanel({state, models, visibleModels, hidden, post, locke
           <button className="settings-reset" onClick={() => update(defaults)}>恢复界面默认设置</button>
         </>}
         {tab === '账号' && <Accounts key={state.sessionId} session={state.sessionId} locked={locked} showModels={() => setTab('模型')} />}
+        {tab === '运行' && <RuntimeSettings settings={settings} locked={locked} set={set} />}
         {tab === '分析' && <Analysis key={state.sessionId} state={state} locked={locked} global />}
         {tab === '编程工具' && <CodingTools key={state.sessionId} state={state} models={visibleModels} locked={locked} />}
         {tab === '模型' && <>
@@ -211,12 +259,28 @@ export function SettingsPanel({state, models, visibleModels, hidden, post, locke
               <ThinkingOptions settings={settings} />
             </select>
           </Row>
-          {!!models.length && <ModelVisibility models={models} current={modelId} hidden={hidden} change={hiddenModels => update({hiddenModels})} />}
+          {!!models.length && <ModelScope key={state.sessionId} state={state} models={models} post={post} locked={locked} expanded={initialTab === '模型'}/>}
           <div className="setting-caption">Hiro 全局配置</div>
+          {settings.levels.length > 1 && <>
+            <Row name="全局默认推理" note="保存当前思考强度，供新会话和切换模型时使用">
+              <button className="secondary" disabled={locked || settings.globalThinking === settings.thinking}
+                onClick={()=>set('globalThinking','')}>
+                {settings.globalThinking === settings.thinking ? '已保存' : '保存当前值'}
+              </button>
+            </Row>
+            <Row name="此模型默认推理" note={'优先于全局默认值' + (settings.globalThinking ? '（' + levelNames[settings.globalThinking] + '）' : '')}>
+              <select aria-label="此模型默认推理" disabled={locked} value={settings.modelThinking ?? ''}
+                onChange={e=>set('modelThinking',e.target.value)}>
+                <option value="">跟随全局</option>
+                <ThinkingOptions settings={settings}/>
+              </select>
+            </Row>
+          </>}
           <div className="panel-note">{settings.defaultModel ? '默认模型为 ' + settings.defaultModel : '未指定默认模型'}。更改后会影响终端和网页的新会话，启动参数优先。</div>
           {models.length ? <button className="secondary set-default" disabled={locked || !models.some(m => modelKey(m) === modelId) || isDefault} onClick={() => set('defaultModel', modelId)}>
             {isDefault && <Check size={15} />}{isDefault ? '已设为全局默认模型' : '设为全局默认模型'}
           </button> : <button className="secondary set-default" onClick={() => setTab('账号')}>登录或配置 API Key</button>}
+          {!!models.length && <ModelVisibility models={models} current={modelId} hidden={hidden} change={hiddenModels => update({hiddenModels})} />}
         </>}
         {tab === '上下文' && <>
           <div className="setting-caption">当前会话</div>

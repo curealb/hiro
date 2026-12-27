@@ -69,6 +69,11 @@ function App() {
         event.preventDefault()
         setPanel('settings')
       }
+      if (event.ctrlKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === 'p' &&
+          event.target instanceof Element && event.target.closest('[data-composer-input]')) {
+        event.preventDefault()
+        if (!locked) void post('model/cycle',{direction:event.shiftKey ? 'backward' : 'forward'})
+      }
       if (event.key === 'Escape') {
         if (narrow && show) setShow(false)
         else if (state?.dialog) void post('ui-response', { id: state.dialog.id, cancelled: true })
@@ -158,13 +163,14 @@ function App() {
     {panel === 'tasks' && <TasksPanel state={state} models={models ?? []} hidden={preferences.hidden} post={post} locked={locked} onChoose={onChoose} close={() => setPanel(undefined)} />}
     {panel === 'shortcuts' && <Shortcuts close={() => setPanel(undefined)} modifier={prefs.sendKey === 'modifier'} />}
     {panel === 'info' && <SessionInfo key={state.sessionId} state={state} name={name} post={post} locked={locked} close={() => setPanel(undefined)} />}
-    {panel === 'plugins' && <PluginsPanel state={state} models={preferences.visibleModels} post={post} locked={locked} onChoose={onChoose}
+    {(panel === 'plugins' || panel === 'rewind') && <PluginsPanel coding={panel === 'rewind'} state={state} models={preferences.visibleModels} post={post} locked={locked} onChoose={onChoose}
       close={() => setPanel(undefined)} insert={name => {
         setPanel(undefined)
         onChoose()
         editor.current?.insertCommand(name)
       }} />}
-    {panel === 'settings' && <SettingsPanel {...preferences} state={state} post={post} locked={locked} models={models ?? []}
+    {(panel === 'settings' || panel === 'model' || panel === 'compaction') &&
+      <SettingsPanel initialTab={{settings:'通用',model:'模型',compaction:'上下文'}[panel]} {...preferences} state={state} post={post} locked={locked} models={models ?? []}
       error={error || state.error || ''} close={() => setPanel(undefined)} />}
     {editing && <WorkspaceDialog change={editing} close={() => setEditing(undefined)} post={post} locked={locked} onChoose={onChoose} />}
     {analysisDialog && <Panel title="分析会话" className="analysis-dialog"

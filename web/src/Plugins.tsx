@@ -38,10 +38,11 @@ const notes = {
   mcp:'这里列出当前会话可用的 MCP 指令和工具。',
 }
 
-export function PluginsPanel({state, models, post, locked, close, insert, onChoose}: {
+export function PluginsPanel({state, models, post, locked, close, insert, onChoose, coding}: {
+  coding?: boolean
   state: Frame; models: Model[]; post: Post; locked: boolean; close: () => void; insert: (name: string) => void; onChoose: () => void
 }) {
-  const [tab, setTab] = useState<typeof tabs[number][0]>('all')
+  const [tab, setTab] = useState<typeof tabs[number][0]>(coding ? 'coding' : 'all')
   const [query, setQuery] = useState('')
   const {catalog, error} = useCatalog(state.pluginRevision)
   const needle = query.trim().toLowerCase()

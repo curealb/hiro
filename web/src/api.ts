@@ -42,6 +42,15 @@ export type Settings = {
   thinking: string
   levels: string[]
   defaultThinking?: string
+  globalThinking?: string
+  modelThinking?: string
+  steeringMode: 'all' | 'one-at-a-time'
+  followUpMode: 'all' | 'one-at-a-time'
+  transport: string
+  httpIdleTimeoutMs: number
+  cacheWarmingMode: string
+  blockImages: boolean
+  imageAutoResize: boolean
   maxOutputTokens?: number
   usage?: { tokens: number | null; contextWindow: number; percent: number | null }
   defaultModel?: string

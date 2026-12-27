@@ -18,6 +18,8 @@ export function Shortcuts({close, modifier}: {close: () => void; modifier: boole
   const keys = [
     ['新建会话','Ctrl / ⌘ + Shift + O'],
     ['打开设置','Ctrl / ⌘ + ,'],
+    ['输入框内切换到下一模型','Ctrl + P'],
+    ['输入框内切换到上一模型','Ctrl + Shift + P'],
     ['发送消息',modifier ? 'Ctrl / ⌘ + Enter' : 'Enter'],
     ['运行中引导',modifier ? 'Ctrl / ⌘ + Enter' : 'Enter'],
     ['任务结束后追加','Alt + Enter'],

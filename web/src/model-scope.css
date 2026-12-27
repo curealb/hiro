@@ -1,0 +1,9 @@
+.model-scope .visibility-heading button + button { margin-left: 0; }
+.model-scope summary { cursor: pointer; color: var(--blue); font-size: 13px; padding: 5px 0; }
+.model-scope .scope-selection, .scope-buttons { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+.model-scope .scope-selection { padding-bottom: 6px; color: var(--blue); }
+.model-scope .scope-selection span { margin-right: auto; color: var(--muted); }
+.model-scope .scope-selection button { padding: 4px; }
+.model-scope .scope-buttons button { font-size: 13px; padding: 7px 10px; }
+.model-scope .panel-note { margin: 8px 0; }
+.model-scope .visibility-list { max-height: 165px; }

@@ -183,14 +183,18 @@ func (a *app) changePlugin(w http.ResponseWriter, r *http.Request) {
 		case "tool":
 			return toggleTool(s, in.Name, in.Enabled)
 		case "reload":
-			if err := a.reload(ctx, s); err != nil {
-				return err
-			}
-			a.mu.Lock()
-			a.Notice, a.NoticeKind = "已重新加载插件", "success"
-			a.mu.Unlock()
-			return nil
+			return a.reloadPlugins(ctx, s)
 		}
 		return errors.New("unknown plugin action")
 	}))
+}
+
+func (a *app) reloadPlugins(ctx context.Context, s *coding.Session) error {
+	if err := a.reload(ctx, s); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.Notice, a.NoticeKind = "已重新加载插件", "success"
+	a.mu.Unlock()
+	return nil
 }

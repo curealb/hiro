@@ -1,6 +1,10 @@
-import { Blocks, Clock3, FileText, Info, Keyboard, Network, Puzzle, Settings, Sparkles } from 'lucide-react'
+import { Blocks, Brain, Clock3, Copy, FileText, History, Info, Keyboard, Network, Puzzle, Settings, Sparkles, Terminal } from 'lucide-react'
 
 const badges = {
+  builtin: [Terminal, '会话指令'],
+  model: [Brain, '模型'],
+  compaction: [Settings, '上下文'],
+  rewind: [History, '文件回滚'],
   plugin: [Puzzle, '插件'],
   skill: [Sparkles, '技能'],
   prompt: [FileText, '模板'],

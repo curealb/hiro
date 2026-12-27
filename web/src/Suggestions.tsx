@@ -8,10 +8,22 @@ import { useCatalog } from './Plugins'
 import { CommandChip, commandKind, type CommandKind } from './CommandChip'
 import type { MoreView } from './More'
 
-export type View = MoreView | 'plugins' | 'tasks'
+export type View = MoreView | 'plugins' | 'tasks' | 'model' | 'compaction' | 'rewind'
 const local: Record<string, string> = {
   settings:'打开设置', plugins:'管理插件和工具', tasks:'查看自动化任务',
   info:'会话详情与导出', shortcuts:'查看快捷键',
+  session:'查看会话详情', hotkeys:'查看快捷键',
+  model:'选择模型', thinking:'设置思考强度', compaction:'设置压缩策略', rewind:'查看文件回滚检查点',
+  'scoped-models':'设置参与轮换的模型',
+}
+const aliases: Partial<Record<string, View>> = {
+  session:'info', hotkeys:'shortcuts', thinking:'model',
+  'scoped-models':'model',
+}
+// These commands must be submitted, never executed by a completion click.
+const actions = {
+  compact:'压缩上下文，可附加摘要要求', plan:'进入计划模式，使用 /plan cancel 退出',
+  new:'新建会话', name:'设置当前会话名称', reload:'重新加载插件',
 }
 
 type Choice = {label: string; value?: string; description?: string; view?: View; reference?: Reference; kind?: CommandKind}
@@ -104,7 +116,7 @@ function useRemoteChoices(token:string, revision:number) {
   return result?.token === token && result.revision === revision ? result : undefined
 }
 
-export function useSuggestions(editor: LexicalEditor, revision: number, open: (view:View) => void, disabled: boolean,
+export function useSuggestions(editor: LexicalEditor, revision: number, open: (view:View, argument?:string) => void, disabled: boolean,
   sessions:Summary[], attach:(ref:Reference) => boolean) {
   const [token, setToken] = useState('')
   const [command, setCommand] = useState('')
@@ -136,7 +148,8 @@ export function useSuggestions(editor: LexicalEditor, revision: number, open: (v
     return () => document.removeEventListener('pointerdown',outside)
   },[editor,token])
 
-  const localView = (name:string) => Object.hasOwn(local,name) && !commands.some(c => c.name === name) ? name as View : undefined
+  const localView = (name:string) => Object.hasOwn(local,name) && !commands.some(c => c.name === name)
+    ? aliases[name] ?? name as View : undefined
   const needle = token.slice(1).toLowerCase()
   const choices: Choice[] = !token || disabled ? [] : mentions ? [
     ...sessions.filter(s => s.name.toLowerCase().includes(needle)).slice(0,6).map(({name,id}) => ({
@@ -144,20 +157,22 @@ export function useSuggestions(editor: LexicalEditor, revision: number, open: (v
     })),
     ...(result?.choices ?? []),
   ] : args ? result?.choices ?? [] : [
-    ...Object.entries(local).filter(([name]) => localView(name)).map(([name,description]) => ({label:'/'+name, description, view:name as View, kind:name as View})),
+    ...Object.entries(actions).filter(([name]) => !commands.some(c => c.name === name))
+      .map(([name,description]) => ({label:'/'+name,description,kind:'builtin' as const})),
+    ...Object.entries(local).filter(([name]) => localView(name)).map(([name,description]) => ({label:'/'+name, description, view:localView(name), kind:localView(name)})),
     ...commands.map(c => ({label:'/'+c.name, description:c.description, kind:commandKind(c)})),
   ].filter(c => c.label.slice(1).toLowerCase().startsWith(needle)).slice(0,80)
   const active = Math.min(index, choices.length-1)
   const selected = choices[active]
   const target = selected?.value ?? selected?.label
   const hint = !mentions && target?.startsWith(token) ? target.slice(token.length).trimEnd() : ''
-  const kind = current ? commandKind(current) : localView(command.slice(1))
+  const kind = current ? commandKind(current) : Object.hasOwn(actions,command.slice(1)) ? 'builtin' : localView(command.slice(1))
   const chip = kind ? {label:command, kind} : choices.length === 1 && selected?.kind && hint ? {label:selected.label, kind:selected.kind} : undefined
   const loading = !disabled && token.startsWith('/') && ((!catalog && !error) || (completeArgs && !result))
   const note = mentions ? !result ? '正在查找文件…' : result.error || (!choices.length ? '未找到匹配的文件或对话' : undefined)
     : token && !disabled ? result?.error || error : undefined
 
-  function choose(item: Choice) {
+  function choose(item: Choice, argument?:string) {
     if (item.reference && !attach(item.reference)) return
     editor.update(() => {
       if (item.reference) {
@@ -173,7 +188,7 @@ export function useSuggestions(editor: LexicalEditor, revision: number, open: (v
       if (!item.view) root.selectStart().insertText(item.value ?? item.label+' ')
     }, {discrete:true})
     if (item.reference || item.view) hide()
-    if (item.view) open(item.view)
+    if (item.view) open(item.view,argument)
     else editor.focus()
   }
   // A quick Tab may beat the response over a forwarded port.
@@ -207,9 +222,13 @@ export function useSuggestions(editor: LexicalEditor, revision: number, open: (v
     e.preventDefault()
   }
   function localCommand(message:string) {
-    const view = message.startsWith('/') && localView(message.slice(1).trim())
+    const parsed = /^\/(\S+)(?:\s+([\s\S]+))?$/.exec(message.trim())
+    if (!parsed) return false
+    const [,name,argument] = parsed
+    if (argument) return false
+    const view = localView(name)
     if (!view) return false
-    choose({label:message,view})
+    choose({label:message,view},argument)
     return true
   }
   return {onKeyDown, localCommand, token, hint, chip, activeId:selected ? 'suggestion-'+active : undefined, menu: !!(choices.length || note) &&

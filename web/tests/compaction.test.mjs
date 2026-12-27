@@ -116,6 +116,31 @@ for (const scenario of ['manual', 'cancelled', 'automatic']) {
   })
 }
 
+for (const [streamingBehavior, key] of [['steer','steeringMode'],['followUp','followUpMode']]) {
+  for (const mode of ['one-at-a-time','all']) {
+    test(`manual compaction respects ${key}=${mode} on the first request`, async t => {
+      const {request,wait,requests,finish} = await setup(t)
+      await request('settings',{key,value:mode})
+      assert.equal((await wait()).settings[key],mode)
+      await request('compact',{})
+      const {runId} = await wait(s => s.compaction?.tokens > 0)
+      const messages = ['first queued during compact','second queued during compact']
+      for (const message of messages) await request('prompt',{message,streamingBehavior,runId})
+      assert.equal(requests.length,3)
+      finish()
+      const done = await wait()
+      assert.equal(done.error,undefined)
+      assert.equal(done.queued,undefined)
+      assert.deepEqual(done.messages.filter(m => messages.includes(m.text)).map(m => m.text),messages)
+      const batches = requests.slice(3).map(({messages:history}) => {
+        const text = JSON.stringify(history.slice(history.findLastIndex(m => m.role === 'assistant')+1))
+        return messages.filter(message => text.includes(message))
+      })
+      assert.deepEqual(batches,mode === 'all' ? [messages] : messages.map(message => [message]))
+    })
+  }
+}
+
 test('browser prioritizes steering over a follow-up queued first during /compact', async t => {
   const {url,wait,requests,finish} = await setup(t)
   const browser = await chromium.launch({executablePath:process.env.CHROMIUM_BIN})
