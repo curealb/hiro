@@ -132,3 +132,22 @@ func (q *PendingMessageQueue) Messages() []AgentMessage {
 	}
 	return slices.Clone(q.messages)
 }
+
+// WithdrawQueuedUser removes only this particular user message. Once Drain
+// has claimed it, it is too late to return it to an editor, even if the
+// message_start event hasn't reached subscribers yet.
+func (a *Agent) WithdrawQueuedUser(user *UserMessage) bool {
+	return user != nil && (a.steeringQueue.withdraw(user) || a.followUpQueue.withdraw(user))
+}
+
+func (q *PendingMessageQueue) withdraw(user *UserMessage) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for i, msg := range q.messages {
+		if msg.User == user {
+			q.messages = slices.Delete(q.messages, i, i+1)
+			return true
+		}
+	}
+	return false
+}

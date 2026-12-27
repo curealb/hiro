@@ -79,6 +79,28 @@ func TestQueue_DrainEmptyReturnsNil(t *testing.T) {
 	}
 }
 
+func TestQueue_WithdrawAndDrainHaveOneOwner(t *testing.T) {
+	for _, mode := range []QueueMode{QueueModeAll, QueueModeOneAtATime} {
+		q := NewPendingMessageQueue(mode)
+		first, second := userMsg("same"), userMsg("same")
+		q.Enqueue(first)
+		q.Enqueue(second)
+		withdrawn := make(chan bool, 1)
+		go func() { withdrawn <- q.withdraw(first.User) }()
+		delivered := append(q.Drain(), q.Drain()...)
+		if <-withdrawn {
+			if len(delivered) != 1 || delivered[0].User != second.User {
+				t.Fatalf("mode %q: wrong messages left after withdrawal", mode)
+			}
+		} else if len(delivered) != 2 || delivered[0].User != first.User || delivered[1].User != second.User {
+			t.Fatalf("mode %q: drain lost a message or changed order", mode)
+		}
+		if q.withdraw(first.User) || q.withdraw(second.User) {
+			t.Fatalf("mode %q: withdrew a message twice", mode)
+		}
+	}
+}
+
 func TestQueue_Clear(t *testing.T) {
 	q := NewPendingMessageQueue(QueueModeAll)
 	q.Enqueue(userMsg("a"))

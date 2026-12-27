@@ -148,7 +148,7 @@ func TestWebFeedCursors(t *testing.T) {
 	var fast, slow cursor
 	a.observe(agent.MessageEndEvent{Message: agent.AgentMessage{User: &agent.UserMessage{Content: ai.UserText("hello")}}})
 	first, changed := a.snapshot(&fast)
-	if len(first.Messages) != 1 || first.Messages[0].Text != "hello" || first.Modified == 0 {
+	if first.TranscriptID == "" || len(first.Messages) != 1 || first.Messages[0].Text != "hello" || first.Modified == 0 {
 		t.Fatal(first)
 	}
 	a.observe(agent.MessageUpdateEvent{AssistantMessageEvent: ai.TextDeltaEvent{Delta: "你"}})
@@ -159,7 +159,7 @@ func TestWebFeedCursors(t *testing.T) {
 		t.Fatal("subscriber not woken")
 	}
 	live, _ := a.snapshot(&fast)
-	if live.From != 1 || len(live.Messages) != 0 || live.Partial.Text != "你好" {
+	if live.TranscriptID != first.TranscriptID || live.From != 1 || len(live.Messages) != 0 || live.Partial.Text != "你好" {
 		t.Fatal(live)
 	}
 	a.observe(agent.MessageEndEvent{Message: agent.AgentMessage{Assistant: &agent.AssistantMessage{Content: []ai.AssistantContentBlock{
@@ -181,9 +181,39 @@ func TestWebFeedCursors(t *testing.T) {
 	a.reset([]message{{Role: "user", Text: "new"}})
 	for _, c := range []*cursor{&fast, &slow} {
 		f, _ := a.snapshot(c)
-		if f.From != 0 || len(f.Messages) != 1 || f.Messages[0].Text != "new" || f.Modified != 0 {
+		if f.TranscriptID == first.TranscriptID || f.From != 0 || len(f.Messages) != 1 || f.Messages[0].Text != "new" || f.Modified != 0 {
 			t.Fatal(f)
 		}
+	}
+}
+
+func TestWithdrawalAfterAbandonedTab(t *testing.T) {
+	a := testApp(t)
+	a.SessionID = "session"
+	a.queued = []queuedInput{{
+		queueItem: queueItem{ID: "draft", Paused: true},
+		draft:     promptInput{Message: "still recoverable"},
+		reader:    "closed-tab", receipt: "old-receipt", claimedUntil: time.Now().Add(-time.Second),
+	}}
+	withdraw := func(body string, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "/api/queue/withdraw", strings.NewReader(body))
+		r.Header.Set("X-Hiro-Session", a.SessionID)
+		w := httptest.NewRecorder()
+		a.withdraw(w, r)
+		if w.Code != want {
+			t.Fatalf("withdrawal returned %d, want %d", w.Code, want)
+		}
+		return w
+	}
+	reply := withdraw(`{"id":"draft","reader":"new-tab"}`, http.StatusOK)
+	var draft struct{ Message, Receipt string }
+	if err := json.Unmarshal(reply.Body.Bytes(), &draft); err != nil || draft.Message != "still recoverable" || draft.Receipt == "" {
+		t.Fatalf("draft not restored: %v", err)
+	}
+	withdraw(`{"id":"draft","receipt":"old-receipt"}`, http.StatusConflict)
+	if len(a.queued) != 1 || !a.queued[0].Paused || a.queued[0].receipt != draft.Receipt {
+		t.Fatal("late acknowledgement changed the recovered draft")
 	}
 }
 

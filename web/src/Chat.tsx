@@ -269,6 +269,12 @@ export function Chat({ messages, tools, agents, team, partial, busy, waiting, sh
         {start > 0 && <button className="earlier" onClick={showEarlier}>加载更早的消息</button>}
         {rows.map((m, i) => {
           if (m.role === 'tool') return null
+          if (m.role === 'compactionSummary' || m.role === 'branchSummary') return <details key={start + i} className="context-summary">
+            <summary>{m.role === 'branchSummary' ? '分支摘要' : '上下文压缩摘要'}
+              {!!m.before && <span>压缩前 {m.before.toLocaleString()} tokens{m.after ? ' · 压缩后约 ' + m.after.toLocaleString() : ''}</span>}
+            </summary>
+            {m.text && <Body text={m.text} />}
+          </details>
           if (m.role === 'user') return <div key={start + i} className={css.userRow}>
             <div className={css.userStack}>
               <UserMessageBubble>

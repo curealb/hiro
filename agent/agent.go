@@ -1282,6 +1282,7 @@ type PromptRun struct {
 	prompts          []AgentMessage
 	started          bool
 	prepared         bool
+	steeringDrained  bool
 	// failed is set when a listener failure ended the run while agent_start was dispatched; the run is over, as in Pi, where the failure unwinds runAgentLoop before turn_start.
 	failed   bool
 	startErr error
@@ -1335,7 +1336,7 @@ func (r *PromptRun) Run() ([]AgentMessage, error) {
 	if r.failed {
 		return r.agent.messages, nil
 	}
-	cfg := r.agent.createLoopConfig(false)
+	cfg := r.agent.createLoopConfig(r.steeringDrained)
 	cfg.agentStarted = true
 	return r.agent.runLoop(r.ctx, cfg, r.prompts)
 }
@@ -1362,6 +1363,32 @@ func (a *Agent) BeginSendMessages(ctx context.Context, messages []AgentMessage) 
 		return nil, err
 	}
 	return &PromptRun{agent: a, ctx: a.Signal(), messages: messages, suppliedMessages: true}, nil
+}
+
+// QueuedBatch contains one turn's input. Keep the source with the messages so
+// starting a run from a steering batch cannot poll the same queue twice.
+type QueuedBatch struct {
+	Messages []AgentMessage
+	steering bool
+}
+
+// DrainQueuedMessages claims the same batch that PeekQueuedMessages previews.
+func (a *Agent) DrainQueuedMessages() QueuedBatch {
+	if steered := a.steeringQueue.Drain(); len(steered) > 0 {
+		return QueuedBatch{Messages: steered, steering: true}
+	}
+	return QueuedBatch{Messages: a.followUpQueue.Drain()}
+}
+
+// BeginQueuedMessages starts a prepared run with the claimed messages and any
+// pending next-turn messages. The owner calls Run once as for BeginSendMessages.
+func (a *Agent) BeginQueuedMessages(ctx context.Context, batch QueuedBatch, nextTurn []AgentMessage) (*PromptRun, error) {
+	run, err := a.BeginSendMessages(ctx, append(batch.Messages, nextTurn...))
+	if err != nil {
+		return nil, err
+	}
+	run.steeringDrained = batch.steering
+	return run, nil
 }
 
 func (a *Agent) prepareContent(ctx context.Context, content []ai.UserContentBlock) ([]AgentMessage, error) {
@@ -1418,12 +1445,8 @@ func (a *Agent) ContinueMessages(ctx context.Context) ([]AgentMessage, error) {
 		return a.messages, ErrNoMessagesToContinue
 	}
 	if lastMsg.Assistant != nil {
-		// Upstream: drain steering first, then follow-ups.
-		if steered := a.steeringQueue.Drain(); len(steered) > 0 {
-			return a.runPromptMessages(ctx, steered, a.createLoopConfig(true))
-		}
-		if followUps := a.followUpQueue.Drain(); len(followUps) > 0 {
-			return a.runPromptMessages(ctx, followUps, a.createLoopConfig(false))
+		if batch := a.DrainQueuedMessages(); len(batch.Messages) > 0 {
+			return a.runPromptMessages(ctx, batch.Messages, a.createLoopConfig(batch.steering))
 		}
 		return a.messages, fmt.Errorf("Cannot continue from message role: assistant")
 	}

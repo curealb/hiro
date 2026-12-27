@@ -411,7 +411,9 @@ export function Analysis({state, locked, global}: {state: Frame; locked: boolean
   }
   const disabled = locked || !!pending
   const active = data?.active
-  const stop = () => request('abort', undefined, {}, state.sessionId).catch(e => setError(e.message))
+  const stop = () => {
+    if (busy && state.runId) void request('abort', undefined, {runId:state.runId}, state.sessionId).catch(e => setError(e.message))
+  }
   return <div className={global ? 'analysis-settings' : 'analysis'}>
     {data?.defaultsInvalid && <div className="error" role="alert">分析默认配置无效。{global
       ? '当前显示内置默认值，保存后才会替换原配置。'

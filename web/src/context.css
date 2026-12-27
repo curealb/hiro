@@ -1,0 +1,13 @@
+.context-summary, .context-stats, .compact-form {
+  color: var(--soft); font-size: 13px; border-top: 1px solid var(--rule); padding-top: 12px;
+}
+:is(.context-summary, .context-stats, .compact-form) summary { color: var(--ink); cursor: pointer; font-weight: 500; }
+:is(.context-summary, .context-stats) summary span { color: var(--soft); font-size: 12px; margin-left: 8px; font-weight: 400; }
+.context-summary .markdown { padding: 14px 0 0 12px; overflow-wrap: anywhere; }
+.context-stats .session-details, .compact-form .field { margin: 14px 0 10px; }
+.context-model, .compact-action { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.context-model { border-top: 1px solid var(--rule); padding: 6px 0; overflow-wrap: anywhere; }
+.context-stats p { margin: 6px 0 0; font-size: 12px; }
+.compact-form textarea { resize: vertical; min-height: 60px; }
+.compact-progress button { margin-left: auto; flex: none; color: var(--blue); padding: 6px; }
+.compact-progress button:hover { background: var(--hover); }

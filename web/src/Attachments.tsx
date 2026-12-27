@@ -42,6 +42,15 @@ export function useAttachments(sending: boolean) {
     setReferences([...references, ref])
     return true
   }
+  function restore(uploads:{name:string;data:string}[], refs:Omit<Reference,'name'>[]) {
+    setFiles(uploads.map(({name,data}) => {
+      const bytes = Uint8Array.from(atob(data), ch => ch.charCodeAt(0))
+      const ext = /\.(png|gif|jpe?g|webp|bmp)$/i.exec(name)?.[1].toLowerCase()
+      return new File([bytes],name,{type:ext ? 'image/'+(ext === 'jpg' ? 'jpeg' : ext) : 'text/plain'})
+    }))
+    setReferences(refs.map(r => ({...r, name:r.value})))
+    setError('')
+  }
   function clear() { setFiles([]); setReferences([]); setError('') }
   const button = <>
     <input ref={picker} type="file" aria-label="选择附件" hidden multiple onChange={e => {
@@ -71,7 +80,7 @@ export function useAttachments(sending: boolean) {
       <button className="icon" aria-label="关闭附件提示" onClick={() => setError('')}><X size={14} /></button></div>}
   </>
   return {
-    count, clear, drag, setDrag, button, preview, add, addReference, setError,
+    count, clear, restore, drag, setDrag, button, preview, add, addReference, setError,
     references: references.map(({kind,value}) => ({kind,value})),
     hasImage:files.some(isImage), read: () => Promise.all(files.map(upload)),
   }

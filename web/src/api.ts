@@ -17,7 +17,9 @@ type TeamTask = {
 }
 export type TeamState = {currentAgentIds?: string[]; messages: TeamMessage[]; tasks: TeamTask[]; unread: number}
 export type Message = {
-  role: 'user' | 'assistant' | 'tool'
+  role: 'user' | 'assistant' | 'tool' | 'compactionSummary' | 'branchSummary'
+  before?: number
+  after?: number
   text?: string
   attached?: string
   thinking?: string
@@ -47,7 +49,11 @@ export type Settings = {
   autoCompact: boolean
   strategy: string
 }
+export type QueuedInput = { id:string; mode:'steer'|'followUp'; text:string; files?:number; paused?:boolean }
 export type Frame = {
+  compaction?: {id: string; reason: string; seconds: number; tokens: number; cancelling?: boolean}
+  runId?: string
+  queued?: QueuedInput[]
   mode: 'standard' | 'plan'
   permission: 'readonly' | 'ask' | 'workspace' | 'full'
   taskRevision: number
@@ -57,6 +63,7 @@ export type Frame = {
   settings: Settings
   workspaces: Workspace[]
   sessionId: string
+  transcriptId: string
   name: string
   cwd: string
   model: Model
@@ -87,16 +94,17 @@ window.addEventListener('hashchange', () => {
 
 class AccessError extends Error {}
 
-export async function request(path: string, signal?: AbortSignal, data?: unknown, session?: string) {
+export async function request(path: string, signal?: AbortSignal, data?: unknown, session?: string, transcript?: string) {
   const response = await fetch('/api/' + path, {
     signal,
     method: data === undefined ? 'GET' : 'POST',
     headers: {
       ...(token ? { Authorization: 'Bearer ' + token } : { 'X-Hiro-Web': '1' }),
-      'Content-Type': 'application/json',
+      'Content-Type': data instanceof Blob ? 'application/octet-stream' : 'application/json',
       'X-Hiro-Session': session ?? '',
+      ...(transcript ? { 'X-Hiro-Transcript': transcript } : {}),
     },
-    body: JSON.stringify(data),
+    body: data instanceof Blob ? data : JSON.stringify(data),
   })
   if (!response.ok) {
     if (response.status === 401) throw new AccessError()
@@ -232,7 +240,7 @@ export function useHiro() {
   async function post(path: string, data: unknown = {}) {
     setError('')
     try {
-      await request(path, undefined, data, state?.sessionId)
+      await request(path, undefined, data, state?.sessionId, state?.transcriptId)
       return true
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))

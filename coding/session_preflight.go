@@ -17,6 +17,7 @@ type PreparedPrompt struct {
 	session      *Session
 	sessionID    string
 	content      []ai.UserContentBlock
+	queued       *agent.QueuedBatch
 	messages     []extension.CustomMessageRef
 	systemPrompt *string
 	// nextTurn holds the pending nextTurn messages the preparation took for the run. A nextTurn message queued after that waits for the next run.
@@ -151,7 +152,13 @@ func (s *Session) BeginPreparedPrompt(ctx context.Context, start *RunStart, p *P
 	runCtx, cancel := context.WithCancel(ctx)
 	s.pendingBashMu.Lock()
 	s.runState.active.Store(true)
-	run, err := s.agent.BeginSendMessages(runCtx, p.startingMessages())
+	var run *agent.PromptRun
+	var err error
+	if p.queued != nil {
+		run, err = s.agent.BeginQueuedMessages(runCtx, *p.queued, p.nextTurn)
+	} else {
+		run, err = s.agent.BeginSendMessages(runCtx, p.startingMessages())
+	}
 	if err != nil {
 		s.pendingBashMu.Unlock()
 		cancel()

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Download, Info, Keyboard, LayoutGrid, Settings } from 'lucide-react'
-import type { Frame, Post } from './api'
+import { type Frame, type Post } from './api'
 import { Panel, Popup } from './Panel'
+import { ContextControls } from './Context'
 
 export type MoreView = 'info' | 'shortcuts' | 'settings'
 
@@ -18,6 +19,9 @@ export function Shortcuts({close, modifier}: {close: () => void; modifier: boole
     ['新建会话','Ctrl / ⌘ + Shift + O'],
     ['打开设置','Ctrl / ⌘ + ,'],
     ['发送消息',modifier ? 'Ctrl / ⌘ + Enter' : 'Enter'],
+    ['运行中引导',modifier ? 'Ctrl / ⌘ + Enter' : 'Enter'],
+    ['任务结束后追加','Alt + Enter'],
+    ['撤回最后一条排队消息','Alt + ↑'],
     ['插入换行','Shift + Enter'],
     ['切换补全候选','↑ / ↓'],
     ['补全指令、参数或引用','Tab'],
@@ -25,7 +29,7 @@ export function Shortcuts({close, modifier}: {close: () => void; modifier: boole
   ]
   return <Panel title="快捷键" close={close}>
     <div className="panel-form shortcuts">
-      {keys.map(([name,key]) => <div key={key}><span>{name}</span><kbd>{key}</kbd></div>)}
+      {keys.map(([name,key]) => <div key={name}><span>{name}</span><kbd>{key}</kbd></div>)}
     </div>
   </Panel>
 }
@@ -33,13 +37,17 @@ export function Shortcuts({close, modifier}: {close: () => void; modifier: boole
 function exportMarkdown(state: Frame, title: string) {
   const lines = ['# ' + title]
   for (const m of state.messages) {
-    if (!m.text || m.role === 'tool') continue
+    if (!m.text || (m.role !== 'user' && m.role !== 'assistant')) continue
     lines.push(m.role === 'user' ? '## 我' : '## hiro', m.text)
   }
   const object = new Blob([lines.join('\n\n') + '\n'], {type:'text/markdown;charset=utf-8'})
+  download(object, title, 'md')
+}
+
+function download(object: Blob, title: string, extension: string) {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(object)
-  link.download = (title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 64) || 'hiro') + '.md'
+  link.download = (title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 64) || 'hiro') + '.' + extension
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
@@ -68,6 +76,7 @@ export function SessionInfo({state, name, locked, close, post}: {
         {usage && <><dt>上下文</dt><dd>{usage.tokens?.toLocaleString() ?? '待估算'} / {usage.contextWindow.toLocaleString()} tokens</dd></>}
         <dt>会话 ID</dt><dd>{state.sessionId}</dd>
       </dl>
+      <ContextControls state={state} locked={locked} close={close} />
       <div className="panel-note">导出当前会话中的提问和回复正文，不包含思考过程和工具详情。</div>
       <div className="panel-buttons">
         <button type="button" className="primary" disabled={!messages.length || !!state.busy}

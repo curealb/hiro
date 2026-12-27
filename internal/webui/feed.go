@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"maps"
 	"slices"
@@ -24,6 +25,8 @@ type message struct {
 	Error    string  `json:"error,omitempty"`
 	Aborted  bool    `json:"aborted,omitempty"`
 	Tokens   int     `json:"tokens,omitempty"`
+	Before   int     `json:"before,omitempty"`
+	After    int     `json:"after,omitempty"`
 }
 
 type call struct {
@@ -78,6 +81,15 @@ func display(m agent.AgentMessage) message {
 	case m.ToolResult != nil:
 		v := m.ToolResult
 		return message{Role: "tool", Result: &result{ID: v.ToolCallID, Name: v.ToolName, Output: v.Text(), Failed: v.IsError, Duration: v.DurationMs}}
+	case m.Role() == agent.RoleCompactionSummary || m.Role() == agent.RoleBranchSummary:
+		// Only the public summary survives rebind. Other custom message
+		// fields can hold private hook details or hidden system text.
+		summary, _ := m.Custom["summary"].(string)
+		before, _ := m.Custom["tokensBefore"].(int)
+		if n, ok := m.Custom["tokensBefore"].(float64); ok {
+			before = int(n)
+		}
+		return message{Role: m.Role(), Text: summary, Before: before}
 	}
 	return message{}
 }
@@ -102,9 +114,11 @@ type status struct {
 	Settings        sessionSettings `json:"settings"`
 	Workspaces      []workspace     `json:"workspaces"`
 	SessionID       string          `json:"sessionId"`
+	TranscriptID    string          `json:"transcriptId"`
 	CWD             string          `json:"cwd"`
 	Name            string          `json:"name"`
 	Model           model           `json:"model"`
+	RunID           string          `json:"runId,omitempty"`
 	Busy            string          `json:"busy"`
 	Modified        int64           `json:"modified,omitempty"`
 	Error           string          `json:"error,omitempty"`
@@ -118,30 +132,34 @@ type status struct {
 type feed struct {
 	status
 	changed          chan struct{}
-	generation       uint64
 	agentRevision    uint64
 	codingAgents     []runner.MemberInfo
 	codingTeam       *runner.TeamState
 	analysisTeam     *runner.TeamSnapshot
 	analysisRevision uint64
 	history          []message
+	queued           []queuedInput
 	text, thinking   strings.Builder
 	tools            map[string]result
+	compaction       *compactionProgress
+	compactAborted   bool
 }
 
 type cursor struct {
 	analysisRevision uint64
-	generation       uint64
+	transcriptID     string
 	agentRevision    uint64
 	count            int
 }
 
 type frame struct {
+	Compaction   *compactionProgress  `json:"compaction,omitempty"`
 	CodingTeam   *runner.TeamState    `json:"codingTeam,omitempty"`
 	AnalysisTeam *runner.TeamSnapshot `json:"analysisTeam,omitempty"`
 	status
 	From         int                 `json:"from"`
 	Messages     []message           `json:"messages"`
+	Queued       []queueItem         `json:"queued,omitempty"`
 	Partial      *message            `json:"partial,omitempty"`
 	Tools        map[string]result   `json:"tools,omitempty"`
 	Dialog       *dialog             `json:"dialog,omitempty"`
@@ -151,10 +169,19 @@ type frame struct {
 func (a *app) snapshot(c *cursor) (frame, <-chan struct{}) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if c.generation != a.generation {
-		c.generation, c.count = a.generation, 0
+	if c.transcriptID != a.TranscriptID {
+		c.transcriptID, c.count = a.TranscriptID, 0
 	}
 	update := frame{status: a.status, From: c.count, Messages: slices.Clone(a.history[c.count:]), Tools: maps.Clone(a.tools)}
+	if a.compaction != nil {
+		progress := *a.compaction
+		progress.Seconds = int(time.Since(progress.started).Seconds())
+		progress.Tokens = a.session.CompactionStreamedTokens()
+		update.Compaction = &progress
+	}
+	for _, q := range a.queued {
+		update.Queued = append(update.Queued, q.queueItem)
+	}
 	// Child answers can be large. Send a replacement snapshot only when
 	// one changed, including an explicit empty array on session changes.
 	if c.agentRevision != a.agentRevision {
@@ -181,12 +208,21 @@ func (f *feed) signal() {
 	f.changed = make(chan struct{})
 }
 
+// A branch change can replace the whole transcript without changing session ID.
+// Ordinary appends keep the same ID so incremental updates and drafts survive.
+func (f *feed) replaceHistory(history []message) {
+	f.TranscriptID = rand.Text()
+	f.history = history
+}
+
 func (f *feed) reset(history []message) {
-	f.generation++
+	f.replaceHistory(history)
+	f.compaction, f.compactAborted = nil, false
 	f.setCodingAgents(nil)
 	f.setAnalysisTeam(runner.TeamSnapshot{})
 	f.Modified = 0
-	f.history = history
+	f.queued = nil
+	f.RunID = ""
 	f.tools = make(map[string]result)
 	f.text.Reset()
 	f.thinking.Reset()
@@ -217,6 +253,16 @@ func (f *feed) setCodingAgents(members []runner.MemberInfo) {
 
 func (f *feed) observe(ev agent.AgentEvent) {
 	switch e := ev.(type) {
+	case agent.MessageStartEvent:
+		if e.Message.User == nil || len(f.queued) == 0 {
+			return
+		}
+		for i, q := range f.queued {
+			if q.user == e.Message.Identity() {
+				f.queued = slices.Delete(f.queued, i, i+1)
+				break
+			}
+		}
 	case agent.MessageUpdateEvent:
 		switch d := e.AssistantMessageEvent.(type) {
 		case ai.TextDeltaEvent:
@@ -249,6 +295,20 @@ func (f *feed) observe(ev agent.AgentEvent) {
 		clear(f.tools)
 		f.text.Reset()
 		f.thinking.Reset()
+	case agent.CompactionStartEvent:
+		f.compaction = &compactionProgress{ID: rand.Text(), Reason: e.Reason, started: time.Now()}
+		f.compactAborted = false
+	case agent.CompactionEndEvent:
+		f.compaction, f.compactAborted = nil, e.Aborted
+		switch {
+		case e.Aborted:
+			f.Notice, f.NoticeKind = "已取消上下文压缩", "info"
+		case e.HasResult:
+			f.history = append(f.history, message{Role: agent.RoleCompactionSummary, Text: e.Summary, Before: e.TokensBefore, After: e.EstimatedTokensAfter})
+			f.Modified = time.Now().UnixMilli()
+		case e.ErrorMessage != "":
+			f.Error = e.ErrorMessage
+		}
 	case agent.AutoRetryStartEvent:
 		f.Notice, f.NoticeKind = e.ErrorMessage, "warning"
 	case agent.AutoRetryEndEvent:

@@ -228,3 +228,52 @@
   opacity: 0.4;
   cursor: default;
 }
+
+.queue {
+  width: 100%;
+  max-width: var(--dsh-composer-card-max-width);
+  max-height: min(140px, 18dvh);
+  overflow: auto;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.queue > div, .queue button, .actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.queue > div {
+  padding: 2px 10px;
+}
+
+.queue strong, .queue small { color: var(--dsw-alias-label-caption); }
+.queue span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.actions { flex: none; margin-right: 6px; }
+.actions button, .queue button {
+  cursor: pointer;
+  border: 0;
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 13px;
+  color: inherit;
+  background: transparent;
+}
+.actions button { background: var(--dsw-alias-border-l2); }
+.actions button:disabled, .queue button:disabled { opacity: .55; cursor: default; }
+.actions button:hover:enabled, .queue button:hover:enabled {
+  background: var(--dsw-alias-button-info-fill);
+  color: var(--dsw-alias-label-on-color);
+}
+
+@container (max-width: 475px) {
+  .actions + :global(.model-controls) { display: none; }
+}

@@ -158,7 +158,7 @@ func TestAnalysisAbort(t *testing.T) {
 			t.Fatal("no confirmation")
 		}
 	}
-	if err := a.stop(session.ID()); err != nil {
+	if err := a.stop(session.ID(), ""); err != nil {
 		t.Fatal(err)
 	}
 	if w := <-done; w.Code != http.StatusBadRequest {

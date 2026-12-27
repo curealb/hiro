@@ -4,20 +4,31 @@ import { useEffect, useImperativeHandle, type Ref, useLayoutEffect, useRef, useS
 import { $getRoot, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, createEditor, KEY_ENTER_COMMAND } from 'lexical'
 import { createEmptyHistoryState, registerHistory } from '@lexical/history'
 import { registerPlainText } from '@lexical/plain-text'
-import { ArrowUp, Square } from 'lucide-react'
+import { ArrowUp, Square, Undo2 } from 'lucide-react'
 import { useSuggestions, type View } from '../Suggestions'
 import { CommandChip } from '../CommandChip'
 import { useAttachments } from '../Attachments'
 import { ModelControls, PermissionPicker } from '../Controls'
-import type { Frame, Model, Post, Summary } from '../api'
+import { request, type Frame, type Model, type Post, type QueuedInput, type Summary } from '../api'
 import { ComposerContentEditable } from './ComposerContentEditable'
 import css from './InputBar.module.css'
 
-export type DraftActions = { insertCommand: (name: string) => void }
+export type DraftActions = { insertDraft:(text:string)=>void; insertCommand: (name: string) => void }
 
-type Props = Pick<Frame,'mode' | 'permission' | 'settings' | 'pluginRevision'> & {
+// Keep a retrying tab identifiable after a reload without storing the draft.
+function withdrawalReader() {
+  const key = 'hiro-withdrawal-reader'
+  let id = sessionStorage.getItem(key)
+  if (!id) {
+    id = crypto.getRandomValues(new Uint32Array(4)).join('-')
+    sessionStorage.setItem(key,id)
+  }
+  return id
+}
+
+type Props = Pick<Frame,'runId' | 'sessionId' | 'transcriptId' | 'queued' | 'mode' | 'permission' | 'settings' | 'pluginRevision'> & {
   ref?: Ref<DraftActions>
-  open: (view: View) => void
+  open: (view: View, argument?: string) => void
   modifierSend: boolean
   hero: boolean
   model: Model
@@ -30,43 +41,61 @@ type Props = Pick<Frame,'mode' | 'permission' | 'settings' | 'pluginRevision'> &
   blocked: boolean
 }
 
-export function InputBar({ ref, sessions, settings, open, pluginRevision, mode, permission, hero, modifierSend, model, models, hasModels, busy, connected, post, blocked }: Props) {
+export function InputBar({ ref, sessionId, transcriptId, runId, queued = [], sessions, settings, open, pluginRevision, mode, permission, hero, modifierSend, model, models, hasModels, busy, connected, post, blocked }: Props) {
   const [editor] = useState(() => createEditor({ namespace: 'hiro', onError: error => { throw error } }))
   const [draft, setDraft] = useState<'empty' | 'command' | 'prompt'>('empty')
   const [sending, setSending] = useState(false)
   const files = useAttachments(sending)
   const pending = useRef(false)
-  const submit = useRef(() => {})
+  const activeTranscript = useRef('')
+  const [restored, setRestored] = useState<Record<string,string>>({})
+  useLayoutEffect(() => {
+    activeTranscript.current = transcriptId
+    return () => { activeTranscript.current = '' }
+  }, [transcriptId])
+  const submit = useRef<(mode:QueuedInput['mode']) => void>(() => {})
   const prompt = busy === 'prompt'
-  const disabled = !connected || !!busy || sending || blocked
+  const queueing = !!runId && (prompt || busy === 'compact')
+  const locked = !connected || !!busy || sending || blocked
+  const disabled = !connected || sending || (!queueing && (!!busy || blocked))
   const suggestions = useSuggestions(editor, pluginRevision, open, disabled, sessions, files.addReference)
-  const conflict = files.count && draft === 'command' ? '请将附件和斜杠指令分开发送'
+  const conflict = queueing && (draft === 'command') ? '指令请等本轮结束后再发送'
+    : files.count && draft === 'command' ? '请将附件和斜杠指令分开发送'
     : files.hasImage && !model.images ? '当前模型不支持图片，请切换模型或移除图片' : ''
   const canSend = !disabled && !conflict && (draft === 'command' || ((draft === 'prompt' || files.count > 0) && hasModels))
-  const placeholder = (hero ? '描述你想要构建的内容' : '给 hiro 发消息') + '，/ 调用指令，@ 文件或对话'
+  const placeholder = queueing ? '发送消息引导当前任务，或追加到任务结束后'
+    : (hero ? '描述你想要构建的内容' : '给 hiro 发消息') + '，/ 调用指令，@ 文件或对话'
 
   useLayoutEffect(() => {
     const plain = registerPlainText(editor)
     const history = registerHistory(editor, createEmptyHistoryState(), 300)
     const changed = editor.registerUpdateListener(({ editorState }) => {
-      const text = editorState.read(() => $getRoot().getTextContent())
-      setDraft(text.startsWith('/') ? 'command' : text.trim() ? 'prompt' : 'empty')
+      const text = editorState.read(() => $getRoot().getTextContent()).trim()
+      setDraft(text.startsWith('/') ? 'command' : text ? 'prompt' : 'empty')
     })
     const enter = editor.registerCommand(KEY_ENTER_COMMAND, event => {
       if (!event || event.shiftKey || event.isComposing || editor.isComposing() || event.keyCode === 229) return false
-      if (modifierSend && !event.ctrlKey && !event.metaKey) return false
+      if (modifierSend && !(queueing && event.altKey) && !event.ctrlKey && !event.metaKey) return false
       event.preventDefault()
-      if (!event.repeat) submit.current()
+      if (!event.repeat) submit.current(queueing && event.altKey ? 'followUp' : 'steer')
       return true
     }, COMMAND_PRIORITY_HIGH)
     return () => { enter(); changed(); history(); plain() }
-  }, [editor, modifierSend])
+  }, [editor, modifierSend, queueing])
 
   useEffect(() => {
     if (matchMedia('(pointer: fine)').matches) editor.focus()
   }, [editor])
 
   useImperativeHandle(ref, () => ({
+    insertDraft(text) {
+      editor.update(() => {
+        const root = $getRoot()
+        root.selectStart().insertText(text + (root.getTextContent() ? '\n\n' : ''))
+        root.selectEnd()
+      }, {discrete:true})
+      requestAnimationFrame(() => editor.focus())
+    },
     insertCommand(name) {
       editor.update(() => {
         $getRoot().selectStart().insertText('/' + name + ' ')
@@ -76,15 +105,16 @@ export function InputBar({ ref, sessions, settings, open, pluginRevision, mode, 
     },
   }), [editor])
 
-  async function send() {
+  async function send(streamingBehavior:QueuedInput['mode'] = 'steer') {
     if (!canSend || pending.current) return
     const message = editor.getEditorState().read(() => $getRoot().getTextContent())
     if (!message.trim() && !files.count) return
-    if (suggestions.localCommand(message)) return
+    if (suggestions.localCommand(message.trimStart())) return
     pending.current = true
     setSending(true)
     try {
-      if (await post('prompt', { message, attachments: await files.read(), references: files.references })) {
+      const delivery = queueing ? {streamingBehavior, runId} : {}
+      if (await post('prompt', { ...delivery, message, attachments: await files.read(), references: files.references })) {
         editor.update(() => $getRoot().clear(), { discrete: true })
         editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined)
         files.clear()
@@ -99,8 +129,67 @@ export function InputBar({ ref, sessions, settings, open, pluginRevision, mode, 
   }
   useLayoutEffect(() => { submit.current = send })
 
+  async function withdraw(item:QueuedInput) {
+    if (!connected || pending.current) return
+    let receipt = restored[item.id]
+    if (!receipt && item.files && files.count) {
+      files.setError('请先处理输入框中的附件，再撤回带附件的消息')
+      return
+    }
+    pending.current = true
+    setSending(true)
+    try {
+      if (!receipt) {
+        const reply = await request('queue/withdraw', undefined, {id:item.id,reader:withdrawalReader()}, sessionId)
+        const draft = await reply.json()
+        if (activeTranscript.current !== transcriptId) return
+        if (item.files) files.restore(draft.attachments ?? [], draft.references ?? [])
+        if (draft.message) editor.update(() => {
+          const root = $getRoot()
+          const current = root.getTextContent()
+          root.selectStart().insertRawText(draft.message + (current ? '\n\n' : ''))
+          root.selectEnd()
+        }, {discrete: true})
+        receipt = draft.receipt
+      }
+      await request('queue/withdraw', undefined, {id:item.id,receipt}, sessionId)
+      if (restored[item.id]) setRestored(current => {
+        const next = {...current}
+        delete next[item.id]
+        return next
+      })
+      files.setError('')
+    } catch (err) {
+      if (receipt) {
+        // A failed acknowledgement must not insert the same contents again.
+        setRestored(current => ({...current, [item.id]:receipt}))
+        files.setError('已取回草稿。若消息仍在队列中，请再次确认取回。')
+      } else {
+        files.setError(err instanceof TypeError ? '连接中断，请核对队列并重试撤回。' : String(err))
+      }
+    } finally {
+      pending.current = false
+      setSending(false)
+      requestAnimationFrame(() => editor.focus())
+    }
+  }
+
   return <div className={css.root + (hero ? ' ' + css.hero : '')}>
-    <div className={css.card} data-dragging={files.drag} onKeyDownCapture={suggestions.onKeyDown}
+    {queued.length > 0 && <div className={css.queue} role="list" aria-label="待处理消息">
+      {queued.map(item => <div key={item.id} role="listitem">
+        <strong>{item.paused ? '未发送' : item.mode === 'steer' ? '引导' : '追加'}</strong>
+        <span title={item.text}>{item.text || '附件消息'}</span>
+        {item.files ? <small>{item.files} 个附件</small> : null}
+        <button type="button" disabled={!connected || sending} title="撤回到输入框"
+          onClick={() => withdraw(item)}><Undo2 size={14} />{restored[item.id] ? '确认取回' : '撤回'}</button>
+      </div>)}
+    </div>}
+    <div className={css.card} data-dragging={files.drag} onKeyDownCapture={e => {
+      if (e.altKey && e.key === 'ArrowUp' && queued.length && !e.nativeEvent.isComposing) {
+        e.preventDefault()
+        if (!e.repeat) void withdraw(queued[queued.length-1])
+      } else suggestions.onKeyDown(e)
+    }}
       onPasteCapture={e => {
         if (e.clipboardData.files.length) {
           e.preventDefault()
@@ -141,15 +230,19 @@ export function InputBar({ ref, sessions, settings, open, pluginRevision, mode, 
       <div className={css.row}>
         <div className={css.tools}>
           {files.button}
-          <PermissionPicker mode={mode} permission={permission} locked={disabled} post={post} />
+          <PermissionPicker mode={mode} permission={permission} locked={locked} post={post} />
         </div>
         <div className={css.trailing}>
-          <ModelControls model={model} models={models} settings={settings} locked={disabled} post={post} showUsage={() => open('info')} />
+          {queueing && <div className={css.actions}>
+            <button type="button" disabled={!canSend} title="当前工具执行完后引导下一步" onClick={() => send('steer')}>引导</button>
+            <button type="button" disabled={!canSend} title="当前任务完成后发送 (Alt + Enter)" onClick={() => send('followUp')}>追加</button>
+          </div>}
+          <ModelControls model={model} models={models} settings={settings} locked={locked} post={post} showUsage={() => open('info')} />
           {prompt ?
-            <button type="button" className={css.primary} disabled={!connected} title="停止 (Esc)" aria-label="停止" onClick={() => post('abort')}>
+            <button type="button" className={css.primary} disabled={!connected || !runId} title="停止 (Esc)" aria-label="停止" onClick={() => post('abort',{runId})}>
               <Square size={14} fill="currentColor" />
-            </button> :
-            <button type="button" className={css.primary} disabled={!canSend} title={modifierSend ? '发送 (Ctrl / ⌘ + Enter)' : '发送 (Enter)，换行 (Shift+Enter)'} aria-label="发送" onClick={send}>
+            </button> : !queueing &&
+            <button type="button" className={css.primary} disabled={!canSend} title={modifierSend ? '发送 (Ctrl / ⌘ + Enter)' : '发送 (Enter)，换行 (Shift+Enter)'} aria-label={'发送'} onClick={() => send()}>
               <ArrowUp size={21} strokeWidth={2.3} />
             </button>}
         </div>

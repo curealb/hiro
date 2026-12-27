@@ -14,6 +14,7 @@ import (
 	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/coding"
 	"github.com/Pi-in-Go/PiG/internal/imageprocessing"
+	"github.com/Pi-in-Go/PiG/internal/jsstring"
 )
 
 const attachmentsStart = "\n\n<attachments>\n"
@@ -34,9 +35,11 @@ type upload struct {
 }
 
 type promptInput struct {
-	References  []reference `json:"references"`
-	Message     string      `json:"message"`
-	Attachments []upload    `json:"attachments"`
+	RunID             string      `json:"runId,omitempty"`
+	StreamingBehavior string      `json:"streamingBehavior,omitempty"`
+	References        []reference `json:"references"`
+	Message           string      `json:"message"`
+	Attachments       []upload    `json:"attachments"`
 }
 
 // Keep the CLI's <file> convention without staging browser uploads on disk.
@@ -45,7 +48,8 @@ func (in promptInput) prepare(vision, plan bool) (string, []ai.ImageContent, err
 	if len(in.Attachments) > 8 {
 		return "", nil, errors.New("最多添加 8 个附件")
 	}
-	if strings.HasPrefix(in.Message, "/") && len(in.Attachments) > 0 {
+	command := strings.HasPrefix(jsstring.Trim(in.Message), "/")
+	if command && len(in.Attachments) > 0 {
 		return "", nil, errors.New("请将附件和斜杠指令分开发送")
 	}
 	text := in.Message
@@ -55,7 +59,7 @@ func (in promptInput) prepare(vision, plan bool) (string, []ai.ImageContent, err
 		}
 		text = "请查看附件。"
 	}
-	if plan && !strings.HasPrefix(text, "/") {
+	if plan && !command {
 		text += "\n\n[本轮为计划模式。只进行只读调查，通过 exit_plan_mode 的 plan 参数提交完整 Markdown 计划，批准后才能实施。如未加载工具，可用 tool_search 搜索。]"
 	}
 	if len(in.Attachments) == 0 {
@@ -105,8 +109,17 @@ func (a *app) prompt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.mu.Lock()
+	if id := r.Header.Get("X-Hiro-Transcript"); id != "" && id != a.TranscriptID {
+		a.mu.Unlock()
+		accepted(w, errBusy)
+		return
+	}
 	vision, plan := a.Model.Images, a.Mode == "plan"
 	a.mu.Unlock()
+	if in.StreamingBehavior != "" || in.RunID != "" {
+		a.queuePrompt(w, r, in)
+		return
+	}
 	if err := a.resolveReferences(r.Context(), &in); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -116,7 +129,10 @@ func (a *app) prompt(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	accepted(w, a.start(r.Header.Get("X-Hiro-Session"), "prompt", func(ctx context.Context, s *coding.Session) error {
+	if a.dispatchCommand(w, r, text) {
+		return
+	}
+	accepted(w, a.startRequest(r, "prompt", func(ctx context.Context, s *coding.Session) error {
 		if strings.HasPrefix(text, "/") {
 			a.labelCommand(s, text)
 		}

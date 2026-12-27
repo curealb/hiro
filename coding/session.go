@@ -1086,6 +1086,78 @@ func (s *Session) SendContentWithPreflight(ctx context.Context, content []ai.Use
 // prepareContentRun is _startRun up to agent.prompt for a user prompt: it marks the Session busy, runs _prepareRun (the compaction check,
 // before_agent_start and image normalization), appends the messages held meanwhile, calls preflight and claims the Agent.
 func (s *Session) prepareContentRun(ctx context.Context, content []ai.UserContentBlock, preflight func()) (*PreparedPromptRun, error) {
+	return s.preparePromptRun(ctx, preflight, func() (*PreparedPrompt, error) {
+		p, err := s.PreparePrompt(ctx, content)
+		if err == nil {
+			p.NormalizeImages()
+		}
+		return p, err
+	})
+}
+
+// SendQueuedPrompt starts a run for input left after the previous run's last
+// poll or a manual compaction. As in ContinueMessages, claim one batch. Keep
+// the original messages for message_start, image normalization and withdrawal.
+func (s *Session) SendQueuedPrompt(ctx context.Context) error {
+	var batch agent.QueuedBatch
+	run, err := s.prepareQueuedRun(ctx, &batch)
+	if run != nil {
+		_, err = run.Run()
+	}
+	// A failed preparation never emitted message_start for the claimed batch.
+	for _, msg := range batch.Messages {
+		s.ForgetQueuedImages(msg.User)
+	}
+	return err
+}
+
+func (s *Session) prepareQueuedRun(ctx context.Context, batch *agent.QueuedBatch) (*PreparedPromptRun, error) {
+	if s.isManualCompacting() {
+		return nil, errPromptDuringCompaction
+	}
+	if !s.agent.HasQueuedMessages() {
+		return nil, nil
+	}
+	s.runState.promptPreflight.Add(1)
+	defer s.runState.promptPreflight.Add(-1)
+	if err := s.ValidatePromptModelAuth(ctx); err != nil {
+		return nil, err
+	}
+	return s.preparePromptRun(ctx, nil, func() (*PreparedPrompt, error) {
+		if s.agentRunAborted(ctx) {
+			return nil, ctx.Err()
+		}
+		*batch = s.agent.DrainQueuedMessages()
+		if len(batch.Messages) == 0 {
+			return nil, nil // withdrawn during preflight
+		}
+		first := batch.Messages[0]
+		var p *PreparedPrompt
+		var err error
+		if first.User != nil {
+			blocks, ok := first.User.Content.(ai.UserContentBlocks)
+			if !ok {
+				blocks = BuildUserContent(extractUserMessageText(first.User.Content), nil)
+			}
+			p, err = s.PreparePrompt(ctx, blocks)
+		} else {
+			p, err = s.prepareRun(ctx, extension.CustomMessageTrigger(customMessageOf(first)))
+		}
+		if err != nil {
+			return nil, err
+		}
+		// before_agent_start may return successfully after a stop. Leave
+		// claimed drafts undelivered so the owner can restore them on settle.
+		if s.agentRunAborted(ctx) {
+			return nil, ctx.Err()
+		}
+		p.queued = batch
+		p.takeNextTurn()
+		return p, nil
+	})
+}
+
+func (s *Session) preparePromptRun(ctx context.Context, preflight func(), prepare func() (*PreparedPrompt, error)) (*PreparedPromptRun, error) {
 	if s.IsStreaming() {
 		return nil, errAgentAlreadyProcessing
 	}
@@ -1103,16 +1175,19 @@ func (s *Session) prepareContentRun(ctx context.Context, content []ai.UserConten
 	if err := start.checkCompaction(ctx); err != nil {
 		return fail(err)
 	}
-	prepared, err := s.PreparePrompt(ctx, content)
-	if err != nil {
+	prepared, err := prepare()
+	if err != nil || prepared == nil {
 		return fail(err)
 	}
-	prepared.NormalizeImages()
 	if _, err := start.FlushHeldMessages(); err != nil {
 		return fail(err)
 	}
 	if preflight != nil {
 		preflight()
+	}
+	// Flushing held messages can also await extension callbacks.
+	if prepared.queued != nil && s.agentRunAborted(ctx) {
+		return fail(ctx.Err())
 	}
 	return s.BeginPreparedPrompt(ctx, start, prepared)
 }
@@ -2104,6 +2179,27 @@ func (s *Session) QueuedUserMessage(text string, images []ai.ImageContent) agent
 		s.queuedImageMessages.Store(&message.Content.(ai.UserContentBlocks)[0], message)
 	}
 	return agent.AgentMessage{User: message}
+}
+
+// WithdrawQueuedUserMessage withdraws a message built with QueuedUserMessage
+// and queued directly on the Agent by the calling mode.
+func (s *Session) WithdrawQueuedUserMessage(user *agent.UserMessage) bool {
+	if !s.agent.WithdrawQueuedUser(user) {
+		return false
+	}
+	s.ForgetQueuedImages(user)
+	return true
+}
+
+// ForgetQueuedImages releases image tracking for a withdrawn message or a
+// claimed message that never started. Wait for settlement in the latter case.
+func (s *Session) ForgetQueuedImages(user *agent.UserMessage) {
+	if user == nil {
+		return
+	}
+	if blocks, ok := user.Content.(ai.UserContentBlocks); ok && len(blocks) > 0 {
+		s.queuedImageMessages.Delete(&blocks[0])
+	}
 }
 
 // normalizeDeliveredImages replaces the images of a delivered queued message with normalized ones in place, appending the resize hints

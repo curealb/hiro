@@ -108,27 +108,24 @@ func (a *app) handler(token string) http.Handler {
 		if !decode(w, r, &in) {
 			return
 		}
-		name := strings.TrimSpace(in.Name)
-		if name == "" || len([]rune(name)) > 100 {
-			http.Error(w, "会话名称应为 1 到 100 个字符", http.StatusBadRequest)
-			return
-		}
-		accepted(w, a.start(r.Header.Get("X-Hiro-Session"), "rename", func(_ context.Context, s *coding.Session) error {
-			if err := s.SetSessionName(name); err != nil {
-				return err
-			}
-			a.mu.Lock()
-			a.Modified = time.Now().UnixMilli()
-			a.mu.Unlock()
-			return nil
-		}))
+		a.renameSession(w, r, in.Name)
 	})
 	api.HandleFunc("POST /api/sessions/{id}/activate", a.changeSession)
 	api.HandleFunc("POST /api/prompt", a.prompt)
+	api.HandleFunc("POST /api/compact", a.compact)
+	api.HandleFunc("POST /api/compact/abort", a.abortCompact)
+	api.HandleFunc("GET /api/accounting", a.accounting)
+	api.HandleFunc("POST /api/queue/withdraw", a.withdraw)
 	api.HandleFunc("GET /api/tasks", a.listTasks)
 	api.HandleFunc("POST /api/tasks", a.changeTask)
 	api.HandleFunc("POST /api/abort", func(w http.ResponseWriter, r *http.Request) {
-		accepted(w, a.stop(r.Header.Get("X-Hiro-Session")))
+		var in struct {
+			RunID string `json:"runId"`
+		}
+		if r.ContentLength != 0 && !decode(w, r, &in) {
+			return
+		}
+		accepted(w, a.stop(r.Header.Get("X-Hiro-Session"), in.RunID))
 	})
 	api.HandleFunc("GET /api/plugins", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
@@ -152,7 +149,7 @@ func (a *app) handler(token string) http.Handler {
 		if !decode(w, r, &selected) {
 			return
 		}
-		accepted(w, a.start(r.Header.Get("X-Hiro-Session"), "model", func(_ context.Context, s *coding.Session) error {
+		accepted(w, a.startRequest(r, "model", func(_ context.Context, s *coding.Session) error {
 			return setModel(s, selected)
 		}))
 	})
@@ -223,9 +220,26 @@ func localHost(authority string) bool {
 	return err == nil && n > 0
 }
 
+func (a *app) renameSession(w http.ResponseWriter, r *http.Request, name string) {
+	name = strings.TrimSpace(name)
+	if name == "" || len([]rune(name)) > 100 {
+		http.Error(w, "会话名称应为 1 到 100 个字符", http.StatusBadRequest)
+		return
+	}
+	accepted(w, a.startRequest(r, "rename", func(_ context.Context, s *coding.Session) error {
+		if err := s.SetSessionName(name); err != nil {
+			return err
+		}
+		a.mu.Lock()
+		a.Modified = time.Now().UnixMilli()
+		a.mu.Unlock()
+		return nil
+	}))
+}
+
 func (a *app) changeSession(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	accepted(w, a.start(r.Header.Get("X-Hiro-Session"), "session", func(ctx context.Context, _ *coding.Session) error {
+	accepted(w, a.startRequest(r, "session", func(ctx context.Context, _ *coding.Session) error {
 		return a.switchTo(ctx, a.rt.CWD(), id)
 	}))
 }
@@ -287,10 +301,17 @@ func (a *app) events(w http.ResponseWriter, r *http.Request) {
 		if !writeEvent(w, update) {
 			return
 		}
+		// Summary chunks are counted by the session, not emitted as chat
+		// deltas. Only sample that counter during an active compaction.
+		var progress <-chan time.Time
+		if update.Compaction != nil {
+			progress = time.After(500 * time.Millisecond)
+		}
 		select {
 		case <-r.Context().Done():
 			return
 		case <-heartbeat.C:
+		case <-progress:
 		case <-changed:
 			select {
 			case <-r.Context().Done():

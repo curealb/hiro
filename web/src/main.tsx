@@ -8,6 +8,7 @@ import { useHiro } from './api'
 import { usePreferences, SettingsPanel } from './Settings'
 import { ModePicker } from './Controls'
 import { Chat } from './Chat'
+import { CompactProgress } from './Context'
 import { Output } from './Output'
 import { ApprovalCard } from './harness/ApprovalCard'
 import { TasksPanel } from './Tasks'
@@ -44,7 +45,9 @@ function App() {
   const [panel, setPanel] = useState<View>()
   const editor = useRef<DraftActions>(null)
   const analysisDialog = state?.busy === 'analysis' && panel === 'plugins' && state.dialog
-  useEffect(() => { if (state?.dialog && !analysisDialog) setPanel(undefined) }, [state?.dialog, analysisDialog])
+  useEffect(() => {
+    if (state?.dialog && !analysisDialog) setPanel(undefined)
+  }, [state?.dialog, analysisDialog])
   const narrow = useNarrow()
   const [show, setShow] = useState(!narrow)
   const [editing, setEditing] = useState<EditWorkspace>()
@@ -69,7 +72,10 @@ function App() {
       if (event.key === 'Escape') {
         if (narrow && show) setShow(false)
         else if (state?.dialog) void post('ui-response', { id: state.dialog.id, cancelled: true })
-        else if (connected && state?.busy === 'prompt') void post('abort')
+        else if (connected && state?.compaction) {
+          if (!state.compaction.cancelling) void post('compact/abort', {id: state.compaction.id})
+        }
+        else if (connected && (state?.busy === 'prompt') && state.runId) void post('abort', {runId:state.runId})
       }
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'o') {
         event.preventDefault()
@@ -133,18 +139,19 @@ function App() {
         {!show && <button className="icon new" title="新建会话" aria-label="新建会话" onClick={() => choose()} disabled={locked}><SquarePen /></button>}
       </header>
       <section className={blank ? 'conversation blank' : 'conversation'}>
-        {!blank && <Chat key={state.sessionId} messages={state.messages} showThinking={prefs.thinking} expandTools={prefs.expandTools} partial={state.partial} tools={state.tools} agents={state.codingAgents} team={state.codingTeam} waiting={state.dialog?.callId} busy={state.busy === 'prompt'} />}
+        {!blank && <Chat key={state.transcriptId} messages={state.messages} showThinking={prefs.thinking} expandTools={prefs.expandTools} partial={state.partial} tools={state.tools} agents={state.codingAgents} team={state.codingTeam} waiting={state.dialog?.callId} busy={state.busy === 'prompt' && !state.compaction} />}
         <div className="composer">
           {blank && <div className="workspace-row">
             <WorkspacePicker {...workspaceProps} />{modePicker}
           </div>}
           {!connected && <Output kind="warning" text="连接已断开，正在重连…" />}
+          {state.compaction && <CompactProgress progress={state.compaction} post={post} connected={connected} />}
           {alert && alert !== dismissed && <Output key={alert} text={alert} command={error ? undefined : state.command}
             kind={error || state.error ? 'error' : state.noticeKind} close={() => setDismissed(alert)} />}
           {!alert && models?.length === 0 && <Output text="暂无可用模型。请在「设置 → 账号」中登录或配置 API Key。" />}
           {state.dialog && !analysisDialog && <ApprovalCard dialog={state.dialog} call={pendingCall} post={post} connected={connected} />}
           <InputBar ref={editor} sessions={sessions.filter(s => s.id !== state.sessionId)} settings={state.settings} open={setPanel} pluginRevision={state.pluginRevision} mode={state.mode} permission={state.permission} key={state.sessionId} hero={blank} modifierSend={prefs.sendKey === 'modifier'} model={state.model} models={preferences.visibleModels} hasModels={!!models?.length}
-            busy={state.busy} connected={connected} post={post} blocked={!!state.dialog} />
+            sessionId={state.sessionId} transcriptId={state.transcriptId} runId={state.runId} queued={state.queued} busy={state.busy} connected={connected} post={post} blocked={!!state.dialog} />
         </div>
       </section>
     </main>

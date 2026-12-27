@@ -3,8 +3,10 @@ package webui
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -32,7 +34,10 @@ type app struct {
 	wg           sync.WaitGroup
 	queue        taskQueue
 
+	inputMu       sync.Mutex // serialize queue input hooks with the run's final queue check
 	mu            sync.Mutex
+	runCtx        context.Context
+	pausedDrafts  map[draftOwner][]queuedInput
 	session       *coding.Session
 	analysis      *runner.Session
 	analysisState *runner.State
@@ -45,6 +50,9 @@ type app struct {
 	loginPrompt   *dialog
 	feed
 }
+
+// Unsent drafts live in memory and must not follow a replaced log file.
+type draftOwner struct{ path, sessionID string }
 
 type model struct {
 	Images   bool   `json:"images,omitempty"`
@@ -117,6 +125,17 @@ func (a *app) bind(ctx context.Context, s *coding.Session) error {
 	a.mu.Lock()
 	a.cancelDialogs()
 	a.endAnalysis()
+	if len(a.queued) > 0 && a.session.Path() != "" {
+		if a.pausedDrafts == nil {
+			a.pausedDrafts = make(map[draftOwner][]queuedInput)
+		}
+		owner := draftOwner{a.session.Path(), a.SessionID}
+		for _, q := range a.queued {
+			if q.Paused {
+				a.pausedDrafts[owner] = append(a.pausedDrafts[owner], q)
+			}
+		}
+	}
 	a.session = s
 	a.codingConfig = active
 	if cfgErr != nil {
@@ -124,6 +143,10 @@ func (a *app) bind(ctx context.Context, s *coding.Session) error {
 	}
 	a.Mode, a.Permission = "standard", "ask"
 	a.reset(history)
+	a.runCtx = nil
+	owner := draftOwner{s.Path(), s.ID()}
+	a.queued = a.pausedDrafts[owner]
+	delete(a.pausedDrafts, owner)
 	a.SessionID, a.CWD, a.Name = s.ID(), s.CWD(), s.SessionName()
 	if !hasWorkspace(a.Workspaces, a.CWD) {
 		a.Workspaces = append(slices.Clone(a.Workspaces), workspace{Path: a.CWD})
@@ -167,16 +190,35 @@ func (a *app) start(id, op string, f func(context.Context, *coding.Session) erro
 }
 
 func (a *app) startOperation(id, op string, f func(context.Context, *coding.Session) error, done chan<- error) error {
+	return a.startOnTranscript(id, "", op, f, done)
+}
+
+func (a *app) startRequest(r *http.Request, op string, f func(context.Context, *coding.Session) error) error {
+	return a.startOnTranscript(r.Header.Get("X-Hiro-Session"), r.Header.Get("X-Hiro-Transcript"), op, f, nil)
+}
+
+func (a *app) startOnTranscript(id, transcriptID, op string, f func(context.Context, *coding.Session) error, done chan<- error) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s := a.session
-	if a.ctx.Err() != nil || a.Busy != "" || a.stopping || len(a.pending) != 0 || !s.IsIdle() || id != "" && id != a.SessionID {
+	// Check the browser's snapshot in the same critical section as admission.
+	// Existing API clients without a transcript header keep session-only checks.
+	if id != "" && id != a.SessionID || transcriptID != "" && transcriptID != a.TranscriptID {
+		return errBusy
+	}
+	if a.ctx.Err() != nil || a.Busy != "" || a.stopping || len(a.pending) != 0 || !s.IsIdle() {
 		return errBusy
 	}
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.Busy = op
+	if op == "prompt" || op == "compact" {
+		a.RunID, a.runCtx = rand.Text(), ctx
+	}
 	if op != "analysis" {
 		a.Error, a.Notice, a.Command, a.NoticeKind = "", "", "", ""
+	}
+	if op == "analysis" {
+		a.RunID = rand.Text()
 	}
 	if op == "prompt" || op == "analysis" {
 		a.abort = cancel
@@ -185,11 +227,14 @@ func (a *app) startOperation(id, op string, f func(context.Context, *coding.Sess
 	a.wg.Go(func() {
 		defer cancel()
 		err := f(ctx, s)
+		if op == "prompt" || op == "compact" {
+			err = a.finishQueued(ctx, s, cancel, err)
+		}
 		// Analysis and coding tool configuration reply synchronously. Their
 		// handlers publish snapshots before waking the HTTP request.
 		if done != nil {
 			a.mu.Lock()
-			a.Busy, a.abort = "", nil
+			a.Busy, a.abort, a.RunID = "", nil, ""
 			a.signal()
 			a.mu.Unlock()
 			done <- err
@@ -202,7 +247,7 @@ func (a *app) startOperation(id, op string, f func(context.Context, *coding.Sess
 		a.plugins = plugins
 		a.PluginRevision++
 		defer a.mu.Unlock()
-		a.Busy, a.abort = "", nil
+		a.Busy, a.abort, a.RunID = "", nil, ""
 		if err != nil && !errors.Is(err, context.Canceled) {
 			a.Error = err.Error()
 		}
@@ -213,13 +258,17 @@ func (a *app) startOperation(id, op string, f func(context.Context, *coding.Sess
 	return nil
 }
 
-func (a *app) stop(id string) error {
+func (a *app) stop(id, runID string) error {
 	a.mu.Lock()
-	if a.abort == nil || id != "" && a.SessionID != id {
+	stale := id != "" && a.SessionID != id || runID != "" && a.RunID != runID
+	if a.abort == nil || stale {
 		a.mu.Unlock()
 		return errBusy
 	}
 	s := a.session
+	// Aborting a tool batch can itself advance the Agent to a final steering
+	// poll. Withdraw pending drafts first, while admission is locked.
+	a.pauseQueue(false)
 	a.abort()
 	a.abort = nil
 	if a.Busy == "analysis" {
