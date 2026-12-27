@@ -5,33 +5,16 @@ import (
 	"time"
 
 	"github.com/Pi-in-Go/PiG/agent"
-	"github.com/Pi-in-Go/PiG/ai"
 	icodingagent "github.com/Pi-in-Go/PiG/internal/codingagent"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/compaction"
 )
-
-// tryThresholdMicroCompaction runs forced micro-compaction for a threshold
-// compaction trigger and reports whether the projected context is now below
-// the compaction threshold (meaning LLM summarization can be skipped).
-func (s *Session) tryThresholdMicroCompaction(model *ai.Model, settings compaction.CompactionSettings) (bool, error) {
-	res, err := s.tryMicroCompaction(time.Now(), true)
-	if err != nil || !res.Triggered {
-		return false, err
-	}
-	if model == nil || model.Capabilities.ContextWindow <= 0 {
-		return false, nil
-	}
-	proj := s.inner.Load().BuildSessionProjection()
-	tokens := compaction.EstimateProjectedContextTokens(proj, s.currentBranch()).Tokens
-	return !compaction.ShouldCompact(tokens, model.Capabilities.ContextWindow, settings), nil
-}
 
 // tryMicroCompaction runs zero-LLM-cost micro-compaction when the session's
 // compaction strategy is "multi-tier". Cleared tool results are recorded as
 // non-destructive context_edit entries on the active branch so original JSONL
 // history stays intact while projected model context shrinks immediately.
-func (s *Session) tryMicroCompaction(now time.Time, force bool) (compaction.MicroCompactionResult, error) {
-	if s.CompactionStrategy() != icodingagent.CompactionStrategyMultiTier {
+func (s *Session) tryMicroCompaction(now time.Time) (compaction.MicroCompactionResult, error) {
+	if !s.timeBasedMicroCompact || s.CompactionStrategy() != icodingagent.CompactionStrategyMultiTier || !s.AutoCompactionEnabled() {
 		return compaction.MicroCompactionResult{}, nil
 	}
 	in := s.inner.Load()
@@ -39,18 +22,22 @@ func (s *Session) tryMicroCompaction(now time.Time, force bool) (compaction.Micr
 		return compaction.MicroCompactionResult{}, nil
 	}
 
-	projection := in.BuildSessionProjection()
+	projection := in.BuildSessionProjectionView()
 	cfg := compaction.DefaultMicroCompactionConfig()
-	cfg.Force = force
+	cfg.Enabled = true
 
 	res := compaction.MicroCompactMessages(projection.Messages, now, cfg)
 	if !res.Triggered || len(res.ClearedToolCallIDs) == 0 {
 		return res, nil
 	}
 
-	clearedSet := make(map[string]struct{}, len(res.ClearedToolCallIDs))
-	for _, id := range res.ClearedToolCallIDs {
-		clearedSet[id] = struct{}{}
+	// The view shares the message objects with its entries. Match the exact
+	// replaced results, even if a provider reused a call ID in a later turn.
+	clearedSet := make(map[*agent.ToolResultMessage]bool, res.ClearedCount)
+	for i, msg := range projection.Messages {
+		if msg.ToolResult != nil && msg.ToolResult != res.Messages[i].ToolResult {
+			clearedSet[msg.ToolResult] = true
+		}
 	}
 
 	encodedContent, err := json.Marshal(compaction.ClearedToolResultMessage)
@@ -68,11 +55,9 @@ func (s *Session) tryMicroCompaction(now time.Time, force bool) (compaction.Micr
 		}
 		matched := false
 		for _, msg := range entry.Messages {
-			if msg.ToolResult != nil {
-				if _, ok := clearedSet[msg.ToolResult.ToolCallID]; ok {
-					matched = true
-					break
-				}
+			if clearedSet[msg.ToolResult] {
+				matched = true
+				break
 			}
 		}
 		if !matched {
@@ -94,12 +79,8 @@ func (s *Session) tryMicroCompaction(now time.Time, force bool) (compaction.Micr
 	}
 	s.refreshContext()
 	if s.onContextMaintenance != nil {
-		reason := "gap"
-		if force {
-			reason = "threshold"
-		}
 		s.observeMaintenance(ContextMaintenanceEvent{
-			Kind: "micro", Reason: reason, Duration: time.Since(now),
+			Kind: "micro", Reason: "gap", Duration: time.Since(now),
 			Cleared: applied, TokensSaved: res.TokensSaved,
 		})
 	}

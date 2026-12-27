@@ -201,6 +201,7 @@ type Session struct {
 	compactDone             chan struct{}                            // closed when the current compaction releases ownership
 	compactAbortRequested   bool                                     // cancellation arrived before compactCancel was installed
 	compactionStrategy      icodingagent.CompactionStrategy          // active compaction algorithm ("full-summary" or "multi-tier")
+	timeBasedMicroCompact   bool
 	beforeAutoCompaction    func(*Session, string, bool) error
 	onToolDecision          func(ToolDecision)
 	onContextMaintenance    func(ContextMaintenanceEvent) // immutable observer for automatic context maintenance
@@ -312,8 +313,12 @@ type SessionOptions struct {
 	// can run concurrently on subagents and must be safe for concurrent use.
 	OnToolDecision func(ToolDecision)
 
-	// BeforeAutoCompaction runs synchronously before any threshold edits or
-	// overflow summary. Only read state here. A snapshot may contain secrets.
+	// EnableTimeBasedMicroCompaction opts a multi-tier session into clearing
+	// older tool results after an hour idle. The latest five are retained.
+	EnableTimeBasedMicroCompaction bool
+
+	// BeforeAutoCompaction runs synchronously before threshold or overflow
+	// compaction. Only read state here. A snapshot may contain secrets.
 	BeforeAutoCompaction func(*Session, string, bool) error
 
 	// SessionManager supplies the actual backing log instead of creating or loading another one.
@@ -824,6 +829,7 @@ func NewSession(svcs *AgentSessionServices, opts SessionOptions) (*Session, erro
 	sess = &Session{
 		onToolDecision:          opts.OnToolDecision,
 		onContextMaintenance:    opts.OnContextMaintenance,
+		timeBasedMicroCompact:   opts.EnableTimeBasedMicroCompaction,
 		beforeAutoCompaction:    opts.BeforeAutoCompaction,
 		processImage:            imageprocessing.ProcessImage,
 		services:                svcs,
@@ -3848,14 +3854,18 @@ func (s *Session) runAutoCompaction(ctx context.Context, reason string, willRetr
 		}
 	}
 
-	if reason == "threshold" && s.CompactionStrategy() == icodingagent.CompactionStrategyMultiTier {
-		resolved, err := s.tryThresholdMicroCompaction(model, settings)
+	// An idle session can reach the threshold check before prepareRequest.
+	// Only an expired gap permits edits. Recheck the edited projection.
+	if reason == "threshold" && s.timeBasedMicroCompact {
+		res, err := s.tryMicroCompaction(time.Now())
 		if err != nil {
 			return false, err
 		}
-		if resolved {
-			s.resetAutoCompactBreaker()
-			return false, nil
+		if res.Triggered && !IsVirtualModel(model) {
+			exceeds, err := s.exceedsCompactionThreshold(model, s.inner.Load().BuildSessionProjectionView())
+			if err != nil || !exceeds {
+				return false, err
+			}
 		}
 	}
 
@@ -3888,7 +3898,8 @@ func (s *Session) runAutoCompaction(ctx context.Context, reason string, willRetr
 		return false, nil
 	}
 
-	if s.CompactionStrategy() == icodingagent.CompactionStrategyMultiTier {
+	multiTier := s.CompactionStrategy() == icodingagent.CompactionStrategyMultiTier
+	if multiTier {
 		if smCompacted, smErr := s.trySessionMemoryCompaction(compactCtx, prep, reason, willRetry); smErr == nil && smCompacted {
 			return true, nil
 		}
@@ -3896,11 +3907,17 @@ func (s *Session) runAutoCompaction(ctx context.Context, reason string, willRetr
 
 	var result *sessionCompactionData
 	fromExtension := false
-	result, fromExtension, err = s.extensionCompaction(compactCtx, prep, entries, "", reason, willRetry)
+	// A notes extraction may have been in flight when compaction was cancelled.
+	if err = compactCtx.Err(); err == nil {
+		result, fromExtension, err = s.extensionCompaction(compactCtx, prep, entries, "", reason, willRetry)
+	}
 	cancelledByExtension := isCompactionCancelled(err)
 	if err == nil && result == nil {
 		// upstream: agent-session.ts:3034-3080 (_runDefaultCompaction after the session_before_compact hook).
 		s.observeMaintenance(ContextMaintenanceEvent{Kind: "llm_summary", Reason: reason})
+		if multiTier {
+			compactCtx = compaction.WithProjectedToolResults(compactCtx)
+		}
 		generated, compactErr := s.runDefaultCompaction(compactCtx, *prep, model, "", reason)
 		err = compactErr
 		if compactErr == nil {

@@ -751,6 +751,20 @@ func GenerateSummaryWithUsageUsing(
 	return generateSummaryChunked(ctx, messages, model, reserveTokens, apiKey, headers, customInstructions, previousSummary, thinkingLevel, completer, streamFn, env, retry, callbacks, sessionID, tokenRatioFromContext(ctx))
 }
 
+type projectedToolResultsKey struct{}
+
+// WithProjectedToolResults keeps the text visible in the active projection
+// when summarizing. Pi's default and branch summaries retain the 2k limit.
+func WithProjectedToolResults(ctx context.Context) context.Context {
+	return context.WithValue(ctx, projectedToolResultsKey{}, true)
+}
+
+// Budget and send the same representation, including split-turn prefixes.
+func summaryText(ctx context.Context, messages []agent.AgentMessage) string {
+	keep, _ := ctx.Value(projectedToolResultsKey{}).(bool)
+	return serializeConversation(convertToLlm(messages), keep)
+}
+
 type tokenRatioKey struct{}
 
 // withTokenRatio carries the session's measured token ratio (D167) to [GenerateSummaryWithUsageUsing], whose signature is Pi's generateSummary and
@@ -792,7 +806,7 @@ func generateSummaryChunked(
 		return generateSummaryByShare(ctx, messages, model, reserveTokens, apiKey, headers, customInstructions, previousSummary, thinkingLevel, completer, streamFn, env, retry, callbacks, sessionID)
 	}
 	// pig divergence (D167): pi sends the whole history in one request, so a history longer than the model's context window fails with the provider's overflow error and the session can never be compacted. PiG summarizes it chunk by chunk, each chunk updating the summary of the one before (the UPDATE_SUMMARIZATION_PROMPT path pi uses for a previous compaction), each chunk the most messages that fit a request that carries the summary so far.
-	sizes := plan.sizes(messages)
+	sizes := plan.sizes(ctx, messages)
 	summary := previousSummary
 	var usage *ai.Usage
 	for start := 0; start < len(messages); {
@@ -840,7 +854,7 @@ func generateSummaryByShare(
 	callbacks ai.RetryCallbacks,
 	sessionID string,
 ) (string, *ai.Usage, error) {
-	chunks := splitByShare(messages, model, reserveTokens, previousSummary, customInstructions)
+	chunks := splitByShare(ctx, messages, model, reserveTokens, previousSummary, customInstructions)
 	if len(chunks) <= 1 {
 		return generateSummaryAdaptive(ctx, messages, model, reserveTokens, apiKey, headers, customInstructions, previousSummary, thinkingLevel, completer, streamFn, env, retry, callbacks, sessionID)
 	}
@@ -950,10 +964,10 @@ func (plan summaryPlan) room(carried string) int {
 }
 
 // sizes is the estimated tokens of each message as the summary request serializes it.
-func (plan summaryPlan) sizes(messages []agent.AgentMessage) []int {
+func (plan summaryPlan) sizes(ctx context.Context, messages []agent.AgentMessage) []int {
 	sizes := make([]int, len(messages))
 	for index := range messages {
-		sizes[index] = scaledTokens(jsLength(SerializeConversation(convertToLlm(messages[index:index+1]))), plan.ratio) + 1
+		sizes[index] = scaledTokens(jsLength(summaryText(ctx, messages[index:index+1])), plan.ratio) + 1
 	}
 	return sizes
 }
@@ -973,12 +987,12 @@ func leading(sizes []int, room int) int {
 // splitForContextWindow splits messages into consecutive chunks that each fit one summary request: by the calibrated plan when the session has a
 // measured ratio, by the share of the first form of D167 when it has none. A history that fits, a model without a known window, and a single
 // message larger than a chunk each stay whole.
-func splitForContextWindow(messages []agent.AgentMessage, model *ai.Model, reserveTokens int, previousSummary, customInstructions string, tokenRatio float64) [][]agent.AgentMessage {
+func splitForContextWindow(ctx context.Context, messages []agent.AgentMessage, model *ai.Model, reserveTokens int, previousSummary, customInstructions string, tokenRatio float64) [][]agent.AgentMessage {
 	plan, ok := newSummaryPlan(model, reserveTokens, customInstructions, tokenRatio)
 	if !ok || len(messages) < 2 {
-		return splitByShare(messages, model, reserveTokens, previousSummary, customInstructions)
+		return splitByShare(ctx, messages, model, reserveTokens, previousSummary, customInstructions)
 	}
-	sizes := plan.sizes(messages)
+	sizes := plan.sizes(ctx, messages)
 	room := plan.room("")
 	var chunks [][]agent.AgentMessage
 	for start := 0; start < len(messages); {
@@ -992,11 +1006,7 @@ func splitForContextWindow(messages []agent.AgentMessage, model *ai.Model, reser
 // summarizationInputShare is the share of the room a summary request has left that its conversation text may fill by character estimate, because the estimate is four characters per token.
 const summarizationInputShare = 0.75
 
-// splitByShare splits messages into consecutive chunks whose serialized text fits one summary request of the model's context window: the window minus the summary the request carries and the one it asks for, the instructions, and a quarter of what is left. A history that fits, a model without a known window, and a single message larger than a chunk each stay whole. It is the split of the first form of D167, for a session without a measured token ratio and after a refused request.
-func splitByShare(messages []agent.AgentMessage, model *ai.Model, reserveTokens int, previousSummary, customInstructions string) [][]agent.AgentMessage {
-	if model == nil || model.Capabilities.ContextWindow <= 0 || len(messages) < 2 {
-		return [][]agent.AgentMessage{messages}
-	}
+func summaryInputRoom(model *ai.Model, reserveTokens int, customInstructions string) int {
 	// The summary a request carries and the one it asks for are each bounded by the model's output limit, which summary
 	// requests use since Pi 6fcb4867; without a known limit, by the reserve as before.
 	maxTokens := capMaxTokens((8*reserveTokens)/10, nil)
@@ -1004,14 +1014,22 @@ func splitByShare(messages []agent.AgentMessage, model *ai.Model, reserveTokens 
 		maxTokens = model.Capabilities.MaxOutputTokens
 	}
 	overhead := ceilQuarter(len(SummarizationSystemPrompt)+len(UPDATE_SUMMARIZATION_PROMPT)+len(customInstructions)) + 2*maxTokens
-	room := int(float64(model.Capabilities.ContextWindow-overhead) * summarizationInputShare)
+	return int(float64(model.Capabilities.ContextWindow-overhead) * summarizationInputShare)
+}
+
+// splitByShare splits messages into consecutive chunks whose serialized text fits one summary request of the model's context window: the window minus the summary the request carries and the one it asks for, the instructions, and a quarter of what is left. A history that fits, a model without a known window, and a single message larger than a chunk each stay whole. It is the split of the first form of D167, for a session without a measured token ratio and after a refused request.
+func splitByShare(ctx context.Context, messages []agent.AgentMessage, model *ai.Model, reserveTokens int, previousSummary, customInstructions string) [][]agent.AgentMessage {
+	if model == nil || model.Capabilities.ContextWindow <= 0 || len(messages) < 2 {
+		return [][]agent.AgentMessage{messages}
+	}
+	room := summaryInputRoom(model, reserveTokens, customInstructions)
 	if room <= 0 {
 		return [][]agent.AgentMessage{messages}
 	}
 	sizes := make([]int, len(messages))
 	total := 0
 	for index := range messages {
-		sizes[index] = ceilQuarter(jsLength(SerializeConversation(convertToLlm(messages[index:index+1])))) + 1
+		sizes[index] = ceilQuarter(jsLength(summaryText(ctx, messages[index:index+1]))) + 1
 		total += sizes[index]
 	}
 	if total <= room {
@@ -1055,7 +1073,7 @@ func generateSummaryChunk(
 		basePrompt += "\n\nAdditional focus: " + customInstructions
 	}
 
-	convText := SerializeConversation(convertToLlm(messages))
+	convText := summaryText(ctx, messages)
 
 	var sb strings.Builder
 	sb.WriteString("<conversation>\n")
@@ -1108,7 +1126,7 @@ func generateTurnPrefixSummary(
 	sessionID string,
 	customInstructions string,
 ) (string, *ai.Usage, error) {
-	convText := SerializeConversation(convertToLlm(messages))
+	convText := summaryText(ctx, messages)
 	promptText := "# Conversation\n" + convText + "\n\n# Instructions\n" + turnPrefixSummarizationPrompt
 	if customInstructions != "" {
 		promptText += "\n\nAdditional focus: " + customInstructions
@@ -1198,9 +1216,21 @@ func Compact(
 	var summary string
 	var usage *ai.Usage
 
+	if keep, _ := ctx.Value(projectedToolResultsKey{}).(bool); keep && model != nil && model.Capabilities.ContextWindow > 0 {
+		room := summaryInputRoom(model, prep.Settings.ReserveTokens, customInstructions)
+		if plan, ok := newSummaryPlan(model, prep.Settings.ReserveTokens, customInstructions, compactiontypes.TokenRatioOf(prep)); ok {
+			room = int(float64(room) / plan.ratio)
+		}
+		// The planner splits between messages. A single tool result can exceed
+		// that budget, so give the text serializer smaller pieces first.
+		limit := 4*(room-1) - len("[Tool result]: ")
+		prep.MessagesToSummarize = splitLargeToolResults(prep.MessagesToSummarize, limit)
+		prep.TurnPrefixMessages = splitLargeToolResults(prep.TurnPrefixMessages, limit)
+	}
+
 	if prep.IsSplitTurn && len(prep.TurnPrefixMessages) > 0 {
 		history, prefix := prep.MessagesToSummarize, prep.TurnPrefixMessages
-		if chunks := splitForContextWindow(prefix, model, prep.Settings.ReserveTokens, prep.PreviousSummary, customInstructions, compactiontypes.TokenRatioOf(prep)); len(chunks) > 1 {
+		if chunks := splitForContextWindow(ctx, prefix, model, prep.Settings.ReserveTokens, prep.PreviousSummary, customInstructions, compactiontypes.TokenRatioOf(prep)); len(chunks) > 1 {
 			// pig divergence (D167): pi sends the whole turn prefix in one request. A prefix longer than the window moves all but its last window-sized part into the chunked history summary.
 			last := chunks[len(chunks)-1]
 			history = append(slices.Clip(history), prefix[:len(prefix)-len(last)]...)

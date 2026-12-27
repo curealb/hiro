@@ -22,8 +22,6 @@ func TestAutoCompactCircuitBreakerTripsAfterThreeFailures(t *testing.T) {
 		wrap:      true,
 	}
 	model := fakeModelWithProvider(provider)
-	// ContextWindow=20000 => threshold=3616; even after microCompact (~4526 > 3616),
-	// runAutoCompaction falls back to LLM summarization, which fails.
 	model.Capabilities.ContextWindow = 20000
 	model.Capabilities.MaxOutputTokens = 1024
 

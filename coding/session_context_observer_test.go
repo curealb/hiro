@@ -91,8 +91,7 @@ func TestContextObserverCompactionPaths(t *testing.T) {
 			if ok, err := s.runAutoCompaction(t.Context(), "threshold", false); err != nil || !ok {
 				t.Fatalf("compacted = %v, err = %v", ok, err)
 			}
-			if len(events) != 2 || events[0].Kind != "micro" || events[0].Cleared != 2 ||
-				events[0].TokensSaved <= 0 || events[1].Kind != path {
+			if len(events) != 1 || events[0].Kind != path {
 				t.Fatalf("compaction observations = %+v", events)
 			}
 		})

@@ -34,16 +34,15 @@ type MicroCompactionConfig struct {
 	// KeepRecent is the number of most recent compactable tool results to keep intact.
 	// Values < 1 are clamped to 1 so the model always keeps its latest working context.
 	KeepRecent int
-	// Force bypasses GapThreshold (used when context is already approaching the window limit).
-	Force bool
 }
 
-// DefaultMicroCompactionConfig returns sensible defaults for micro-compaction.
+// DefaultMicroCompactionConfig mirrors Claude Code's timeBasedMCConfig.ts.
+// Window pressure alone does not imply an expired prompt cache.
 func DefaultMicroCompactionConfig() MicroCompactionConfig {
 	return MicroCompactionConfig{
-		Enabled:      true,
-		GapThreshold: 5 * time.Minute,
-		KeepRecent:   3,
+		Enabled:      false,
+		GapThreshold: time.Hour,
+		KeepRecent:   5,
 	}
 }
 
@@ -73,7 +72,7 @@ func MicroCompactMessages(
 	if !cfg.Enabled || len(messages) == 0 {
 		return MicroCompactionResult{Messages: messages}
 	}
-	if !cfg.Force && !shouldTriggerByGap(messages, now, cfg.GapThreshold) {
+	if !shouldTriggerByGap(messages, now, cfg.GapThreshold) {
 		return MicroCompactionResult{Messages: messages}
 	}
 
@@ -143,13 +142,13 @@ func MicroCompactMessages(
 }
 
 func shouldTriggerByGap(messages []agent.AgentMessage, now time.Time, threshold time.Duration) bool {
-	if threshold <= 0 {
-		return true
-	}
 	for i := len(messages) - 1; i >= 0; i-- {
 		asst := messages[i].Assistant
-		if asst == nil || asst.Timestamp <= 0 {
+		if asst == nil {
 			continue
+		}
+		if asst.Timestamp <= 0 {
+			return false
 		}
 		gap := now.Sub(time.UnixMilli(asst.Timestamp))
 		return gap >= threshold

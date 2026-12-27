@@ -45,13 +45,15 @@ func toolResultText(t *testing.T, msg agent.AgentMessage) string {
 func TestMicroCompactDisabled(t *testing.T) {
 	now := time.Now()
 	msgs := []agent.AgentMessage{
-		makeAssistantMsg(now.Add(-10 * time.Minute)),
+		makeAssistantMsg(now.Add(-time.Hour)),
 		makeToolResultMsg("c1", "read", strings.Repeat("a", 4000)),
 		makeToolResultMsg("c2", "bash", strings.Repeat("b", 4000)),
 	}
 
 	cfg := DefaultMicroCompactionConfig()
-	cfg.Enabled = false
+	if cfg.Enabled || cfg.GapThreshold != time.Hour || cfg.KeepRecent != 5 {
+		t.Fatalf("unexpected time-based defaults: %+v", cfg)
+	}
 	cfg.KeepRecent = 1
 
 	res := MicroCompactMessages(msgs, now, cfg)
@@ -69,18 +71,23 @@ func TestMicroCompactDisabled(t *testing.T) {
 func TestMicroCompactGapNotReached(t *testing.T) {
 	now := time.Now()
 	msgs := []agent.AgentMessage{
-		makeAssistantMsg(now.Add(-2 * time.Minute)),
+		makeAssistantMsg(now.Add(-59 * time.Minute)),
 		makeToolResultMsg("c1", "read", strings.Repeat("a", 4000)),
 		makeToolResultMsg("c2", "read", strings.Repeat("b", 4000)),
 	}
 
 	cfg := DefaultMicroCompactionConfig()
-	cfg.GapThreshold = 5 * time.Minute
+	cfg.Enabled = true
 	cfg.KeepRecent = 1
 
 	res := MicroCompactMessages(msgs, now, cfg)
 	if res.Triggered {
 		t.Fatalf("expected Triggered=false when gap < threshold")
+	}
+	msgs[0] = makeAssistantMsg(now.Add(-2 * time.Hour))
+	msgs = append(msgs, makeAssistantMsg(time.UnixMilli(0)))
+	if MicroCompactMessages(msgs, now, cfg).Triggered {
+		t.Fatal("an invalid last timestamp must not fall back to an older assistant")
 	}
 }
 
@@ -88,7 +95,7 @@ func TestMicroCompactClearsOldCompactableTools(t *testing.T) {
 	now := time.Now()
 	bigPayload := strings.Repeat("line of code\n", 400)
 	msgs := []agent.AgentMessage{
-		makeAssistantMsg(now.Add(-10 * time.Minute)),
+		makeAssistantMsg(now.Add(-time.Hour)),
 		makeToolResultMsg("c1", "read", bigPayload),
 		makeToolResultMsg("c2", "custom_tool", bigPayload), // non-compactable
 		makeToolResultMsg("c3", "bash", bigPayload),
@@ -97,6 +104,7 @@ func TestMicroCompactClearsOldCompactableTools(t *testing.T) {
 	}
 
 	cfg := DefaultMicroCompactionConfig()
+	cfg.Enabled = true
 	cfg.KeepRecent = 2
 
 	res := MicroCompactMessages(msgs, now, cfg)
@@ -139,12 +147,13 @@ func TestMicroCompactClearsOldCompactableTools(t *testing.T) {
 func TestMicroCompactIdempotent(t *testing.T) {
 	now := time.Now()
 	msgs := []agent.AgentMessage{
-		makeAssistantMsg(now.Add(-10 * time.Minute)),
+		makeAssistantMsg(now.Add(-time.Hour)),
 		makeToolResultMsg("c1", "read", strings.Repeat("x", 2000)),
 		makeToolResultMsg("c2", "bash", strings.Repeat("y", 2000)),
 	}
 
 	cfg := DefaultMicroCompactionConfig()
+	cfg.Enabled = true
 	cfg.KeepRecent = 1
 
 	first := MicroCompactMessages(msgs, now, cfg)
@@ -162,11 +171,12 @@ func TestMicroCompactIdempotent(t *testing.T) {
 func TestMicroCompactKeepRecentFloor(t *testing.T) {
 	now := time.Now()
 	msgs := []agent.AgentMessage{
-		makeAssistantMsg(now.Add(-10 * time.Minute)),
+		makeAssistantMsg(now.Add(-time.Hour)),
 		makeToolResultMsg("c1", "read", strings.Repeat("x", 1000)),
 	}
 
 	cfg := DefaultMicroCompactionConfig()
+	cfg.Enabled = true
 	cfg.KeepRecent = 0 // must clamp to 1
 
 	res := MicroCompactMessages(msgs, now, cfg)
@@ -180,7 +190,7 @@ func TestMicroCompactABComparison(t *testing.T) {
 	now := time.Now()
 	chunk := strings.Repeat("func example() { return 42 }\n", 300) // ~8.7 KB each
 	msgs := []agent.AgentMessage{
-		makeAssistantMsg(now.Add(-10 * time.Minute)),
+		makeAssistantMsg(now.Add(-time.Hour)),
 		makeToolResultMsg("c1", "read", chunk),
 		makeToolResultMsg("c2", "bash", chunk),
 		makeToolResultMsg("c3", "grep", chunk),

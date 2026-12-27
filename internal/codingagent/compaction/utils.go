@@ -101,6 +101,38 @@ func FormatFileOperations(readFiles, modifiedFiles []string) string {
 // summaries. Mirrors upstream TOOL_RESULT_MAX_CHARS = 2000 (utils.ts).
 const toolResultMaxChars = 2000
 
+// splitLargeToolResults only changes the text sent for summarization. Keep
+// the original call and result intact in the transcript and extension hooks.
+func splitLargeToolResults(messages []agent.AgentMessage, limit int) []agent.AgentMessage {
+	if limit < 2 {
+		return messages
+	}
+	var out []agent.AgentMessage
+	start := 0
+	for i, m := range messages {
+		if m.ToolResult == nil {
+			continue
+		}
+		text := ai.ContentText(m.ToolResult.Content, "")
+		if len(text) <= limit || jsstring.Length(text) <= limit {
+			continue
+		}
+		out = append(out, messages[start:i]...)
+		start = i + 1
+		for units := jsstring.ToUTF16(text); len(units) > 0; {
+			part := jsstring.HeadUnits(units, limit)
+			result := *m.ToolResult
+			result.Content = []ai.ToolResultMessageContent{ai.TextContent{Text: jsstring.FromUTF16(part)}}
+			out = append(out, agent.AgentMessage{ToolResult: &result})
+			units = units[len(part):]
+		}
+	}
+	if start == 0 {
+		return messages
+	}
+	return append(out, messages[start:]...)
+}
+
 // truncateForSummary truncates text to maxChars UTF-16 code units and appends a count marker, as truncateForSummary does
 // with String.length and String.slice.
 func truncateForSummary(text string, maxChars int) string {
@@ -144,6 +176,10 @@ func itoa(n int) string {
 //
 // Mirrors upstream serializeConversation (utils.ts).
 func SerializeConversation(messages []ai.Message) string {
+	return serializeConversation(messages, false)
+}
+
+func serializeConversation(messages []ai.Message, keepToolText bool) string {
 	var parts []string
 	for _, message := range messages {
 		switch message := message.(type) {
@@ -182,7 +218,10 @@ func SerializeConversation(messages []ai.Message) string {
 			}
 		case ai.ToolResultMessage:
 			if text := ai.ContentText(message.Content, ""); text != "" {
-				parts = append(parts, "[Tool result]: "+truncateForSummary(text, toolResultMaxChars))
+				if !keepToolText {
+					text = truncateForSummary(text, toolResultMaxChars)
+				}
+				parts = append(parts, "[Tool result]: "+text)
 			}
 		}
 	}

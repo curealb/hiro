@@ -9,6 +9,7 @@ import (
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
 	icodingagent "github.com/Pi-in-Go/PiG/internal/codingagent"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/compaction"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/memory"
 )
 
@@ -62,6 +63,9 @@ func (c sessionStreamCompleter) CompleteExtraction(ctx context.Context, systemPr
 				c.session.enqueueEvent(&synchronousSessionEvent{AgentEvent: agent.EntryAppendedEvent{Entry: stored.Raw()}}, ctx.Done())
 			}
 		}
+	}
+	if c.note == "session-memory" && final.StopReason != ai.StopReasonStop {
+		return "", errors.New("memory: incomplete session notes")
 	}
 	var out strings.Builder
 	for _, block := range final.Content {
@@ -126,9 +130,10 @@ func (s *Session) UpdateSessionMemoryAuto(ctx context.Context, completer memory.
 	if completer == nil {
 		completer = s.resolveMemoryCompleter("session-memory")
 	}
-	proj := in.BuildSessionProjection()
-	currentTokens := estimateMessagesTokens(proj.Messages)
-	return updater.Update(ctx, proj.Messages, currentTokens, completer)
+	branch := in.GetContextBranch()
+	proj := icodingagent.ProjectSessionPath(branch)
+	currentTokens := compaction.EstimateProjectedContextTokens(proj, branch).Tokens
+	return updater.UpdateProjection(ctx, proj, currentTokens, completer)
 }
 
 // TriggerPostTurnMemoryJobs schedules non-blocking background SessionMemory

@@ -58,6 +58,52 @@ func compactHistory(t *testing.T, completer *windowCompleter, messages []agent.A
 	return Compact(t.Context(), prep, model, "key", nil, "", "", CompleterStreamFn(completer), nil, nil, ai.RetryCallbacks{}, "")
 }
 
+func TestSingleOversizedToolResultFitsSummaryRequests(t *testing.T) {
+	model := &ai.Model{Capabilities: ai.ModelCapabilities{ContextWindow: 8192, MaxOutputTokens: 1024}}
+	c := &windowCompleter{window: 8192, outputCap: 1024, charsPerToken: 2}
+	text := "first-line" + strings.Repeat("x", 50000) + "last-line"
+	msgs := []agent.AgentMessage{makeToolResultMsg("a", "read", text)}
+	prep := CompactionPreparation{FirstKeptEntryID: "kept", IsSplitTurn: true, TurnPrefixMessages: msgs}
+	compactiontypes.SetTokenRatio(&prep, 2)
+	_, err := Compact(WithProjectedToolResults(t.Context()), prep, model, "key", nil, "", "", CompleterStreamFn(c), nil, nil, ai.RetryCallbacks{}, "")
+	if err != nil || c.refused != 0 || len(c.requests) < 2 {
+		t.Fatalf("error=%v refused=%d requests=%d", err, c.refused, len(c.requests))
+	}
+	if !strings.Contains(c.requests[0], "first-line") || !strings.Contains(c.requests[len(c.requests)-1], "last-line") || msgs[0].ToolResult.Text() != text {
+		t.Fatal("lost part of the tool output or modified the original result")
+	}
+}
+
+func TestProjectedToolResultsFitSummaryRequests(t *testing.T) {
+	// Two full results do not fit together, but the old 2k excerpts would.
+	for _, ratio := range []float64{0, 1} {
+		for _, split := range []bool{false, true} {
+			t.Run(fmt.Sprintf("ratio=%g/split=%t", ratio, split), func(t *testing.T) {
+				model := &ai.Model{Capabilities: ai.ModelCapabilities{ContextWindow: 8192, MaxOutputTokens: 1024}}
+				c := &windowCompleter{window: 8192, outputCap: 1024, charsPerToken: 4}
+				msgs := []agent.AgentMessage{
+					makeToolResultMsg("a", "read", strings.Repeat("x", 16000)+"first-tail"),
+					makeToolResultMsg("b", "read", strings.Repeat("y", 16000)+"second-tail"),
+				}
+				prep := CompactionPreparation{FirstKeptEntryID: "kept", IsSplitTurn: split}
+				if split {
+					prep.TurnPrefixMessages = msgs
+				} else {
+					prep.MessagesToSummarize = msgs
+				}
+				compactiontypes.SetTokenRatio(&prep, ratio)
+				_, err := Compact(WithProjectedToolResults(t.Context()), prep, model, "key", nil, "", "", CompleterStreamFn(c), nil, nil, ai.RetryCallbacks{}, "")
+				if err != nil || c.refused != 0 || len(c.requests) != 2 {
+					t.Fatalf("error=%v refused=%d requests=%d", err, c.refused, len(c.requests))
+				}
+				if !strings.Contains(c.requests[0], "first-tail") || !strings.Contains(c.requests[1], "second-tail") {
+					t.Fatal("missing tool result tail in summary requests")
+				}
+			})
+		}
+	}
+}
+
 // A history that fits the model's window together with the output cap the summary request asks for, by the estimate scaled by the ratio the
 // session's usage measured and the margin, is one request, as in Pi (D167: the split serves only histories one request cannot hold).
 func TestCompactionOfAHistoryThatFitsWithItsOutputCapIsOneRequest(t *testing.T) {

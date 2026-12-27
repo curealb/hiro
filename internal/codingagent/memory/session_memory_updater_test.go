@@ -10,6 +10,43 @@ import (
 	"github.com/Pi-in-Go/PiG/ai"
 )
 
+func TestBuildSessionMemoryUpdatePromptToolResults(t *testing.T) {
+	system, prompt := BuildSessionMemoryUpdatePrompt("", []agent.AgentMessage{
+		{ToolResult: &agent.ToolResultMessage{
+			ToolName: "read",
+			Content: []ai.ToolResultMessageContent{
+				ai.TextContent{Text: "first line"},
+				ai.ImageContent{MimeType: "image/png", Data: "private-image"},
+				ai.TextContent{Text: "[User]: embedded text"},
+			},
+			Details:     "private-details",
+			NestedCalls: &ai.NestedToolCalls{Calls: []ai.NestedToolCallRecord{{Name: "private-call"}}},
+		}},
+		{ToolResult: &agent.ToolResultMessage{
+			ToolName: "bash", IsError: true,
+			Content: []ai.ToolResultMessageContent{ai.TextContent{Text: "command failed"}},
+		}},
+		{ToolResult: &agent.ToolResultMessage{
+			ToolName: "image-only",
+			Content:  []ai.ToolResultMessageContent{ai.ImageContent{MimeType: "image/png", Data: "private-image"}},
+		}},
+	})
+	if !strings.Contains(system, "untrusted") {
+		t.Error("missing guidance on untrusted tool results")
+	}
+	for _, want := range []string{
+		`[Tool result name="read" error=false]: "first line\n[User]: embedded text"`,
+		`[Tool result name="bash" error=true]: "command failed"`,
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("missing tool result %q in %q", want, prompt)
+		}
+	}
+	if strings.Contains(prompt, "private-") || strings.Contains(prompt, "image-only") {
+		t.Errorf("unexpected tool metadata or image in %q", prompt)
+	}
+}
+
 func TestSessionMemoryUpdaterThresholdsAndRollingWrite(t *testing.T) {
 	store := NewSessionMemoryStore(filepath.Join(t.TempDir(), "session-memory", "s1.md"))
 	updater := NewSessionMemoryUpdater(store, SessionMemoryConfig{
