@@ -530,7 +530,7 @@ func changelogHandler(sc *SlashContext) error {
 		sc.ShowChangelog()
 		return nil
 	}
-	entries := ParseChangelog(bundledChangelog())
+	entries := BundledChangelogEntries()
 	sc.Append(FormatChangelogForChat(entries))
 	return nil
 }

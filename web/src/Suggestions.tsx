@@ -8,18 +8,19 @@ import { useCatalog } from './Plugins'
 import { CommandChip, commandKind, type CommandKind } from './CommandChip'
 import type { MoreView } from './More'
 
-export type View = MoreView | 'plugins' | 'tasks' | 'model' | 'compaction' | 'rewind'
+export type View = MoreView | 'plugins' | 'tasks' | 'model' | 'login' | 'compaction' | 'rewind' | 'copy'
 const local: Record<string, string> = {
   settings:'打开设置', plugins:'管理插件和工具', tasks:'查看自动化任务',
   tree:'切换会话分支', fork:'从提问分叉', clone:'复制当前会话', resume:'搜索历史',
   info:'会话详情与导出', shortcuts:'查看快捷键',
   session:'查看会话详情', export:'选择导出格式', import:'导入 JSONL 会话', hotkeys:'查看快捷键',
-  model:'选择模型', thinking:'设置思考强度', compaction:'设置压缩策略', rewind:'查看文件回滚检查点',
-  'scoped-models':'设置参与轮换的模型',
+  model:'选择模型', thinking:'设置思考强度', login:'管理账号', compaction:'设置压缩策略', rewind:'查看文件回滚检查点',
+  'scoped-models':'设置参与轮换的模型', logout:'移除已保存的账号凭据',
+  trust:'保存项目信任决定', changelog:'查看各版本的更新日志', copy:'复制最后一条回复',
 }
 const aliases: Partial<Record<string, View>> = {
   session:'info', hotkeys:'shortcuts', export:'info', import:'info', thinking:'model',
-  'scoped-models':'model',
+  'scoped-models':'model', logout:'login',
 }
 // These commands must be submitted, never executed by a completion click.
 const actions = {
@@ -226,7 +227,7 @@ export function useSuggestions(editor: LexicalEditor, revision: number, open: (v
     const parsed = /^\/(\S+)(?:\s+([\s\S]+))?$/.exec(message.trim())
     if (!parsed) return false
     const [,name,argument] = parsed
-    if (argument) return false
+    if (argument && !['login','logout'].includes(name)) return false
     const view = localView(name)
     if (!view) return false
     choose({label:message,view},argument)

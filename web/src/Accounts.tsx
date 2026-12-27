@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, ExternalLink, KeyRound, Link2, LogIn, Search, Unlink } from 'lucide-react'
 import { readEvents, request } from './api'
 
-type Account = { id: string; name: string; oauth: boolean; apiKey: boolean; configured: boolean; localCodex?: boolean }
+type Account = { id: string; name: string; oauth: boolean; apiKey: boolean; configured: boolean; localCodex?: boolean; stored?:string; version?:string }
 type Login = { account: Account; kind: 'oauth' | 'api_key' | 'codex_local' | 'codex_unlink' }
 type Prompt = { type: 'select' | 'text' | 'secret' | 'manual_code'; message: string; placeholder?: string
   options?: {id: string; label: string; description?: string}[] }
@@ -16,20 +16,43 @@ function nameOf(account: Account) {
   return account.id === 'openai-codex' ? 'OpenAI Codex (ChatGPT)' : account.name || account.id
 }
 
-export function Accounts({session,locked,showModels}: {session:string; locked:boolean; showModels:()=>void}) {
+export function Accounts({session,locked,showModels,initialQuery}: {session:string; locked:boolean; showModels:()=>void; initialQuery?:string}) {
   const [accounts,setAccounts] = useState<Account[]>()
-  const [query,setQuery] = useState('')
+  const [query,setQuery] = useState(initialQuery ?? '')
   const [error,setError] = useState('')
   const [login,setLogin] = useState<Login>()
+  const [remove,setRemove] = useState<Account>()
+  const [pending,setPending] = useState(false)
+  async function logout(account:Account) {
+    setPending(true)
+    setError('')
+    try {
+      await request('logout',undefined,{provider:account.id,kind:account.stored,version:account.version,confirmed:true},session)
+    } catch (e) {
+      setError(e instanceof TypeError ? '连接中断，请先核对账号状态。' : (e as Error).message)
+    } finally {
+      setAccounts(undefined)
+      setRemove(undefined)
+      setPending(false)
+    }
+  }
   useEffect(() => {
-    if (login) return
+    if (login || remove) return
     const controller = new AbortController()
     request('accounts',controller.signal).then(r => r.json()).then((list: Account[]) => {
       const rank = (a: Account) => a.id === 'openai-codex' ? 0 : a.configured ? 1 : a.oauth ? 2 : 3
       setAccounts(list.sort((a,b) => rank(a)-rank(b) || nameOf(a).localeCompare(nameOf(b))))
     }).catch(e => { if (!controller.signal.aborted) setError(e.message) })
     return () => controller.abort()
-  },[login])
+  },[login,remove])
+  if (remove) return <section className="login-form">
+    <strong>退出 {nameOf(remove)}？</strong>
+    <div className="panel-note">将移除 Hiro 保存的 {remove.id} 凭据，影响这台主机上的终端和网页。环境变量及外部账号不受影响。</div>
+    <div className="panel-buttons">
+      <button className="secondary" disabled={pending} onClick={()=>setRemove(undefined)}>取消</button>
+      <button className="primary danger" disabled={locked || pending} onClick={()=>logout(remove)}>确认退出</button>
+    </div>
+  </section>
   if (login) return <LoginForm session={session} login={login} back={() => setLogin(undefined)} showModels={showModels} />
   const matches = accounts?.filter(a => (nameOf(a) + ' ' + a.id).toLowerCase().includes(query.trim().toLowerCase()))
   return <section className="accounts">
@@ -56,6 +79,8 @@ export function Accounts({session,locked,showModels}: {session:string; locked:bo
           onClick={() => setLogin({account,kind:'oauth'})}><LogIn size={14} />登录</button>}
         {account.apiKey && <button className="secondary" disabled={locked} aria-label={'配置 ' + account.id + ' API Key'}
           onClick={() => setLogin({account,kind:'api_key'})}><KeyRound size={14} />API Key</button>}
+        {account.stored && account.version && <button className="secondary" disabled={locked} aria-label={'退出 '+account.id}
+          onClick={()=>setRemove(account)}>退出</button>}
       </div>
     </div>)}
   </section>

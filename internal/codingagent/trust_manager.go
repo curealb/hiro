@@ -310,23 +310,26 @@ func (s *ProjectTrustStore) GetEntry(cwd string) (entry *ProjectTrustStoreEntry,
 		if readErr != nil {
 			return readErr
 		}
-		if len(data) == 0 {
-			return nil // nothing is saved, so no path has a decision, and the realpath of cwd would only name the keys to look for
-		}
-		for current := normalizeTrustCwd(cwd); ; current = filepath.Dir(current) {
-			for _, key := range trustFileKeys(data, current) {
-				if value := data[key]; value != nil {
-					entry = &ProjectTrustStoreEntry{Path: key, Decision: *value}
-					return nil
-				}
-			}
-			parent := filepath.Dir(current)
-			if parent == current {
-				return nil
-			}
-		}
+		entry = nearestTrustEntry(data, cwd)
+		return nil
 	})
 	return entry, err
+}
+
+func nearestTrustEntry(data map[string]*bool, cwd string) *ProjectTrustStoreEntry {
+	if len(data) == 0 {
+		return nil
+	}
+	for current := normalizeTrustCwd(cwd); ; current = filepath.Dir(current) {
+		for _, key := range trustFileKeys(data, current) {
+			if value := data[key]; value != nil {
+				return &ProjectTrustStoreEntry{Path: key, Decision: *value}
+			}
+		}
+		if filepath.Dir(current) == current {
+			return nil
+		}
+	}
 }
 
 // Set sets or clears the canonical decision for cwd.
@@ -337,13 +340,30 @@ func (s *ProjectTrustStore) Set(cwd string, decision ProjectTrustDecision) error
 // SetMany applies one locked read-modify-write batch. A nil decision deletes
 // that key; unrelated null entries already present in the store are preserved.
 func (s *ProjectTrustStore) SetMany(updates []ProjectTrustUpdate) error {
-	return s.withLock(func() error {
+	_, err := s.SetManyIfCurrent(updates, nil)
+	return err
+}
+
+// SetManyIfCurrent checks the decisions displayed by an interactive client
+// under the same file lock as the write. False indicates a stale selection.
+func (s *ProjectTrustStore) SetManyIfCurrent(updates []ProjectTrustUpdate, expected map[string]*ProjectTrustStoreEntry) (bool, error) {
+	applied := false
+	err := s.withLock(func() error {
 		data, err := s.read()
 		if err != nil {
 			return err
 		}
+		for path, before := range expected {
+			now := nearestTrustEntry(data, path)
+			if (before == nil) != (now == nil) || before != nil && *before != *now {
+				return nil
+			}
+		}
 		for _, update := range updates {
 			key := normalizeTrustCwd(update.Path)
+			if expected != nil && key != update.Path {
+				return nil
+			}
 			for _, existing := range trustFileKeys(data, key) {
 				delete(data, existing)
 			}
@@ -352,8 +372,13 @@ func (s *ProjectTrustStore) SetMany(updates []ProjectTrustUpdate) error {
 			}
 			data[key] = new(*update.Decision)
 		}
-		return s.write(data)
+		if err := s.write(data); err != nil {
+			return err
+		}
+		applied = true
+		return nil
 	})
+	return applied, err
 }
 
 // ProjectTrustDecision is a saved project trust decision: true trusts, false distrusts, nil is undecided (trust-manager.ts:9, boolean | null).

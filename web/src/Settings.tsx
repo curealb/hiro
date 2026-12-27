@@ -177,8 +177,9 @@ function RuntimeSettings({settings,locked,set}: {
   </>
 }
 
-export function SettingsPanel({state, models, visibleModels, hidden, post, locked, close, prefs, update, error, initialTab}: {
+export function SettingsPanel({state, models, visibleModels, hidden, post, locked, close, prefs, update, error, initialTab, providerQuery}: {
   initialTab?: string
+  providerQuery?: string
   state: Frame; models: Model[]; post: Post; locked: boolean; close: () => void; error: string
 } & ReturnType<typeof usePreferences>) {
   const [tab, setTab] = useState<string>(initialTab ?? '通用')
@@ -238,7 +239,7 @@ export function SettingsPanel({state, models, visibleModels, hidden, post, locke
           </Row>
           <button className="settings-reset" onClick={() => update(defaults)}>恢复界面默认设置</button>
         </>}
-        {tab === '账号' && <Accounts key={state.sessionId} session={state.sessionId} locked={locked} showModels={() => setTab('模型')} />}
+        {tab === '账号' && <Accounts key={state.sessionId} session={state.sessionId} locked={locked} initialQuery={providerQuery} showModels={() => setTab('模型')} />}
         {tab === '运行' && <RuntimeSettings settings={settings} locked={locked} set={set} />}
         {tab === '分析' && <Analysis key={state.sessionId} state={state} locked={locked} global />}
         {tab === '编程工具' && <CodingTools key={state.sessionId} state={state} models={visibleModels} locked={locked} />}

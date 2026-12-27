@@ -425,6 +425,12 @@ func (a *AuthStorage) Update(provider string, mutate func(cur Credential, exists
 
 // Delete removes the credential for a provider (no-op if absent). Cancellation aborts process-local or file-lock acquisition and prevents a pending write without releasing another operation's ownership.
 func (a *AuthStorage) Delete(ctx context.Context, provider string) error {
+	return a.DeleteIf(ctx, provider, nil)
+}
+
+// DeleteIf verifies the raw stored credential under the write lock. The check
+// receives nil for an absent provider. Returning an error leaves the file intact.
+func (a *AuthStorage) DeleteIf(ctx context.Context, provider string, check func(*Credential) error) error {
 	if err := ctx.Err(); err != nil {
 		return context.Cause(ctx)
 	}
@@ -439,6 +445,15 @@ func (a *AuthStorage) Delete(ctx context.Context, provider string) error {
 		}
 		if creds.root == authRootNull {
 			return errAuthNullEntries
+		}
+		if check != nil {
+			var current *Credential
+			if raw, ok := creds.values[provider]; ok {
+				current = new(cloneCredential(raw))
+			}
+			if err := check(current); err != nil {
+				return err
+			}
 		}
 		creds.delete(provider)
 		return a.writeLocked(creds, lock)

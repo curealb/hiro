@@ -364,3 +364,6 @@ header .mode-picker + .new { margin-left: 0; }
 .session-files { border-top: 1px solid var(--rule); padding-top: 14px; display: grid; gap: 8px; font-size: 14px; }
 .session-files .panel-buttons { flex-wrap: wrap; gap: 6px; }
 .session-files button { padding-inline: 11px; }
+.release-notes { width: min(780px, 100vw - 28px); }
+.release-notes select { margin: 0 24px 10px; align-self: start; }
+.release-notes .markdown { font-size: 14px; overflow-wrap: anywhere; }

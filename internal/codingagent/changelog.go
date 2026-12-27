@@ -32,6 +32,11 @@ type ChangelogEntry struct {
 	Content string // includes the `## [x.y.z]` header line itself, trimmed
 }
 
+// BundledChangelogEntries returns the published releases available in this build.
+func BundledChangelogEntries() []ChangelogEntry {
+	return ParseChangelog(bundledChangelog())
+}
+
 // versionHeaderRE is upstream's `/##\s+\[?(\d+)\.(\d+)\.(\d+)\]?/` (utils/changelog.ts): not anchored to the line start, and `\s` is JavaScript's
 // whitespace set.
 var versionHeaderRE = lazyregexp.New(`##[\t\n\v\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]+\[?(\d+)\.(\d+)\.(\d+)\]?`)

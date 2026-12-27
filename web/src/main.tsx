@@ -15,6 +15,7 @@ import { ApprovalCard } from './harness/ApprovalCard'
 import { TasksPanel } from './Tasks'
 import type { View } from './Suggestions'
 import { More, SessionInfo, Shortcuts } from './More'
+import { Changelog, ProjectTrust } from './Project'
 import { PluginsPanel } from './Plugins'
 import { Panel } from './Panel'
 import { InputBar, type DraftActions } from './harness/InputBar'
@@ -44,6 +45,33 @@ function App() {
   const preferences = usePreferences(models)
   const { dark, prefs, update } = preferences
   const [panel, setPanel] = useState<View>()
+  const [command,setCommand] = useState<{transcriptId:string; argument:string}>()
+  useEffect(() => {
+    if (command && command.transcriptId !== state?.transcriptId) {
+      setCommand(undefined)
+    }
+  }, [command,state?.transcriptId])
+  const [copyNotice,setCopyNotice] = useState('')
+  useEffect(() => {
+    if (!copyNotice) return
+    const timer = setTimeout(()=>setCopyNotice(''),2500)
+    return () => clearTimeout(timer)
+  },[copyNotice])
+  async function open(view:View, args = '') {
+    if (view === 'copy') {
+      const text = state?.messages.findLast(m=>m.role === 'assistant' && m.text)?.text
+      if (!text) return setCopyNotice('没有可复制的回复')
+      try {
+        await navigator.clipboard.writeText(text)
+        setCopyNotice('已复制最后一条回复')
+      } catch {
+        setCopyNotice('无法访问剪贴板，请手动复制回复')
+      }
+      return
+    }
+    if (state) setCommand({transcriptId:state.transcriptId, argument:args})
+    setPanel(view)
+  }
   const editor = useRef<DraftActions>(null)
   const analysisDialog = state?.busy === 'analysis' && panel === 'plugins' && state.dialog
   const branchPanel = panel === 'tree' || panel === 'fork' || panel === 'clone'
@@ -122,7 +150,7 @@ function App() {
         <div className="sidebar-links">
           <button onClick={() => setPanel('plugins')}><Blocks />插件</button>
           <button onClick={() => setPanel('tasks')}><Clock3 />自动化任务</button>
-          <More open={setPanel} />
+          <More open={open} />
         </div>
         <Workspaces {...workspaceProps} sessions={sessions} />
         <footer>
@@ -152,13 +180,14 @@ function App() {
             <WorkspacePicker {...workspaceProps} />{modePicker}
           </div>}
           {!connected && <Output kind="warning" text="连接已断开，正在重连…" />}
+          {copyNotice && <Output text={copyNotice} close={()=>setCopyNotice('')} />}
           {state.compaction && <CompactProgress progress={state.compaction} post={post} connected={connected} />}
           {!branchPanel && <BranchProgress state={state} />}
           {alert && alert !== dismissed && <Output key={alert} text={alert} command={error ? undefined : state.command}
             kind={error || state.error ? 'error' : state.noticeKind} close={() => setDismissed(alert)} />}
           {!alert && models?.length === 0 && <Output text="暂无可用模型。请在「设置 → 账号」中登录或配置 API Key。" />}
           {state.dialog && !analysisDialog && <ApprovalCard dialog={state.dialog} call={pendingCall} post={post} connected={connected} />}
-          <InputBar ref={editor} sessions={sessions.filter(s => s.id !== state.sessionId)} settings={state.settings} open={setPanel} pluginRevision={state.pluginRevision} mode={state.mode} permission={state.permission} key={state.sessionId} hero={blank} modifierSend={prefs.sendKey === 'modifier'} model={state.model} models={preferences.visibleModels} hasModels={!!models?.length}
+          <InputBar ref={editor} sessions={sessions.filter(s => s.id !== state.sessionId)} settings={state.settings} open={open} pluginRevision={state.pluginRevision} mode={state.mode} permission={state.permission} key={state.sessionId} hero={blank} modifierSend={prefs.sendKey === 'modifier'} model={state.model} models={preferences.visibleModels} hasModels={!!models?.length}
             sessionId={state.sessionId} transcriptId={state.transcriptId} runId={state.runId} queued={state.queued} busy={state.busy} connected={connected} post={post} blocked={!!state.dialog} />
         </div>
       </section>
@@ -166,6 +195,8 @@ function App() {
     {branchPanel && <Branches view={panel} state={state} locked={locked} onChoose={onChoose}
       close={() => setPanel(undefined)} insert={text => editor.current?.insertDraft(text)} />}
     {panel === 'resume' && <HistoryPanel key={state.sessionId} state={state} post={post} onChoose={onChoose} locked={locked} close={() => setPanel(undefined)} />}
+    {panel === 'trust' && <ProjectTrust key={state.sessionId} session={state.sessionId} locked={locked} close={()=>setPanel(undefined)} />}
+    {panel === 'changelog' && <Changelog close={()=>setPanel(undefined)} />}
     {panel === 'tasks' && <TasksPanel state={state} models={models ?? []} hidden={preferences.hidden} post={post} locked={locked} onChoose={onChoose} close={() => setPanel(undefined)} />}
     {panel === 'shortcuts' && <Shortcuts close={() => setPanel(undefined)} modifier={prefs.sendKey === 'modifier'} />}
     {panel === 'info' && <SessionInfo key={state.sessionId} state={state} name={name} post={post} locked={locked} close={() => setPanel(undefined)} />}
@@ -175,8 +206,8 @@ function App() {
         onChoose()
         editor.current?.insertCommand(name)
       }} />}
-    {(panel === 'settings' || panel === 'model' || panel === 'compaction') &&
-      <SettingsPanel initialTab={{settings:'通用',model:'模型',compaction:'上下文'}[panel]} {...preferences} state={state} post={post} locked={locked} models={models ?? []}
+    {(panel === 'settings' || panel === 'model' || panel === 'login' || panel === 'compaction') &&
+      <SettingsPanel initialTab={{settings:'通用',model:'模型',login:'账号',compaction:'上下文'}[panel]} providerQuery={panel === 'login' ? command?.argument : undefined} {...preferences} state={state} post={post} locked={locked} models={models ?? []}
       error={error || state.error || ''} close={() => setPanel(undefined)} />}
     {editing && <WorkspaceDialog change={editing} close={() => setEditing(undefined)} post={post} locked={locked} onChoose={onChoose} />}
     {analysisDialog && <Panel title="分析会话" className="analysis-dialog"

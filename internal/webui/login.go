@@ -2,8 +2,12 @@ package webui
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"time"
@@ -14,23 +18,58 @@ import (
 )
 
 type account struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	OAuth      bool   `json:"oauth"`
-	APIKey     bool   `json:"apiKey"`
-	Configured bool   `json:"configured"`
-	LocalCodex bool   `json:"localCodex,omitempty"`
+	ID         string            `json:"id"`
+	Name       string            `json:"name"`
+	OAuth      bool              `json:"oauth"`
+	APIKey     bool              `json:"apiKey"`
+	Configured bool              `json:"configured"`
+	LocalCodex bool              `json:"localCodex,omitempty"`
+	Stored     ai.CredentialType `json:"stored,omitempty"`
+	Version    string            `json:"version,omitempty"`
+}
+
+// An opaque version binds confirmation to one stored credential, including
+// changes made outside the Web process. Never resolve a configured command.
+func (a *app) credentialVersion(provider string, c ai.Credential) string {
+	raw, err := c.MarshalJSON()
+	if err != nil {
+		return ""
+	}
+	mac := hmac.New(sha256.New, a.logoutKey)
+	mac.Write([]byte(provider + "\x00"))
+	mac.Write(raw)
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 func (a *app) accounts(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
-	runtime := a.session.ModelRuntime()
+	s := a.session
 	a.mu.Unlock()
+	runtime := s.ModelRuntime()
+	auth := s.Services().Auth()
+	stored := make(map[string]bool)
+	if auth != nil {
+		credentials, _ := auth.List(r.Context())
+		for _, item := range credentials {
+			stored[item.ProviderID] = true
+		}
+	}
 	list := []account{}
+	addStored := func(row *account) {
+		if !stored[row.ID] || row.LocalCodex {
+			return
+		}
+		if _, overridden := s.ModelRegistry().RuntimeAPIKey(row.ID); overridden {
+			return
+		}
+		if c, ok, err := auth.GetRaw(row.ID); err == nil && ok {
+			row.Stored, row.Version = c.Type, a.credentialVersion(row.ID, c)
+		}
+	}
 	for _, p := range runtime.GetProviders() {
 		oauth := p.Auth.OAuth != nil && p.Auth.OAuth.Login != nil
 		key := p.Auth.APIKey != nil && p.Auth.APIKey.Login != nil
-		if oauth || key {
+		if oauth || key || stored[p.ID] {
 			local := p.ID == "openai-codex" && codingagent.LocalCodexEnabled(a.agentDir)
 			configured := runtime.HasConfiguredAuth(p.ID)
 			if local && configured {
@@ -38,12 +77,66 @@ func (a *app) accounts(w http.ResponseWriter, r *http.Request) {
 				check, err := runtime.CheckAuth(r.Context(), p.ID)
 				configured = err == nil && check != nil
 			}
-			list = append(list, account{
-				ID: p.ID, Name: p.Name, OAuth: oauth, APIKey: key, Configured: configured, LocalCodex: local,
-			})
+			row := account{ID: p.ID, Name: p.Name, OAuth: oauth, APIKey: key, Configured: configured, LocalCodex: local}
+			addStored(&row)
+			delete(stored, p.ID)
+			list = append(list, row)
+		}
+	}
+	// Removing a provider or extension does not remove its auth.json entry.
+	// Keep logout available without advertising unsupported login methods.
+	for _, id := range slices.Sorted(maps.Keys(stored)) {
+		row := account{ID: id, Name: id, LocalCodex: id == "openai-codex" && codingagent.LocalCodexEnabled(a.agentDir)}
+		addStored(&row)
+		if row.Stored != "" && row.Version != "" {
+			list = append(list, row)
 		}
 	}
 	writeJSON(w, list)
+}
+
+func (a *app) logout(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Provider  string            `json:"provider"`
+		Kind      ai.CredentialType `json:"kind"`
+		Version   string            `json:"version"`
+		Confirmed bool              `json:"confirmed"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	id := r.Header.Get("X-Hiro-Session")
+	if id == "" || !in.Confirmed || in.Provider == "" || in.Kind == "" {
+		http.Error(w, "请先确认要移除的账号凭据", http.StatusBadRequest)
+		return
+	}
+	done := make(chan error, 1)
+	err := a.startOperation(id, "logout", func(ctx context.Context, s *coding.Session) error {
+		_, override := s.ModelRegistry().RuntimeAPIKey(in.Provider)
+		if override || in.Version == "" || in.Provider == "openai-codex" && codingagent.LocalCodexEnabled(a.agentDir) {
+			return errBusy
+		}
+		err := s.ModelRegistry().LogoutStoredProvider(ctx, in.Provider, func(current *ai.Credential) error {
+			if current == nil || current.Type != in.Kind || !hmac.Equal([]byte(in.Version), []byte(a.credentialVersion(in.Provider, *current))) {
+				return errBusy
+			}
+			return nil
+		})
+		a.mu.Lock()
+		a.refreshSessionInfo(s)
+		a.mu.Unlock()
+		return err
+	}, done)
+	if err == nil {
+		err = <-done
+	}
+	if errors.Is(err, errBusy) {
+		http.Error(w, errBusy.Error(), http.StatusConflict)
+	} else if err != nil {
+		http.Error(w, "退出未完成，请核对凭据和模型列表", http.StatusBadRequest)
+	} else {
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 type loginStep struct {

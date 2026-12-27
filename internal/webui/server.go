@@ -147,11 +147,15 @@ func (a *app) handler(token string) http.Handler {
 	api.HandleFunc("GET /api/coding-tools", a.getCodingTools)
 	api.HandleFunc("POST /api/coding-tools", a.changeCodingTools)
 	api.HandleFunc("GET /api/settings/deepseek", a.deepSeekOptions)
+	api.HandleFunc("GET /api/trust", a.projectTrust)
+	api.HandleFunc("POST /api/trust", a.saveProjectTrust)
+	api.HandleFunc("GET /api/changelog", changelog)
 	api.HandleFunc("GET /api/scoped-models", a.scopedModels)
 	api.HandleFunc("POST /api/scoped-models", a.changeScopedModels)
 	api.HandleFunc("POST /api/model/cycle", a.cycleModel)
 	api.HandleFunc("GET /api/accounts", a.accounts)
 	api.HandleFunc("POST /api/login", a.login)
+	api.HandleFunc("POST /api/logout", a.logout)
 	api.HandleFunc("POST /api/settings", a.changeSetting)
 	api.HandleFunc("POST /api/model", func(w http.ResponseWriter, r *http.Request) {
 		var selected model

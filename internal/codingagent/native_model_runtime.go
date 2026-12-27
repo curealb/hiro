@@ -386,6 +386,24 @@ func (r *ModelRegistry) LoginNativeProvider(ctx context.Context, id string, kind
 
 // LogoutNativeProvider serializes deletion and local synchronization with other credential operations for this provider. A synchronization failure reports that deletion committed.
 func (r *ModelRegistry) LogoutNativeProvider(ctx context.Context, id string) error {
+	return r.logoutProvider(ctx, id, func() error { return r.NativeModels().Logout(ctx, id) })
+}
+
+// LogoutStoredProvider removes only the confirmed auth.json entry. An API
+// key supplied at launch must not mask a different credential during logout.
+func (r *ModelRegistry) LogoutStoredProvider(ctx context.Context, id string, check func(*ai.Credential) error) error {
+	return r.logoutProvider(ctx, id, func() error {
+		r.mu.RLock()
+		auth, _ := r.credentialStore.(*ai.AuthStorage)
+		r.mu.RUnlock()
+		if _, overridden := r.RuntimeAPIKey(id); overridden || auth == nil || check == nil {
+			return fmt.Errorf("provider does not use a stored credential")
+		}
+		return auth.DeleteIf(ctx, id, check)
+	})
+}
+
+func (r *ModelRegistry) logoutProvider(ctx context.Context, id string, remove func() error) error {
 	synced := false
 	defer r.coverCredentialOperation(ctx, id, &synced)()
 	release, err := r.beginCredentialOperation(ctx, id)
@@ -393,7 +411,7 @@ func (r *ModelRegistry) LogoutNativeProvider(ctx context.Context, id string) err
 		return err
 	}
 	defer release()
-	if err := r.NativeModels().Logout(ctx, id); err != nil {
+	if err := remove(); err != nil {
 		return err
 	}
 	synced = true

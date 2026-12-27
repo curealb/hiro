@@ -1,16 +1,19 @@
 import { useRef, useState } from 'react'
-import { Download, GitBranch, History, Info, Keyboard, LayoutGrid, Settings } from 'lucide-react'
+import { Download, FileText, GitBranch, History, Info, Keyboard, LayoutGrid, Settings, ShieldCheck } from 'lucide-react'
 import { request, type Frame, type Post } from './api'
 import { Panel, Popup } from './Panel'
 import { ContextControls } from './Context'
 
 export type MoreView = 'info' | 'shortcuts' | 'settings' | 'tree' | 'fork' | 'clone' | 'resume'
+  | 'trust' | 'changelog'
 
 export function More({open}: {open: (view: MoreView) => void}) {
   return <Popup label="更多" className="sidebar-more" trigger={<><LayoutGrid />更多</>}>
     <button onClick={() => open('info')}><Info />会话详情</button>
     <button onClick={() => open('tree')}><GitBranch />会话分支</button>
     <button onClick={() => open('resume')}><History />搜索历史</button>
+    <button onClick={() => open('trust')}><ShieldCheck />项目信任</button>
+    <button onClick={() => open('changelog')}><FileText />更新日志</button>
     <button onClick={() => open('shortcuts')}><Keyboard />快捷键</button>
     <button onClick={() => open('settings')}><Settings />设置</button>
   </Popup>

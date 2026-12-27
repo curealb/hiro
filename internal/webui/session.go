@@ -28,6 +28,7 @@ type app struct {
 	cancel       context.CancelFunc
 	rt           *coding.Runtime
 	agentDir     string
+	logoutKey    []byte
 	stableLink   bool
 	directAccess bool
 	sessionDir   string
@@ -73,7 +74,7 @@ func newApp(ctx context.Context, rt *coding.Runtime) *app {
 	session := rt.Session()
 	a := &app{
 		ctx: ctx, cancel: cancel, rt: rt, session: session,
-		agentDir: rt.Services().AgentDir(), sessionDir: session.Inner().GetCustomSessionDir(),
+		agentDir: rt.Services().AgentDir(), sessionDir: session.Inner().GetCustomSessionDir(), logoutKey: []byte(rand.Text()),
 	}
 	a.changed = make(chan struct{})
 	a.CWD = session.CWD()
