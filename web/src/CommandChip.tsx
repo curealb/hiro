@@ -1,4 +1,4 @@
-import { Blocks, Brain, Clock3, Copy, FileText, GitBranch, GitFork, History, Info, Keyboard, Network, Puzzle, Settings, ShieldCheck, Sparkles, Terminal, User } from 'lucide-react'
+import { Blocks, Brain, Bug, Clock3, Copy, FileText, GitBranch, GitFork, History, Info, Keyboard, Network, Puzzle, Settings, Share2, ShieldCheck, Sparkles, Terminal, User } from 'lucide-react'
 
 const badges = {
   builtin: [Terminal, '会话指令'],
@@ -18,6 +18,8 @@ const badges = {
   clone: [Copy, '复制当前会话'],
   resume: [History, '搜索历史'],
   trust: [ShieldCheck, '项目信任'],
+  share: [Share2, '分享会话'],
+  bug: [Bug, '诊断报告'],
   changelog: [FileText, '更新日志'],
   copy: [Copy, '复制回复'],
   info: [Info, '会话详情'],

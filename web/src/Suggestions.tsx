@@ -17,6 +17,7 @@ const local: Record<string, string> = {
   model:'选择模型', thinking:'设置思考强度', login:'管理账号', compaction:'设置压缩策略', rewind:'查看文件回滚检查点',
   'scoped-models':'设置参与轮换的模型', logout:'移除已保存的账号凭据',
   trust:'保存项目信任决定', changelog:'查看各版本的更新日志', copy:'复制最后一条回复',
+  share:'预览并确认分享会话', bug:'导出诊断报告，可附加问题描述',
 }
 const aliases: Partial<Record<string, View>> = {
   session:'info', hotkeys:'shortcuts', export:'info', import:'info', thinking:'model',
@@ -227,7 +228,7 @@ export function useSuggestions(editor: LexicalEditor, revision: number, open: (v
     const parsed = /^\/(\S+)(?:\s+([\s\S]+))?$/.exec(message.trim())
     if (!parsed) return false
     const [,name,argument] = parsed
-    if (argument && !['login','logout'].includes(name)) return false
+    if (argument && !['login','logout','bug'].includes(name)) return false
     const view = localView(name)
     if (!view) return false
     choose({label:message,view},argument)

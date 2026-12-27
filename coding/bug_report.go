@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/Pi-in-Go/PiG/ai"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/compaction"
 )
 
@@ -19,8 +20,16 @@ func (s *Session) SummarizeForBugReport(ctx context.Context, hint string) (strin
 	if model == nil {
 		return "", errors.New("No model selected")
 	}
+	if err := ai.CheckModelTarget(ctx, model); err != nil {
+		return "", err
+	}
 	request, err := s.prepareSummarizationRequest(ctx, model)
 	if err != nil {
+		return "", err
+	}
+	// Custom stream functions and completers can receive pre-resolved auth
+	// without entering the runtime stream's own destination check.
+	if err := ai.CheckModelTarget(ctx, request.model); err != nil {
 		return "", err
 	}
 	retry, _ := s.summarizationRetryOptions("bug-report", "manual")

@@ -16,6 +16,7 @@ import { TasksPanel } from './Tasks'
 import type { View } from './Suggestions'
 import { More, SessionInfo, Shortcuts } from './More'
 import { Changelog, ProjectTrust } from './Project'
+import { Reports } from './Reports'
 import { PluginsPanel } from './Plugins'
 import { Panel } from './Panel'
 import { InputBar, type DraftActions } from './harness/InputBar'
@@ -49,6 +50,7 @@ function App() {
   useEffect(() => {
     if (command && command.transcriptId !== state?.transcriptId) {
       setCommand(undefined)
+      setPanel(current => current === 'bug' || current === 'share' ? undefined : current)
     }
   }, [command,state?.transcriptId])
   const [copyNotice,setCopyNotice] = useState('')
@@ -197,6 +199,9 @@ function App() {
     {panel === 'resume' && <HistoryPanel key={state.sessionId} state={state} post={post} onChoose={onChoose} locked={locked} close={() => setPanel(undefined)} />}
     {panel === 'trust' && <ProjectTrust key={state.sessionId} session={state.sessionId} locked={locked} close={()=>setPanel(undefined)} />}
     {panel === 'changelog' && <Changelog close={()=>setPanel(undefined)} />}
+    {(panel === 'share' || panel === 'bug') && command?.transcriptId === state.transcriptId &&
+      <Reports key={panel} view={panel} state={state} locked={locked}
+        hint={command.argument} close={()=>{setPanel(undefined);setCommand(undefined)}} />}
     {panel === 'tasks' && <TasksPanel state={state} models={models ?? []} hidden={preferences.hidden} post={post} locked={locked} onChoose={onChoose} close={() => setPanel(undefined)} />}
     {panel === 'shortcuts' && <Shortcuts close={() => setPanel(undefined)} modifier={prefs.sendKey === 'modifier'} />}
     {panel === 'info' && <SessionInfo key={state.sessionId} state={state} name={name} post={post} locked={locked} close={() => setPanel(undefined)} />}

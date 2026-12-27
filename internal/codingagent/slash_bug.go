@@ -69,7 +69,7 @@ func bugHandler(sc *SlashContext) error {
 		summary = &text
 	}
 
-	bundle, err := buildBugReportBundle(sc, choices, summary)
+	bundle, err := BuildBugReportBundle(sc, BugReportOptions{Hint: choices.hint, IncludeSession: choices.includeSession}, summary)
 	if err != nil {
 		return fmt.Errorf("Failed to build bug report: %w", err)
 	}
@@ -139,7 +139,9 @@ func promptBugReportChoices(sc *SlashContext) (bugReportChoices, bool) {
 	return choices, true
 }
 
-func buildBugReportBundle(sc *SlashContext, choices bugReportChoices, summary *string) (BugReportBundle, error) {
+// BuildBugReportBundle assembles the selected diagnostics and optional transcript.
+// Delivery, recording the export and clearing the crash log belong to the caller.
+func BuildBugReportBundle(sc *SlashContext, options BugReportOptions, summary *string) (BugReportBundle, error) {
 	inputs, err := sc.BugReportInputs()
 	if err != nil {
 		return BugReportBundle{}, err
@@ -161,7 +163,7 @@ func buildBugReportBundle(sc *SlashContext, choices bugReportChoices, summary *s
 		}
 	}
 	now := time.Now()
-	metadata, err := CollectBugReportMetadata(inputs, BugReportOptions{Hint: choices.hint, IncludeSession: choices.includeSession}, summary != nil, now)
+	metadata, err := CollectBugReportMetadata(inputs, options, summary != nil, now)
 	if err != nil {
 		return BugReportBundle{}, err
 	}
@@ -170,7 +172,7 @@ func buildBugReportBundle(sc *SlashContext, choices bugReportChoices, summary *s
 		Diagnostics: CollectBugReportDiagnostics(inputs.SessionID, inputs.Entries, ReadCrashLog(bugReportCrashLogPath(sc))),
 		Summary:     summary,
 	}
-	if choices.includeSession {
+	if options.IncludeSession {
 		// Upstream attaches the pi.share presentation entry to the transcript.
 		var trailing TrailingEntries
 		if sc.ShareState != nil {

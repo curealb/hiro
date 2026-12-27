@@ -568,6 +568,10 @@ func (runtime *ModelRuntime) start(ctx context.Context, model *ai.Model, transcr
 	if extension.ModelStreamRequestFromContext(ctx).API {
 		defer func() { _ = provider.Close() }()
 	}
+	if err := ai.CheckModelTarget(ctx, preparedModel); err != nil {
+		runtime.fail(ctx, outer, model, err)
+		return
+	}
 	if ctx.Err() != nil && runtime.knowsProvider(preparedModel, provider) {
 		// Pi races auth resolution with the request signal (resolve.ts raceWithAbortSignal) inside lazyStream's setup, so a request cancelled before its provider starts is a setup rejection with the signal's reason; lazy.ts:83 reports it as "aborted" (Pi f3a64af07).
 		runtime.fail(ctx, outer, preparedModel, ai.AbortReason(ctx))

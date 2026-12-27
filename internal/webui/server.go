@@ -150,6 +150,8 @@ func (a *app) handler(token string) http.Handler {
 	api.HandleFunc("GET /api/trust", a.projectTrust)
 	api.HandleFunc("POST /api/trust", a.saveProjectTrust)
 	api.HandleFunc("GET /api/changelog", changelog)
+	api.HandleFunc("GET /api/reports", a.reportOptions)
+	api.HandleFunc("POST /api/reports", a.createReport)
 	api.HandleFunc("GET /api/scoped-models", a.scopedModels)
 	api.HandleFunc("POST /api/scoped-models", a.changeScopedModels)
 	api.HandleFunc("POST /api/model/cycle", a.cycleModel)

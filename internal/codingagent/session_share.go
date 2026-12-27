@@ -139,6 +139,13 @@ func shareGatewayURL() string {
 	return defaultShareGatewayURL
 }
 
+// ConfiguredShareGateway returns the effective upload endpoint and whether the
+// standard service's retention policy applies. The URL may contain credentials.
+func ConfiguredShareGateway() (endpoint string, standard bool) {
+	endpoint = shareGatewayURL()
+	return endpoint, endpoint == defaultShareGatewayURL
+}
+
 type shareUploadResponse struct {
 	Artifact *struct {
 		CanonicalURL string `json:"canonical_url"`
@@ -206,6 +213,16 @@ func uploadShareArtifact(ctx context.Context, client *http.Client, gatewayURL, f
 func shareSession(ctx context.Context, session *Session, state ShareState, gatewayURL string, client *http.Client, showStatus func(string)) (string, error) {
 	// pig divergence (D64): disclose PiG-platform retention and link access before upload.
 	showStatus(sharePrivacyNotice)
+	shareURL, err := UploadSessionShare(ctx, session, state, gatewayURL, client)
+	if err != nil {
+		return "", err
+	}
+	return "Share URL: " + tui.Hyperlink(shareURL, shareURL), nil
+}
+
+// UploadSessionShare exports the active branch and returns a plain URL for the
+// initiating UI. The caller supplies the endpoint the user approved.
+func UploadSessionShare(ctx context.Context, session *Session, state ShareState, gatewayURL string, client *http.Client) (string, error) {
 	shareDir, err := os.MkdirTemp("", "pig-share-")
 	if err != nil {
 		return "", fmt.Errorf("Failed to export session: %w", err)
@@ -223,5 +240,5 @@ func shareSession(ctx context.Context, session *Session, state ShareState, gatew
 	if err != nil {
 		return "", fmt.Errorf("Failed to upload session: %w", err)
 	}
-	return "Share URL: " + tui.Hyperlink(shareURL, shareURL), nil
+	return shareURL, nil
 }

@@ -37,6 +37,9 @@ func (p *nativeModelProvider) Stream(ctx context.Context, transcript ai.Transcri
 		provider.(*nativeModelProvider).simple = p.simple
 		return provider.Stream(ctx, transcript, prepared)
 	}
+	if err := ai.CheckModelTarget(ctx, p.model); err != nil {
+		return nil, err
+	}
 	if p.simple && p.native.StreamSimple != nil {
 		return p.native.StreamSimple(ctx, p.model, transcript, options)
 	}

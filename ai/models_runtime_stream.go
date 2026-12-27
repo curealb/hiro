@@ -158,6 +158,9 @@ func (m *Models) stream(ctx context.Context, model *Model, request Context, simp
 		if err != nil {
 			return nil, err
 		}
+		if err := CheckModelTarget(ctx, prepared); err != nil {
+			return nil, err
+		}
 		stream := provider.Stream
 		if simple {
 			stream = provider.StreamSimple

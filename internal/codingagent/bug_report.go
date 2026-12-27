@@ -188,6 +188,11 @@ func redactBugReportSettings(settings Settings) (any, error) {
 		return nil, err
 	}
 	if object, ok := redacted.(map[string]any); ok {
+		// Shell setup can contain arbitrary credentials, including assignments
+		// that the JSON key and URL redactors cannot recognize.
+		if _, ok := object["shellCommandPrefix"]; ok {
+			object["shellCommandPrefix"] = bugReportRedacted
+		}
 		// Upstream bug-report.ts:62 drops trackingId and deviceId.
 		delete(object, "trackingId")
 		delete(object, "deviceId")

@@ -1,0 +1,5 @@
+.panel.report-panel { width: min(540px, 100vw - 28px); }
+.report-panel textarea { resize: vertical; min-height: 68px; }
+.report-panel .check input { flex: none; }
+.report-panel dd { overflow-wrap: anywhere; }
+.report-panel .panel-buttons { flex-wrap: wrap; }
