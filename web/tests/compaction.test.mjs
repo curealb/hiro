@@ -170,6 +170,24 @@ test('browser prioritizes steering over a follow-up queued first during /compact
   assert.ok(JSON.stringify(requests[4].messages.at(-1)).includes(later))
 })
 
+test('a second tab can cancel a branch summary without moving the active branch', async t => {
+  const {url,request,wait,requests} = await setup(t)
+  const {leafId,revision,nodes} = await request('branches')
+  const cancelled = assert.rejects(request('branches',{
+    action:'navigate', entryId:nodes[1].id, summarize:true, revision, leafId,
+  }), /400.*取消/)
+  await wait(s => s.busy === 'branchSummary' && requests.length === 3)
+  await assert.rejects(request('abort',{runId:'stale'}), /409/)
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_BIN})
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.goto(url.href)
+  await page.getByRole('button',{name:'取消分支摘要'}).click({timeout:4000})
+  await cancelled
+  await wait()
+  assert.equal((await request('branches')).leafId,leafId)
+})
+
 test('web automatic compaction shows live progress and summary through the browser', async t => {
   const {url,wait,finish} = await setup(t,true)
   const active = await wait(s => s.compaction?.tokens > 0)

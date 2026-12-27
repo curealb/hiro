@@ -1,0 +1,23 @@
+.branch-panel { width: min(580px, 100vw - 28px); }
+.branch-panel .choices { align-self: flex-start; }
+.branch-panel .check { display: flex; align-items: center; gap: 8px; }
+.branch-panel .check input { flex: none; }
+.branch-panel .folder-path { gap: 8px; }
+.branch-panel strong { overflow-wrap: anywhere; }
+.branch-list {
+  min-height: 96px; max-height: min(48dvh, 440px); border: 1px solid var(--rule);
+  border-radius: 12px; padding: 5px; overflow-y: auto; overscroll-behavior: contain;
+}
+.branch-list .panel-note { padding: 12px; }
+.branch-node {
+  display: flex; flex-direction: column; align-items: stretch; text-align: left;
+  min-width: 0; width: 100%; gap: 4px; padding: 9px 10px; border-radius: 8px; font-size: 14px;
+}
+.branch-node span, .branch-node small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.branch-node small { font-size: 12px; color: var(--soft); }
+.branch-node svg { display: inline; vertical-align: middle; margin-right: 4px; }
+.branch-node strong { margin-left: 8px; color: var(--blue); }
+.branch-node:not(:disabled):hover, .branch-node[aria-pressed=true] { background: var(--hover); }
+.branch-node[aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--blue); }
+.history-item { display: flex; align-items: center; gap: 6px; }
+.history-item .icon { flex: none; }

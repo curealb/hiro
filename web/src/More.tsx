@@ -1,14 +1,16 @@
-import { useState } from 'react'
-import { Download, Info, Keyboard, LayoutGrid, Settings } from 'lucide-react'
-import { type Frame, type Post } from './api'
+import { useRef, useState } from 'react'
+import { Download, GitBranch, History, Info, Keyboard, LayoutGrid, Settings } from 'lucide-react'
+import { request, type Frame, type Post } from './api'
 import { Panel, Popup } from './Panel'
 import { ContextControls } from './Context'
 
-export type MoreView = 'info' | 'shortcuts' | 'settings'
+export type MoreView = 'info' | 'shortcuts' | 'settings' | 'tree' | 'fork' | 'clone' | 'resume'
 
 export function More({open}: {open: (view: MoreView) => void}) {
   return <Popup label="更多" className="sidebar-more" trigger={<><LayoutGrid />更多</>}>
     <button onClick={() => open('info')}><Info />会话详情</button>
+    <button onClick={() => open('tree')}><GitBranch />会话分支</button>
+    <button onClick={() => open('resume')}><History />搜索历史</button>
     <button onClick={() => open('shortcuts')}><Keyboard />快捷键</button>
     <button onClick={() => open('settings')}><Settings />设置</button>
   </Popup>
@@ -86,6 +88,58 @@ export function SessionInfo({state, name, locked, close, post}: {
         <button type="button" className="primary" disabled={!messages.length || !!state.busy}
           onClick={() => exportMarkdown(state,name)}><Download size={16} />导出 Markdown</button>
       </div>
+      <SessionFiles state={state} title={name} locked={locked} close={close} />
     </form>
   </Panel>
+}
+
+function SessionFiles({state, title, locked, close}: {
+  state: Frame; title: string; locked: boolean; close: () => void
+}) {
+  const picker = useRef<HTMLInputElement>(null)
+  const [file, setFile] = useState<File>()
+  const [working, setWorking] = useState(false)
+  const [error, setError] = useState('')
+  const disabled = locked || working
+  async function transfer(format: 'html' | 'jsonl' | 'import') {
+    if (disabled) return
+    setWorking(true)
+    setError('')
+    try {
+      if (format === 'import') {
+        if (!file) return
+        await request('sessions/import', undefined, file, state.sessionId)
+        close()
+      } else {
+        const result = await request('sessions/export?format=' + format, undefined, {}, state.sessionId, state.transcriptId)
+        download(await result.blob(), title, format)
+      }
+    } catch (err) {
+      setError(err instanceof TypeError ? '连接中断，请先检查会话历史或下载记录。' : String(err))
+    } finally {
+      setWorking(false)
+    }
+  }
+  return <div className="session-files">
+    <strong>会话文件</strong>
+    <div className="panel-note">仅导出当前分支。JSONL 可用于恢复，HTML 可离线查看。文件可能包含附件、工具输出和私密信息，请谨慎分享。</div>
+    <div className="panel-buttons">
+      <input ref={picker} type="file" hidden accept=".jsonl" aria-label="选择会话文件" onChange={e => {
+        setFile(e.target.files?.[0])
+        setError('')
+        e.target.value = ''
+      }} />
+      <button type="button" className="secondary" disabled={disabled} onClick={() => picker.current?.click()}>导入 JSONL</button>
+      {(['jsonl','html'] as const).map(format => <button type="button" key={format} className="secondary"
+        disabled={disabled || !state.messages.length} onClick={() => transfer(format)}>导出 {format.toUpperCase()}</button>)}
+    </div>
+    {file && <>
+      <div className="panel-note">将「{file.name}」导入当前工作区并切换到新会话，原会话保留。仅导入可信来源的文件，最大 64 MiB。</div>
+      <div className="panel-buttons">
+        <button type="button" className="secondary" disabled={disabled} onClick={() => setFile(undefined)}>取消</button>
+        <button type="button" className="primary" disabled={disabled || file.size > 64*1024*1024} onClick={() => transfer('import')}>确认导入</button>
+      </div>
+    </>}
+    {error && <div role="alert" className="error">{error}</div>}
+  </div>
 }

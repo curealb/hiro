@@ -1,4 +1,4 @@
-import { Blocks, Brain, Clock3, Copy, FileText, History, Info, Keyboard, Network, Puzzle, Settings, Sparkles, Terminal } from 'lucide-react'
+import { Blocks, Brain, Clock3, Copy, FileText, GitBranch, GitFork, History, Info, Keyboard, Network, Puzzle, Settings, Sparkles, Terminal } from 'lucide-react'
 
 const badges = {
   builtin: [Terminal, '会话指令'],
@@ -12,6 +12,10 @@ const badges = {
   settings: [Settings, '设置'],
   plugins: [Blocks, '插件管理'],
   tasks: [Clock3, '自动化任务'],
+  tree: [GitBranch, '会话分支'],
+  fork: [GitFork, '从提问分叉'],
+  clone: [Copy, '复制当前会话'],
+  resume: [History, '搜索历史'],
   info: [Info, '会话详情'],
   shortcuts: [Keyboard, '快捷键'],
 } as const

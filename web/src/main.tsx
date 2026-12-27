@@ -7,6 +7,7 @@ import {
 import { useHiro } from './api'
 import { usePreferences, SettingsPanel } from './Settings'
 import { ModePicker } from './Controls'
+import { Branches, BranchProgress, HistoryPanel } from './Branches'
 import { Chat } from './Chat'
 import { CompactProgress } from './Context'
 import { Output } from './Output'
@@ -45,9 +46,10 @@ function App() {
   const [panel, setPanel] = useState<View>()
   const editor = useRef<DraftActions>(null)
   const analysisDialog = state?.busy === 'analysis' && panel === 'plugins' && state.dialog
+  const branchPanel = panel === 'tree' || panel === 'fork' || panel === 'clone'
   useEffect(() => {
-    if (state?.dialog && !analysisDialog) setPanel(undefined)
-  }, [state?.dialog, analysisDialog])
+    if (state?.dialog && !analysisDialog && !branchPanel) setPanel(undefined)
+  }, [state?.dialog, analysisDialog, branchPanel])
   const narrow = useNarrow()
   const [show, setShow] = useState(!narrow)
   const [editing, setEditing] = useState<EditWorkspace>()
@@ -80,7 +82,7 @@ function App() {
         else if (connected && state?.compaction) {
           if (!state.compaction.cancelling) void post('compact/abort', {id: state.compaction.id})
         }
-        else if (connected && (state?.busy === 'prompt' || state?.busy === 'bash') && state.runId) void post('abort', {runId:state.runId})
+        else if (connected && (state?.busy === 'prompt' || state?.busy === 'branchSummary' || state?.busy === 'bash') && state.runId) void post('abort', {runId:state.runId})
       }
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'o') {
         event.preventDefault()
@@ -151,6 +153,7 @@ function App() {
           </div>}
           {!connected && <Output kind="warning" text="连接已断开，正在重连…" />}
           {state.compaction && <CompactProgress progress={state.compaction} post={post} connected={connected} />}
+          {!branchPanel && <BranchProgress state={state} />}
           {alert && alert !== dismissed && <Output key={alert} text={alert} command={error ? undefined : state.command}
             kind={error || state.error ? 'error' : state.noticeKind} close={() => setDismissed(alert)} />}
           {!alert && models?.length === 0 && <Output text="暂无可用模型。请在「设置 → 账号」中登录或配置 API Key。" />}
@@ -160,6 +163,9 @@ function App() {
         </div>
       </section>
     </main>
+    {branchPanel && <Branches view={panel} state={state} locked={locked} onChoose={onChoose}
+      close={() => setPanel(undefined)} insert={text => editor.current?.insertDraft(text)} />}
+    {panel === 'resume' && <HistoryPanel key={state.sessionId} state={state} post={post} onChoose={onChoose} locked={locked} close={() => setPanel(undefined)} />}
     {panel === 'tasks' && <TasksPanel state={state} models={models ?? []} hidden={preferences.hidden} post={post} locked={locked} onChoose={onChoose} close={() => setPanel(undefined)} />}
     {panel === 'shortcuts' && <Shortcuts close={() => setPanel(undefined)} modifier={prefs.sendKey === 'modifier'} />}
     {panel === 'info' && <SessionInfo key={state.sessionId} state={state} name={name} post={post} locked={locked} close={() => setPanel(undefined)} />}

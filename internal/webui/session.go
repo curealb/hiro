@@ -217,10 +217,10 @@ func (a *app) startOnTranscript(id, transcriptID, op string, f func(context.Cont
 	if op != "analysis" {
 		a.Error, a.Notice, a.Command, a.NoticeKind = "", "", "", ""
 	}
-	if op == "analysis" || op == "bash" {
+	if op == "branchSummary" || op == "analysis" || op == "bash" {
 		a.RunID = rand.Text()
 	}
-	if op == "prompt" || op == "analysis" || op == "bash" {
+	if op == "prompt" || op == "analysis" || op == "branchSummary" || op == "bash" {
 		a.abort = cancel
 	}
 	a.signal()
@@ -261,7 +261,7 @@ func (a *app) startOnTranscript(id, transcriptID, op string, f func(context.Cont
 func (a *app) stop(id, runID string) error {
 	a.mu.Lock()
 	stale := id != "" && a.SessionID != id || runID != "" && a.RunID != runID
-	if a.abort == nil || stale || (a.Busy == "bash") && runID == "" {
+	if a.abort == nil || stale || (a.Busy == "branchSummary" || a.Busy == "bash") && runID == "" {
 		a.mu.Unlock()
 		return errBusy
 	}
@@ -271,7 +271,7 @@ func (a *app) stop(id, runID string) error {
 	a.pauseQueue(false)
 	a.abort()
 	a.abort = nil
-	if a.Busy == "analysis" || a.Busy == "bash" {
+	if a.Busy == "analysis" || a.Busy == "branchSummary" || a.Busy == "bash" {
 		a.cancelDialogs()
 		a.mu.Unlock()
 		return nil

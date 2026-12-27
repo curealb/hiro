@@ -11,13 +11,14 @@ import type { MoreView } from './More'
 export type View = MoreView | 'plugins' | 'tasks' | 'model' | 'compaction' | 'rewind'
 const local: Record<string, string> = {
   settings:'打开设置', plugins:'管理插件和工具', tasks:'查看自动化任务',
+  tree:'切换会话分支', fork:'从提问分叉', clone:'复制当前会话', resume:'搜索历史',
   info:'会话详情与导出', shortcuts:'查看快捷键',
-  session:'查看会话详情', hotkeys:'查看快捷键',
+  session:'查看会话详情', export:'选择导出格式', import:'导入 JSONL 会话', hotkeys:'查看快捷键',
   model:'选择模型', thinking:'设置思考强度', compaction:'设置压缩策略', rewind:'查看文件回滚检查点',
   'scoped-models':'设置参与轮换的模型',
 }
 const aliases: Partial<Record<string, View>> = {
-  session:'info', hotkeys:'shortcuts', thinking:'model',
+  session:'info', hotkeys:'shortcuts', export:'info', import:'info', thinking:'model',
   'scoped-models':'model',
 }
 // These commands must be submitted, never executed by a completion click.

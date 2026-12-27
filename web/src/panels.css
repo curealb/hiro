@@ -360,3 +360,7 @@ header .mode-picker + .new { margin-left: 0; }
   .analysis .panel-buttons, .analysis-config .panel-buttons { gap: 6px; }
   .analysis .panel-buttons button, .analysis-actions button { padding-inline: 10px; }
 }
+
+.session-files { border-top: 1px solid var(--rule); padding-top: 14px; display: grid; gap: 8px; font-size: 14px; }
+.session-files .panel-buttons { flex-wrap: wrap; gap: 6px; }
+.session-files button { padding-inline: 11px; }

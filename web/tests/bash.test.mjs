@@ -46,6 +46,8 @@ test('Web Bash persists both commands and excludes !! from the next provider req
   await request('sessions/'+sessionId+'/activate',{})
   const history = (await wait()).messages.filter(m=>m.role==='bashExecution')
   assert.deepEqual(history.map(m=>[m.output,m.exitCode,!!m.excludeFromContext]),[['visiblemarker',0,false],['localonly-marker',7,true]])
+  headers['X-Hiro-Session'] = sessionId
+  assert.equal((await request('branches')).nodes.filter(n=>n.role==='bashExecution').length,2)
 })
 
 test('Web Bash cannot run after rejection, on stale sessions, with attachments, or in read-only mode', async t => {
