@@ -34,6 +34,5 @@ func (s *Session) ExtractProjectMemories(ctx context.Context, completer memory.E
 	if in == nil {
 		return memory.ExtractResult{Skipped: true, SkipReason: "no_session"}, nil
 	}
-	proj := in.BuildSessionProjection()
-	return extractor.Extract(ctx, proj.Messages, completer)
+	return extractor.ExtractProjection(ctx, in.BuildSessionProjectionView(), completer)
 }

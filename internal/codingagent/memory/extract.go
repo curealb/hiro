@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/internal/sessionentry"
 )
 
 // ExtractedMemory is one durable memory item produced by the extraction model.
@@ -218,11 +220,44 @@ func upsertIndexLine(lines []string, linkTarget, newLine string) []string {
 // Extractor tracks an incremental message cursor and serializes extraction passes
 // for a single session (mirrors the closure-scoped state in extractMemories.ts).
 type Extractor struct {
-	mu           sync.Mutex
-	store        *Store
-	cursorIndex  int
-	inFlight     bool
-	minNewMsgs   int
+	mu         sync.Mutex
+	store      *Store
+	cursor     extractionCursor
+	inFlight   bool
+	minNewMsgs int
+}
+
+type extractionCursor struct {
+	index           int // For callers that supply messages without entry IDs.
+	entryID, editID string
+}
+
+// Locate the previous user/assistant entry in the active projection. A
+// compaction can move it even when the length stays the same. A missing
+// anchor or changed context edit requires one pass over the visible branch.
+func (c extractionCursor) next(p sessionentry.SessionProjection) (int, extractionCursor) {
+	end := extractionCursor{index: len(p.Messages)}
+	if p.Entries == nil {
+		if c.index <= end.index {
+			return c.index, end
+		}
+		return 0, end
+	}
+	end.editID = lastContextEdit(p)
+	pos := end.index
+	for _, entry := range slices.Backward(p.Entries) {
+		if countVisibleTurns(entry.Messages) > 0 {
+			id := entry.SourceEntry.Base().ID
+			if end.entryID == "" {
+				end.entryID = id
+			}
+			if id != "" && id == c.entryID && c.editID == end.editID {
+				return pos, end
+			}
+		}
+		pos -= len(entry.Messages)
+	}
+	return 0, end
 }
 
 // NewExtractor constructs an incremental memory extractor writing to store.
@@ -236,7 +271,7 @@ func NewExtractor(store *Store) *Extractor {
 // ResetCursor resets the incremental scan cursor (e.g. after session reset or compaction).
 func (e *Extractor) ResetCursor() {
 	e.mu.Lock()
-	e.cursorIndex = 0
+	e.cursor = extractionCursor{}
 	e.mu.Unlock()
 }
 
@@ -244,8 +279,17 @@ func (e *Extractor) ResetCursor() {
 // running or if the main agent already wrote to the memory directory this turn,
 // and otherwise invokes completer to extract and persist durable memories.
 func (e *Extractor) Extract(ctx context.Context, messages []agent.AgentMessage, completer ExtractCompleter) (ExtractResult, error) {
+	return e.ExtractProjection(ctx, sessionentry.SessionProjection{Messages: messages}, completer)
+}
+
+// ExtractProjection binds progress to the snapshot passed to the model, even
+// when the model call appends usage to the session before returning.
+func (e *Extractor) ExtractProjection(ctx context.Context, p sessionentry.SessionProjection, completer ExtractCompleter) (ExtractResult, error) {
 	if e == nil || e.store == nil || completer == nil {
 		return ExtractResult{Skipped: true, SkipReason: "unconfigured"}, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return ExtractResult{}, err
 	}
 
 	e.mu.Lock()
@@ -253,12 +297,8 @@ func (e *Extractor) Extract(ctx context.Context, messages []agent.AgentMessage, 
 		e.mu.Unlock()
 		return ExtractResult{Skipped: true, SkipReason: "in_flight"}, nil
 	}
-	start := e.cursorIndex
-	if start > len(messages) {
-		// Compaction or branch switch shrank the transcript: fall back to scanning from 0.
-		start = 0
-	}
-	delta := messages[start:]
+	start, next := e.cursor.next(p)
+	delta := p.Messages[start:]
 	if countVisibleTurns(delta) < e.minNewMsgs {
 		e.mu.Unlock()
 		return ExtractResult{Skipped: true, SkipReason: "too_few_messages", Examined: len(delta)}, nil
@@ -273,7 +313,7 @@ func (e *Extractor) Extract(ctx context.Context, messages []agent.AgentMessage, 
 	}()
 
 	if HasManualMemoryWrite(delta, e.store.Dir) {
-		e.advanceCursor(len(messages))
+		e.advanceCursor(next)
 		return ExtractResult{Skipped: true, SkipReason: "manual_memory_write", Examined: len(delta)}, nil
 	}
 
@@ -296,7 +336,7 @@ func (e *Extractor) Extract(ctx context.Context, messages []agent.AgentMessage, 
 	if err != nil {
 		return ExtractResult{Examined: len(delta), WrittenFiles: written}, err
 	}
-	e.advanceCursor(len(messages))
+	e.advanceCursor(next)
 	return ExtractResult{
 		Skipped:      len(written) == 0,
 		SkipReason:   skipReasonIfEmpty(written),
@@ -305,11 +345,9 @@ func (e *Extractor) Extract(ctx context.Context, messages []agent.AgentMessage, 
 	}, nil
 }
 
-func (e *Extractor) advanceCursor(pos int) {
+func (e *Extractor) advanceCursor(next extractionCursor) {
 	e.mu.Lock()
-	if pos > e.cursorIndex {
-		e.cursorIndex = pos
-	}
+	e.cursor = next
 	e.mu.Unlock()
 }
 

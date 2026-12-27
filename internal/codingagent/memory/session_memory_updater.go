@@ -215,7 +215,19 @@ func (u *SessionMemoryUpdater) UpdateProjection(
 		start = 0
 	}
 
-	systemPrompt, userPrompt := BuildSessionMemoryUpdatePrompt(existing, messages[start:end])
+	// Only patch a known, complete snapshot. Rebuilds and custom note
+	// formats continue to use the full-document protocol.
+	var sections noteSections
+	if start > 0 && existing == priorNotes {
+		sections = standardSections(existing)
+	}
+	// Periodically consolidate accumulated entries before the hard byte cap.
+	// Do not mistake a partial edit for the replacement document.
+	var consolidate noteSections
+	if len(existing) >= MaxSessionMemoryBytes/4 {
+		consolidate, sections = sections, nil
+	}
+	systemPrompt, userPrompt := sessionMemoryPrompt(existing, messages[start:end], sections)
 	raw, err := completer.CompleteExtraction(ctx, systemPrompt, userPrompt)
 	if err != nil {
 		return SessionMemoryUpdateResult{}, err
@@ -224,6 +236,17 @@ func (u *SessionMemoryUpdater) UpdateProjection(
 	updated := strings.TrimSpace(raw)
 	if updated == "" || IsSessionMemoryEmpty(updated) {
 		return SessionMemoryUpdateResult{Skipped: true, SkipReason: "empty_response"}, nil
+	}
+	if consolidate != nil {
+		next := standardSections(updated)
+		if next == nil || (!IsSessionMemoryEmpty(consolidate["# Key results"]) && IsSessionMemoryEmpty(next["# Key results"])) {
+			return SessionMemoryUpdateResult{Skipped: true, SkipReason: "incomplete_notes"}, nil
+		}
+	} else if sections != nil {
+		updated, ok = sections.merge(updated)
+		if !ok {
+			return SessionMemoryUpdateResult{Skipped: true, SkipReason: "invalid_delta"}, nil
+		}
 	}
 	if len(updated) > MaxSessionMemoryBytes {
 		return SessionMemoryUpdateResult{Skipped: true, SkipReason: "notes_too_long"}, nil
@@ -349,6 +372,10 @@ func (u *SessionMemoryUpdater) Rebase(notes, checkpointID string, p sessionentry
 // BuildSessionMemoryUpdatePrompt builds the system and user prompts for
 // incrementally updating rolling session-memory notes.
 func BuildSessionMemoryUpdatePrompt(existingNotes string, delta []agent.AgentMessage) (string, string) {
+	return sessionMemoryPrompt(existingNotes, delta, nil)
+}
+
+func sessionMemoryPrompt(existingNotes string, delta []agent.AgentMessage, sections noteSections) (string, string) {
 	systemPrompt := strings.TrimSpace(`
 You maintain rolling session-memory markdown notes for an ongoing coding session.
 Update the provided markdown document using the new conversation messages while preserving
@@ -365,7 +392,12 @@ Return ONLY the updated markdown document with no surrounding code fences.
 
 	var b strings.Builder
 	b.WriteString("## Current Session Memory Notes\n\n")
-	b.WriteString(strings.TrimSpace(existingNotes))
+	if sections != nil {
+		systemPrompt = deltaInstructions
+		b.WriteString(sections.render(noteHeadings[:3]))
+	} else {
+		b.WriteString(strings.TrimSpace(existingNotes))
+	}
 	b.WriteString("\n\n## New Conversation Messages\n\n")
 	for _, msg := range delta {
 		switch {
@@ -385,11 +417,15 @@ Return ONLY the updated markdown document with no surrounding code fences.
 			result := msg.ToolResult
 			if text := ai.ContentText(result.Content); strings.TrimSpace(text) != "" {
 				// Quote multiline results so embedded role labels stay inside the tool record.
-				fmt.Fprintf(&b, "[Tool result name=%q error=%t]: %q\n", result.ToolName, result.IsError, text)
+				fmt.Fprintf(&b, "[Tool result name=%q error=%t]: %q\n", result.ToolName, result.IsError, compactToolRows(text))
 			}
 		}
 	}
-	b.WriteString("\nProduce the complete updated session memory markdown document.\n")
+	if sections != nil {
+		b.WriteString("\nReturn only the updated # Current State and new entries under the relevant headings.\n")
+	} else {
+		b.WriteString("\nProduce the complete updated session memory markdown document.\n")
+	}
 	return systemPrompt, b.String()
 }
 

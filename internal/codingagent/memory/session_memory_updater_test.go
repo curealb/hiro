@@ -126,3 +126,68 @@ func TestSessionMemoryUpdaterThresholdsAndRollingWrite(t *testing.T) {
 		t.Fatalf("expected updated notes with tasks.go, got ok=%v err=%v saved=%q", ok, err, saved)
 	}
 }
+
+func TestSessionMemorySectionDelta(t *testing.T) {
+	store := NewSessionMemoryStore(filepath.Join(t.TempDir(), "session.md"))
+	u := NewSessionMemoryUpdater(store, SessionMemoryConfig{InitTokens: 1, UpdateDeltaTokens: 1})
+	msgs := []agent.AgentMessage{userMsg("prior request"), asstTextMsg("first reply")}
+	original := "# Session Title\nDemo\n# Current State\nRunning\n# Task specification\nKeep IDs\n# Files and Functions\nmain.go\n# Errors & Corrections\n\n# Key results\nfirst-id\n# Worklog\nStarted"
+	apply := func(tokens int, reply string) SessionMemoryUpdateResult {
+		t.Helper()
+		r, err := u.Update(t.Context(), msgs, tokens, ExtractCompleterFunc(func(_ context.Context, system, prompt string) (string, error) {
+			if tokens > 1 {
+				if system != deltaInstructions || !strings.Contains(prompt, "Running") || !strings.Contains(prompt, "new request") ||
+					strings.Contains(prompt, "first-id") || strings.Contains(prompt, "prior request") {
+					t.Errorf("unexpected incremental prompt: %s", prompt)
+				}
+			}
+			return reply, nil
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if r := apply(1, original); r.Skipped {
+		t.Fatal(r)
+	}
+	msgs = append(msgs, userMsg("new request"), asstTextMsg("next reply"))
+	for _, bad := range []string{
+		"# Key results\nmissing state", "# Current State\npartial\n# Unknown\ndetail",
+		"# Current State\nA\n# Current State\nB", "# Session Title\nmodified\n# Current State\nwrong",
+	} {
+		if r := apply(2, bad); r.SkipReason != "invalid_delta" {
+			t.Fatalf("ambiguous update accepted: %+v", r)
+		}
+		if got, _, err := store.Read(); err != nil || strings.TrimSpace(got) != original {
+			t.Fatal("invalid response overwrote existing notes")
+		}
+	}
+	if r := apply(2, "# Current State\nFinished\n# Key results\nsecond-id\n# Worklog\nVerified"); r.Skipped {
+		t.Fatal(r)
+	}
+	got, _, err := store.Read()
+	if err != nil || !strings.Contains(got, "first-id\nsecond-id") || !strings.Contains(got, "Started\nVerified") ||
+		!strings.Contains(got, "main.go") || strings.Contains(got, "Running") || !strings.Contains(got, "Finished") {
+		t.Fatalf("bad merged notes: %s, %v", got, err)
+	}
+	msgs = append(msgs, userMsg("long update"), asstTextMsg("ack"))
+	long := strings.Repeat("x", MaxSessionMemoryBytes/4)
+	if r, err := u.Update(t.Context(), msgs, 3, ExtractCompleterFunc(func(context.Context, string, string) (string, error) {
+		return "# Current State\nLong\n# Worklog\n" + long, nil
+	})); err != nil || r.Skipped {
+		t.Fatalf("large update = %+v, %v", r, err)
+	}
+	msgs = append(msgs, userMsg("last request"), asstTextMsg("ack"))
+	for _, reply := range []string{"# Current State\npartial", strings.Replace(got, "first-id\nsecond-id", "", 1), got} {
+		r, err := u.Update(t.Context(), msgs, 4, ExtractCompleterFunc(func(_ context.Context, _, prompt string) (string, error) {
+			if !strings.Contains(prompt, long) || !strings.Contains(prompt, "last request") {
+				t.Fatal("lost history or advanced cursor during consolidation")
+			}
+			return reply, nil
+		}))
+		if err != nil || (reply != got && r.SkipReason != "incomplete_notes") || (reply == got && r.Skipped) {
+			t.Fatalf("consolidation = %+v, %v", r, err)
+		}
+	}
+}
