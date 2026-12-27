@@ -35,6 +35,7 @@ type upload struct {
 }
 
 type promptInput struct {
+	ShellPermission   string      `json:"shellPermission,omitempty"`
 	RunID             string      `json:"runId,omitempty"`
 	StreamingBehavior string      `json:"streamingBehavior,omitempty"`
 	References        []reference `json:"references"`
@@ -118,6 +119,9 @@ func (a *app) prompt(w http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 	if in.StreamingBehavior != "" || in.RunID != "" {
 		a.queuePrompt(w, r, in)
+		return
+	}
+	if a.dispatchBash(w, r, in) {
 		return
 	}
 	if err := a.resolveReferences(r.Context(), &in); err != nil {

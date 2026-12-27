@@ -24,6 +24,8 @@ export function Shortcuts({close, modifier}: {close: () => void; modifier: boole
     ['运行中引导',modifier ? 'Ctrl / ⌘ + Enter' : 'Enter'],
     ['任务结束后追加','Alt + Enter'],
     ['撤回最后一条排队消息','Alt + ↑'],
+    ['执行命令，结果进入上下文','! 命令'],
+    ['执行命令，结果不发给模型','!! 命令'],
     ['插入换行','Shift + Enter'],
     ['切换补全候选','↑ / ↓'],
     ['补全指令、参数或引用','Tab'],

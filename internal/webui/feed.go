@@ -16,17 +16,21 @@ import (
 // Publish only display data. In particular, do not marshal provider configs,
 // hidden system messages, thinking signatures or tool-private metadata.
 type message struct {
-	Attached string  `json:"attached,omitempty"`
-	Role     string  `json:"role"`
-	Text     string  `json:"text,omitempty"`
-	Thinking string  `json:"thinking,omitempty"`
-	Calls    []call  `json:"calls,omitempty"`
-	Result   *result `json:"result,omitempty"`
-	Error    string  `json:"error,omitempty"`
-	Aborted  bool    `json:"aborted,omitempty"`
-	Tokens   int     `json:"tokens,omitempty"`
-	Before   int     `json:"before,omitempty"`
-	After    int     `json:"after,omitempty"`
+	Output             string  `json:"output,omitempty"`
+	ExitCode           *int    `json:"exitCode,omitempty"`
+	Truncated          bool    `json:"truncated,omitempty"`
+	ExcludeFromContext bool    `json:"excludeFromContext,omitempty"`
+	Attached           string  `json:"attached,omitempty"`
+	Role               string  `json:"role"`
+	Text               string  `json:"text,omitempty"`
+	Thinking           string  `json:"thinking,omitempty"`
+	Calls              []call  `json:"calls,omitempty"`
+	Result             *result `json:"result,omitempty"`
+	Error              string  `json:"error,omitempty"`
+	Aborted            bool    `json:"aborted,omitempty"`
+	Tokens             int     `json:"tokens,omitempty"`
+	Before             int     `json:"before,omitempty"`
+	After              int     `json:"after,omitempty"`
 }
 
 type call struct {
@@ -81,6 +85,17 @@ func display(m agent.AgentMessage) message {
 	case m.ToolResult != nil:
 		v := m.ToolResult
 		return message{Role: "tool", Result: &result{ID: v.ToolCallID, Name: v.ToolName, Output: v.Text(), Failed: v.IsError, Duration: v.DurationMs}}
+	case m.Role() == agent.RoleBashExecution:
+		row := message{Role: agent.RoleBashExecution}
+		row.Text, _ = m.Custom["command"].(string)
+		row.Output, _ = m.Custom["output"].(string)
+		row.Aborted, _ = m.Custom["cancelled"].(bool)
+		row.Truncated, _ = m.Custom["truncated"].(bool)
+		row.ExcludeFromContext, _ = m.Custom["excludeFromContext"].(bool)
+		if code, ok := m.Custom["exitCode"].(float64); ok {
+			row.ExitCode = new(int(code))
+		}
+		return row
 	case m.Role() == agent.RoleCompactionSummary || m.Role() == agent.RoleBranchSummary:
 		// Only the public summary survives rebind. Other custom message
 		// fields can hold private hook details or hidden system text.
@@ -138,6 +153,7 @@ type feed struct {
 	analysisTeam     *runner.TeamSnapshot
 	analysisRevision uint64
 	history          []message
+	bash             *message
 	queued           []queuedInput
 	text, thinking   strings.Builder
 	tools            map[string]result
@@ -194,7 +210,10 @@ func (a *app) snapshot(c *cursor) (frame, <-chan struct{}) {
 		update.AnalysisTeam = a.analysisTeam
 	}
 	c.count = len(a.history)
-	if a.text.Len()+a.thinking.Len() != 0 {
+	if a.bash != nil {
+		row := *a.bash
+		update.Partial = &row
+	} else if a.text.Len()+a.thinking.Len() != 0 {
 		update.Partial = &message{Role: "assistant", Text: a.text.String(), Thinking: a.thinking.String()}
 	}
 	if len(a.pending) != 0 {
@@ -221,6 +240,7 @@ func (f *feed) reset(history []message) {
 	f.setCodingAgents(nil)
 	f.setAnalysisTeam(runner.TeamSnapshot{})
 	f.Modified = 0
+	f.bash = nil
 	f.queued = nil
 	f.RunID = ""
 	f.tools = make(map[string]result)

@@ -17,7 +17,11 @@ type TeamTask = {
 }
 export type TeamState = {currentAgentIds?: string[]; messages: TeamMessage[]; tasks: TeamTask[]; unread: number}
 export type Message = {
-  role: 'user' | 'assistant' | 'tool' | 'compactionSummary' | 'branchSummary'
+  role: 'user' | 'assistant' | 'tool' | 'compactionSummary' | 'branchSummary' | 'bashExecution'
+  output?: string
+  exitCode?: number
+  truncated?: boolean
+  excludeFromContext?: boolean
   before?: number
   after?: number
   text?: string

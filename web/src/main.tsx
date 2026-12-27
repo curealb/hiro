@@ -80,7 +80,7 @@ function App() {
         else if (connected && state?.compaction) {
           if (!state.compaction.cancelling) void post('compact/abort', {id: state.compaction.id})
         }
-        else if (connected && (state?.busy === 'prompt') && state.runId) void post('abort', {runId:state.runId})
+        else if (connected && (state?.busy === 'prompt' || state?.busy === 'bash') && state.runId) void post('abort', {runId:state.runId})
       }
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'o') {
         event.preventDefault()

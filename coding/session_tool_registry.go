@@ -220,6 +220,9 @@ type wrappedTool struct {
 type sessionToolRegistry struct {
 	base, custom []sessionToolEntry
 	entries      []sessionToolEntry
+	// Only the session-created shell may handle direct Web commands. An
+	// override can have both the same name and the same concrete type.
+	builtinBash *tools.BashTool
 	// index maps each name in entries to its position.
 	index map[string]int
 	// wrapped holds the tool of each registered extension tool by name, so a refresh builds a tool, which decodes the definition's schema, only for a registration it has not wrapped.
@@ -366,6 +369,9 @@ func createSessionToolRegistry(services *AgentSessionServices, opts SessionOptio
 			}
 		}
 		for _, tool := range baseTools {
+			if bash, ok := tool.(*tools.BashTool); ok {
+				registry.builtinBash = bash
+			}
 			definition := builtinToolDefinition(tool)
 			registry.base = append(registry.base, sessionToolEntry{tool: tool, registration: extension.RegisteredTool{Definition: definition, SourceInfo: syntheticToolSource(tool.Name(), "builtin")}})
 		}

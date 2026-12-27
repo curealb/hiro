@@ -7,6 +7,7 @@ import { DisclosureRow } from './harness/DisclosureRow'
 import { ToolCalls } from './ToolCalls'
 import { UserMessageBubble } from './harness/UserMessageBubble'
 import css from './harness/MessageItem.module.css'
+import './bash.css'
 
 export function CopyButton({ text }: { text: string }) {
   const [state, setState] = useState('')
@@ -53,6 +54,26 @@ function Thinking({ children, active }: { children: ReactNode; active: boolean }
     onToggle={() => setOpen(!open)} expandable expandOnRowClick running={active}>
     <div className="thinking">{children}</div>
   </DisclosureRow>
+}
+
+function BashMessage({row, running, waiting}: {row: Message; running: boolean; waiting: boolean}) {
+  const output = useRef<HTMLPreElement>(null)
+  useLayoutEffect(() => {
+    if (running && output.current) output.current.scrollTop = output.current.scrollHeight
+  }, [row, running])
+  const status = running ? waiting ? '等待授权' : '执行中'
+    : row.aborted ? '已停止' : row.exitCode === undefined ? '无退出码' : '退出码 ' + row.exitCode
+  return <section className="code-block bash-result" aria-label="Bash 命令">
+    <div>
+      <strong>Bash</strong>
+      <span className={row.exitCode ? 'error' : ''}>{status}</span>
+      {row.excludeFromContext && <span>已排除模型上下文</span>}
+      {row.truncated && <span>输出已截断</span>}
+      {!!row.output && <CopyButton text={row.output} />}
+    </div>
+    <pre>{row.excludeFromContext ? '!! ' : '! '}{row.text}</pre>
+    {row.output && <pre ref={output}>{row.output}</pre>}
+  </section>
 }
 
 const agentStatus = {running:'运行中',completed:'已完成',partial:'部分完成',cancelled:'已取消',failed:'失败'}
@@ -203,7 +224,7 @@ type Props = {
 // so a tool response is always shown with the call that produced it.
 function previousPage(messages: Message[], end: number) {
   let start = Math.max(0, end - 80)
-  while (start > 0 && messages[start].role !== 'user') start--
+  while (start > 0 && messages[start].role !== 'user' && messages[start].role !== 'bashExecution') start--
   return start
 }
 
@@ -269,6 +290,7 @@ export function Chat({ messages, tools, agents, team, partial, busy, waiting, sh
         {start > 0 && <button className="earlier" onClick={showEarlier}>加载更早的消息</button>}
         {rows.map((m, i) => {
           if (m.role === 'tool') return null
+          if (m.role === 'bashExecution') return <BashMessage key={start + i} row={m} running={m === partial} waiting={!!waiting} />
           if (m.role === 'compactionSummary' || m.role === 'branchSummary') return <details key={start + i} className="context-summary">
             <summary>{m.role === 'branchSummary' ? '分支摘要' : '上下文压缩摘要'}
               {!!m.before && <span>压缩前 {m.before.toLocaleString()} tokens{m.after ? ' · 压缩后约 ' + m.after.toLocaleString() : ''}</span>}

@@ -4,7 +4,7 @@ import { useEffect, useImperativeHandle, type Ref, useLayoutEffect, useRef, useS
 import { $getRoot, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, createEditor, KEY_ENTER_COMMAND } from 'lexical'
 import { createEmptyHistoryState, registerHistory } from '@lexical/history'
 import { registerPlainText } from '@lexical/plain-text'
-import { ArrowUp, Square, Undo2 } from 'lucide-react'
+import { ArrowUp, Square, Terminal, Undo2 } from 'lucide-react'
 import { useSuggestions, type View } from '../Suggestions'
 import { CommandChip } from '../CommandChip'
 import { useAttachments } from '../Attachments'
@@ -43,7 +43,7 @@ type Props = Pick<Frame,'runId' | 'sessionId' | 'transcriptId' | 'queued' | 'mod
 
 export function InputBar({ ref, sessionId, transcriptId, runId, queued = [], sessions, settings, open, pluginRevision, mode, permission, hero, modifierSend, model, models, hasModels, busy, connected, post, blocked }: Props) {
   const [editor] = useState(() => createEditor({ namespace: 'hiro', onError: error => { throw error } }))
-  const [draft, setDraft] = useState<'empty' | 'command' | 'prompt'>('empty')
+  const [draft, setDraft] = useState<'empty' | 'command' | 'prompt' | '!' | '!!'>('empty')
   const [sending, setSending] = useState(false)
   const files = useAttachments(sending)
   const pending = useRef(false)
@@ -55,14 +55,17 @@ export function InputBar({ ref, sessionId, transcriptId, runId, queued = [], ses
   }, [transcriptId])
   const submit = useRef<(mode:QueuedInput['mode']) => void>(() => {})
   const prompt = busy === 'prompt'
+  const shell = draft === '!' || draft === '!!'
   const queueing = !!runId && (prompt || busy === 'compact')
   const locked = !connected || !!busy || sending || blocked
   const disabled = !connected || sending || (!queueing && (!!busy || blocked))
-  const suggestions = useSuggestions(editor, pluginRevision, open, disabled, sessions, files.addReference)
-  const conflict = queueing && (draft === 'command') ? '指令请等本轮结束后再发送'
+  const suggestions = useSuggestions(editor, pluginRevision, open, disabled || shell, sessions, files.addReference)
+  const conflict = queueing && (shell || draft === 'command') ? '指令请等本轮结束后再发送'
+    : shell && files.count ? 'Bash 命令不能包含附件或引用'
+    : shell && (mode === 'plan' || permission === 'readonly') ? '当前为只读模式，不能执行 Bash 命令'
     : files.count && draft === 'command' ? '请将附件和斜杠指令分开发送'
     : files.hasImage && !model.images ? '当前模型不支持图片，请切换模型或移除图片' : ''
-  const canSend = !disabled && !conflict && (draft === 'command' || ((draft === 'prompt' || files.count > 0) && hasModels))
+  const canSend = !disabled && !conflict && (shell || draft === 'command' || ((draft === 'prompt' || files.count > 0) && hasModels))
   const placeholder = queueing ? '发送消息引导当前任务，或追加到任务结束后'
     : (hero ? '描述你想要构建的内容' : '给 hiro 发消息') + '，/ 调用指令，@ 文件或对话'
 
@@ -71,7 +74,8 @@ export function InputBar({ ref, sessionId, transcriptId, runId, queued = [], ses
     const history = registerHistory(editor, createEmptyHistoryState(), 300)
     const changed = editor.registerUpdateListener(({ editorState }) => {
       const text = editorState.read(() => $getRoot().getTextContent()).trim()
-      setDraft(text.startsWith('/') ? 'command' : text ? 'prompt' : 'empty')
+      if (text.startsWith('!') && text !== '!' && text !== '!!') setDraft(text.startsWith('!!') ? '!!' : '!')
+      else setDraft(text.startsWith('/') ? 'command' : text ? 'prompt' : 'empty')
     })
     const enter = editor.registerCommand(KEY_ENTER_COMMAND, event => {
       if (!event || event.shiftKey || event.isComposing || editor.isComposing() || event.keyCode === 229) return false
@@ -113,7 +117,7 @@ export function InputBar({ ref, sessionId, transcriptId, runId, queued = [], ses
     pending.current = true
     setSending(true)
     try {
-      const delivery = queueing ? {streamingBehavior, runId} : {}
+      const delivery = queueing ? {streamingBehavior, runId} : shell ? {shellPermission:permission} : {}
       if (await post('prompt', { ...delivery, message, attachments: await files.read(), references: files.references })) {
         editor.update(() => $getRoot().clear(), { discrete: true })
         editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined)
@@ -215,6 +219,9 @@ export function InputBar({ ref, sessionId, transcriptId, runId, queued = [], ses
       {suggestions.menu}
       {files.preview}
       {conflict && <div className="attachment-note error" role="alert">{conflict}</div>}
+      {shell && !conflict && <div className="bash-hint"><Terminal size={14} />
+        {draft === '!!' ? '命令和输出保存在本地会话中，不发送给模型' : '命令和输出将加入模型上下文，改用 !! 可排除'}
+      </div>}
       <div className={css.scroll}>
         <div className={css.grow}>
           {suggestions.chip && <CommandChip {...suggestions.chip} draft />}
@@ -238,12 +245,12 @@ export function InputBar({ ref, sessionId, transcriptId, runId, queued = [], ses
             <button type="button" disabled={!canSend} title="当前任务完成后发送 (Alt + Enter)" onClick={() => send('followUp')}>追加</button>
           </div>}
           <ModelControls model={model} models={models} settings={settings} locked={locked} post={post} showUsage={() => open('info')} />
-          {prompt ?
+          {prompt || busy === 'bash' ?
             <button type="button" className={css.primary} disabled={!connected || !runId} title="停止 (Esc)" aria-label="停止" onClick={() => post('abort',{runId})}>
               <Square size={14} fill="currentColor" />
             </button> : !queueing &&
-            <button type="button" className={css.primary} disabled={!canSend} title={modifierSend ? '发送 (Ctrl / ⌘ + Enter)' : '发送 (Enter)，换行 (Shift+Enter)'} aria-label={'发送'} onClick={() => send()}>
-              <ArrowUp size={21} strokeWidth={2.3} />
+            <button type="button" className={css.primary} disabled={!canSend} title={shell ? '执行 Bash 命令' : modifierSend ? '发送 (Ctrl / ⌘ + Enter)' : '发送 (Enter)，换行 (Shift+Enter)'} aria-label={shell ? '执行命令' : '发送'} onClick={() => send()}>
+              {shell ? <Terminal size={19} /> : <ArrowUp size={21} strokeWidth={2.3} />}
             </button>}
         </div>
       </div>

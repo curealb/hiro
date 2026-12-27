@@ -1,0 +1,18 @@
+.bash-hint, .bash-result > div {
+  display: flex;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--soft);
+  font-size: 12px;
+}
+.bash-hint { margin: 8px 12px 0; }
+.bash-hint svg { flex: none; }
+.bash-result { margin: 0; min-width: 0; }
+.bash-result > div { flex-wrap: wrap; justify-content: flex-start; }
+.bash-result button { margin-left: auto; }
+.bash-result pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 20rem;
+}
+.bash-result pre + pre { border-top: 1px solid var(--rule); padding-top: 8px; }
