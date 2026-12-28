@@ -8,6 +8,61 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/codingagent/permissions"
 )
 
+type sessionOwner struct{ cwd, path, id string }
+type sessionControls struct {
+	permission string
+	plan       bool
+}
+
+// Dispose cancels a plan and notifies the UI. Capture the user's mode before
+// that happens. Never retain a sandbox, an approver or a pending decision.
+func (a *app) rememberControls() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.SessionID == "" || a.session.Path() == "" {
+		return
+	}
+	key := sessionOwner{a.CWD, a.session.Path(), a.SessionID}
+	if a.Permission == "ask" && a.Mode == "standard" {
+		delete(a.controls, key)
+		return
+	}
+	if a.controls == nil {
+		a.controls = make(map[sessionOwner]sessionControls)
+	}
+	a.controls[key] = sessionControls{a.Permission, a.Mode == "plan"}
+}
+
+// The agent normally drains follow-ups inside its tool loop. Reclaim only
+// unclaimed inputs so a new policy can be bound between idle runs. Preserve
+// image tracking and the original identity used by withdrawal/message_start.
+func (a *app) nextPermission(id, transcript, run, value string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if id != a.SessionID || transcript != a.TranscriptID || run != a.RunID ||
+		a.Busy != "prompt" || a.stopping || a.runCtx == nil || a.runCtx.Err() != nil || a.Mode == "plan" {
+		return errBusy
+	}
+	if value == a.Permission {
+		value = ""
+	}
+	a.PendingPermission = value
+	if value == "" {
+		a.releaseFollowUps()
+	} else {
+		// Pull from the tail so a concurrent drain cannot take a later
+		// message before an earlier one.
+		for i := len(a.queued) - 1; i >= 0; i-- {
+			q := &a.queued[i]
+			if q.Mode == "followUp" && !q.Paused && !q.held {
+				q.held = a.session.Agent().WithdrawQueuedUser(q.user)
+			}
+		}
+	}
+	a.signal()
+	return nil
+}
+
 var permissionModes = map[string]permissions.Mode{
 	"readonly":  permissions.ModePlan,
 	"ask":       permissions.ModeDefault,

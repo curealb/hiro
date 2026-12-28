@@ -189,7 +189,7 @@ function App() {
             kind={error || state.error ? 'error' : state.noticeKind} close={() => setDismissed(alert)} />}
           {!alert && models?.length === 0 && <Output text="暂无可用模型。请在「设置 → 账号」中登录或配置 API Key。" />}
           {state.dialog && !analysisDialog && <ApprovalCard dialog={state.dialog} call={pendingCall} post={post} connected={connected} />}
-          <InputBar ref={editor} sessions={sessions.filter(s => s.id !== state.sessionId)} settings={state.settings} open={open} pluginRevision={state.pluginRevision} mode={state.mode} permission={state.permission} key={state.sessionId} hero={blank} modifierSend={prefs.sendKey === 'modifier'} model={state.model} models={preferences.visibleModels} hasModels={!!models?.length}
+          <InputBar ref={editor} sessions={sessions.filter(s => s.id !== state.sessionId)} settings={state.settings} open={open} pluginRevision={state.pluginRevision} mode={state.mode} permission={state.permission} pendingPermission={state.pendingPermission} key={state.sessionId} hero={blank} modifierSend={prefs.sendKey === 'modifier'} model={state.model} models={preferences.visibleModels} hasModels={!!models?.length}
             sessionId={state.sessionId} transcriptId={state.transcriptId} runId={state.runId} queued={state.queued} busy={state.busy} connected={connected} post={post} blocked={!!state.dialog} />
         </div>
       </section>

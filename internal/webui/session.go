@@ -39,6 +39,7 @@ type app struct {
 	mu            sync.Mutex
 	runCtx        context.Context
 	pausedDrafts  map[draftOwner][]queuedInput
+	controls      map[sessionOwner]sessionControls
 	session       *coding.Session
 	analysis      *runner.Session
 	analysisState *runner.State
@@ -79,6 +80,7 @@ func newApp(ctx context.Context, rt *coding.Runtime) *app {
 	a.changed = make(chan struct{})
 	a.CWD = session.CWD()
 	a.Workspaces = a.loadWorkspaces()
+	rt.SetBeforeSessionInvalidate(a.rememberControls)
 	rt.SetRebindSession(a.bind)
 	rt.SetReload(a.reload)
 	return a
@@ -87,8 +89,19 @@ func newApp(ctx context.Context, rt *coding.Runtime) *app {
 func (a *app) bind(ctx context.Context, s *coding.Session) error {
 	s.EnableCodingEditGuard()
 	ui := &browserUI{UIContext: extension.NoopUIContext, app: a, session: s}
-	if err := s.SetBoundPermissions(ctx, permissions.ModeDefault, false, ui); err != nil {
-		return err
+	a.mu.Lock()
+	saved := a.controls[sessionOwner{s.CWD(), s.Path(), s.ID()}]
+	a.mu.Unlock()
+	if saved.permission == "" {
+		saved.permission = "ask"
+	}
+	var warning string
+	if err := s.SetBoundPermissions(ctx, permissionModes[saved.permission], saved.permission == "workspace", ui); err != nil {
+		warning = "无法恢复工作区权限，已切换为逐次审批。" + err.Error()
+		saved.permission = "ask"
+		if err := s.SetBoundPermissions(ctx, permissions.ModeDefault, false, ui); err != nil {
+			return err
+		}
 	}
 	cfg, cfgErr := s.SettingsManager().GetCodingToolsConfig()
 	if cfgErr == nil {
@@ -105,6 +118,16 @@ func (a *app) bind(ctx context.Context, s *coding.Session) error {
 		}
 	}
 	active := s.CodingToolsConfig()
+	if saved.plan {
+		if err := s.SetCodingPlan(true); err != nil {
+			// A changed tool configuration must never silently restore full access.
+			warning = "无法恢复计划模式，已切换为只读。" + err.Error()
+			saved.permission = "readonly"
+			if err := s.SetBoundPermissions(ctx, permissions.ModePlan, false, ui); err != nil {
+				return err
+			}
+		}
+	}
 	actions := a.rt.ExtensionCommandActions(s)
 	if host := s.ExtensionHost(); host != nil {
 		if bridge := host.UIBridge(); bridge != nil {
@@ -142,7 +165,13 @@ func (a *app) bind(ctx context.Context, s *coding.Session) error {
 	if cfgErr != nil {
 		a.Notice, a.NoticeKind = "编程工具配置无效，已停用额外工具。请在设置中重新保存。"+cfgErr.Error(), "warning"
 	}
-	a.Mode, a.Permission = "standard", "ask"
+	if warning != "" {
+		a.Notice, a.NoticeKind = warning, "warning"
+	}
+	a.Mode, a.Permission, a.PendingPermission = "standard", saved.permission, ""
+	if s.CodingPlanActive() {
+		a.Mode = "plan"
+	}
 	a.reset(history)
 	a.runCtx = nil
 	owner := draftOwner{s.Path(), s.ID()}

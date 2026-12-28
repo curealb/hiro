@@ -69,6 +69,7 @@ export type Frame = {
   queued?: QueuedInput[]
   mode: 'standard' | 'plan'
   permission: 'readonly' | 'ask' | 'workspace' | 'full'
+  pendingPermission?: Frame['permission']
   taskRevision: number
   historyRevision: number
   modelRevision: number

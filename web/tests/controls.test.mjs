@@ -143,3 +143,61 @@ test('session controls enforce plan/readonly and reset on replacement', async t 
   assert.equal(fresh.permission,'ask')
   assert.equal(fresh.mode,'standard')
 })
+
+test('Web restores permissions and plan per session, never across restart', async t => {
+  const {wait,request,restart}=await launch(t)
+  const {sessionId}=await wait()
+  const send=async (path, data)=>{
+    await request(path,data)
+    const state=await wait(s=>!s.busy || s.dialog)
+    assert.equal(state.error,undefined)
+    return state
+  }
+  await send('prompt',{message:'What is 20+22?'})
+  await send('settings',{key:'permission',value:'full'})
+  await send('settings',{key:'mode',value:'plan'})
+  const other=await send('sessions',{})
+  assert.equal(other.permission,'ask')
+  await send('prompt',{message:'What is 20+22?'})
+  await send('settings',{key:'permission',value:'readonly'})
+  const resume=id=>send('sessions/'+id+'/activate',{})
+  const restored=await resume(sessionId)
+  assert.equal(restored.permission,'full')
+  assert.equal(restored.mode,'plan')
+  const denied=await send('prompt',{message:'Run: expr 20 + 22'})
+  assert.equal(denied.messages.filter(m=>m.result).at(-1).result.failed,true)
+  await send('settings',{key:'mode',value:'standard'})
+  assert.equal((await resume(other.sessionId)).permission,'readonly')
+  assert.equal((await resume(sessionId)).permission,'full')
+  const done=await send('prompt',{message:'Run: expr 20 + 22'})
+  assert.equal(done.dialog,undefined)
+  assert.match(done.messages.filter(m=>m.result).at(-1).result.output,/42/)
+  await restart()
+  assert.equal((await resume(sessionId)).permission,'ask')
+})
+
+test('a failed next-turn sandbox leaves follow-ups recoverable and never executes them', async t=>{
+  const {cwd,request,wait,headers}=await launch(t)
+  await symlink(dirname(cwd),join(cwd,'.git'),'junction')
+  await request('prompt',{message:'Run: expr 20 + 22'})
+  const {sessionId,transcriptId,runId,dialog}=await wait(s=>s.dialog)
+  headers['X-Hiro-Session']=sessionId
+  headers['X-Hiro-Transcript']=transcriptId
+  const next=value=>request('settings',{key:'permission',value,runId})
+  await next('full')
+  await next('workspace')
+  const message='Run: write parity-write-output.txt'
+  const follow=()=>request('prompt',{message,runId,streamingBehavior:'followUp'})
+  await follow()
+  const first=(await request('messages')).queued[0]
+  await request('queue/withdraw',{id:first.id,reader:'first'})
+  await follow()
+  await request('ui-response',{id:dialog.id,confirmed:false})
+  const failed=await wait(s=>!s.busy || s.dialog && s.dialog.id!==dialog.id)
+  assert.match(failed.error,/沙箱|bwrap|Linux/)
+  assert.equal(failed.permission,'ask')
+  assert.equal(failed.pendingPermission,undefined)
+  assert.deepEqual(failed.queued.map(q=>q.paused),[true,true])
+  assert.ok(!failed.messages.some(m=>m.text===message))
+  await assert.rejects(readFile(join(cwd,'parity-write-output.txt')),{code:'ENOENT'})
+})

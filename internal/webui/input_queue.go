@@ -30,6 +30,7 @@ type queuedInput struct {
 	queueItem
 	draft        promptInput
 	user         *agent.UserMessage
+	held         bool   // follow-up waiting for a policy change, outside the Agent queue
 	receipt      string // never included in the shared queue preview
 	reader       string
 	claimedUntil time.Time
@@ -87,10 +88,11 @@ func (a *app) queuePrompt(w http.ResponseWriter, r *http.Request, in promptInput
 		// no callbacks. Publish the identity before message_start can consume it.
 		msg := s.QueuedUserMessage(text, images)
 		item := queueItem{ID: rand.Text(), Mode: in.StreamingBehavior, Text: fmt.Sprintf("%.180s", draft.Message), Files: len(in.Attachments)}
-		a.queued = append(a.queued, queuedInput{queueItem: item, draft: draft, user: msg.User})
+		held := in.StreamingBehavior == "followUp" && a.PendingPermission != ""
+		a.queued = append(a.queued, queuedInput{queueItem: item, draft: draft, user: msg.User, held: held})
 		if in.StreamingBehavior == "steer" {
 			s.Agent().Steer(msg)
-		} else {
+		} else if !held {
 			s.Agent().FollowUp(msg)
 		}
 		a.signal()
@@ -139,7 +141,10 @@ func (a *app) withdraw(w http.ResponseWriter, r *http.Request) {
 	// Stop delivery immediately. Until the editor confirms receipt, a lost
 	// response or a reload must leave the original draft available to retry.
 	if !q.Paused {
-		if !a.session.WithdrawQueuedUserMessage(q.user) {
+		if q.held {
+			a.session.ForgetQueuedImages(q.user)
+			q.held = false
+		} else if !a.session.WithdrawQueuedUserMessage(q.user) {
 			a.mu.Unlock()
 			accepted(w, errBusy)
 			return
@@ -169,13 +174,24 @@ func (a *app) pauseQueue(settled bool) {
 			continue
 		}
 		if !a.session.WithdrawQueuedUserMessage(q.user) {
-			if !settled {
+			if !settled && !q.held {
 				continue
 			}
 			// A drained input whose turn failed before message_start.
 			a.session.ForgetQueuedImages(q.user)
 		}
-		q.Paused, q.user = true, nil
+		q.Paused, q.user, q.held = true, nil, false
+	}
+}
+
+// Called with mu held, after binding the new policy or cancelling the change.
+func (a *app) releaseFollowUps() {
+	for i := range a.queued {
+		q := &a.queued[i]
+		if q.held {
+			a.session.Agent().FollowUp(agent.AgentMessage{User: q.user})
+			q.held = false
+		}
 	}
 }
 
@@ -193,7 +209,25 @@ func (a *app) finishQueued(ctx context.Context, s *coding.Session, cancel contex
 			return result
 		}
 		pending := slices.ContainsFunc(a.queued, func(q queuedInput) bool { return !q.Paused })
-		if !pending || !s.Agent().HasQueuedMessages() || ctx.Err() != nil || a.Busy == "prompt" && (result != nil || s.AgentRunAbortRequested()) {
+		failed := ctx.Err() != nil || a.Busy == "prompt" && (result != nil || s.AgentRunAbortRequested())
+		// Late steering still belongs to the outgoing task. Once it settles,
+		// close admission for the old run before probing a new sandbox.
+		if value := a.PendingPermission; value != "" && (failed || !pending || !s.Agent().HasQueuedMessages()) {
+			a.RunID = ""
+			a.mu.Unlock()
+			err := a.setControl(a.ctx, s, "permission", value)
+			a.mu.Lock()
+			a.PendingPermission = ""
+			if err != nil {
+				result = errors.Join(result, err)
+				failed = true
+			}
+			if !failed && ctx.Err() == nil {
+				a.RunID = rand.Text()
+				a.releaseFollowUps()
+			}
+		}
+		if failed || ctx.Err() != nil || !pending || !s.Agent().HasQueuedMessages() {
 			a.pauseQueue(true)
 			a.RunID, a.runCtx = "", nil
 			a.mu.Unlock()

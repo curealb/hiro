@@ -120,26 +120,27 @@ func transcript(history []agent.AgentMessage) []message {
 }
 
 type status struct {
-	Mode            string          `json:"mode"`
-	Permission      string          `json:"permission"`
-	TaskRevision    uint64          `json:"taskRevision"`
-	HistoryRevision uint64          `json:"historyRevision"`
-	ModelRevision   uint64          `json:"modelRevision"`
-	PluginRevision  uint64          `json:"pluginRevision"`
-	Settings        sessionSettings `json:"settings"`
-	Workspaces      []workspace     `json:"workspaces"`
-	SessionID       string          `json:"sessionId"`
-	TranscriptID    string          `json:"transcriptId"`
-	CWD             string          `json:"cwd"`
-	Name            string          `json:"name"`
-	Model           model           `json:"model"`
-	RunID           string          `json:"runId,omitempty"`
-	Busy            string          `json:"busy"`
-	Modified        int64           `json:"modified,omitempty"`
-	Error           string          `json:"error,omitempty"`
-	Notice          string          `json:"notice,omitempty"`
-	NoticeKind      string          `json:"noticeKind,omitempty"`
-	Command         string          `json:"command,omitempty"`
+	Mode              string          `json:"mode"`
+	Permission        string          `json:"permission"`
+	PendingPermission string          `json:"pendingPermission,omitempty"`
+	TaskRevision      uint64          `json:"taskRevision"`
+	HistoryRevision   uint64          `json:"historyRevision"`
+	ModelRevision     uint64          `json:"modelRevision"`
+	PluginRevision    uint64          `json:"pluginRevision"`
+	Settings          sessionSettings `json:"settings"`
+	Workspaces        []workspace     `json:"workspaces"`
+	SessionID         string          `json:"sessionId"`
+	TranscriptID      string          `json:"transcriptId"`
+	CWD               string          `json:"cwd"`
+	Name              string          `json:"name"`
+	Model             model           `json:"model"`
+	RunID             string          `json:"runId,omitempty"`
+	Busy              string          `json:"busy"`
+	Modified          int64           `json:"modified,omitempty"`
+	Error             string          `json:"error,omitempty"`
+	Notice            string          `json:"notice,omitempty"`
+	NoticeKind        string          `json:"noticeKind,omitempty"`
+	Command           string          `json:"command,omitempty"`
 }
 
 // Completed messages are immutable. Each subscriber tracks its own prefix;

@@ -59,6 +59,7 @@ func describeSettings(s *coding.Session) sessionSettings {
 }
 
 type settingChange struct {
+	RunID string `json:"runId,omitempty"`
 	Key   string `json:"key"`
 	Value string `json:"value"`
 	Model string `json:"model,omitempty"`
@@ -67,6 +68,14 @@ type settingChange struct {
 func (a *app) changeSetting(w http.ResponseWriter, r *http.Request) {
 	var in settingChange
 	if !decode(w, r, &in) {
+		return
+	}
+	if in.Key == "permission" && in.RunID != "" {
+		if _, ok := permissionModes[in.Value]; !ok {
+			http.Error(w, "未知权限设置", http.StatusBadRequest)
+			return
+		}
+		accepted(w, a.nextPermission(r.Header.Get("X-Hiro-Session"), r.Header.Get("X-Hiro-Transcript"), in.RunID, in.Value))
 		return
 	}
 	accepted(w, a.applySetting(r, in))

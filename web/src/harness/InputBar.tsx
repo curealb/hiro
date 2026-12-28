@@ -26,7 +26,7 @@ function withdrawalReader() {
   return id
 }
 
-type Props = Pick<Frame,'runId' | 'sessionId' | 'transcriptId' | 'queued' | 'mode' | 'permission' | 'settings' | 'pluginRevision'> & {
+type Props = Pick<Frame,'runId' | 'sessionId' | 'transcriptId' | 'queued' | 'mode' | 'permission' | 'pendingPermission' | 'settings' | 'pluginRevision'> & {
   ref?: Ref<DraftActions>
   open: (view: View, argument?: string) => void
   modifierSend: boolean
@@ -41,7 +41,7 @@ type Props = Pick<Frame,'runId' | 'sessionId' | 'transcriptId' | 'queued' | 'mod
   blocked: boolean
 }
 
-export function InputBar({ ref, sessionId, transcriptId, runId, queued = [], sessions, settings, open, pluginRevision, mode, permission, hero, modifierSend, model, models, hasModels, busy, connected, post, blocked }: Props) {
+export function InputBar({ ref, sessionId, transcriptId, runId, queued = [], sessions, settings, open, pluginRevision, mode, permission, pendingPermission, hero, modifierSend, model, models, hasModels, busy, connected, post, blocked }: Props) {
   const [editor] = useState(() => createEditor({ namespace: 'hiro', onError: error => { throw error } }))
   const [draft, setDraft] = useState<'empty' | 'command' | 'prompt' | '!' | '!!'>('empty')
   const [sending, setSending] = useState(false)
@@ -237,7 +237,8 @@ export function InputBar({ ref, sessionId, transcriptId, runId, queued = [], ses
       <div className={css.row}>
         <div className={css.tools}>
           {files.button}
-          <PermissionPicker mode={mode} permission={permission} locked={locked} post={post} />
+          <PermissionPicker mode={mode} permission={permission} pendingPermission={pendingPermission}
+            runId={prompt ? runId : undefined} locked={locked && !(connected && prompt && runId && !sending)} post={post} />
         </div>
         <div className={css.trailing}>
           {queueing && <div className={css.actions}>

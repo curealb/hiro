@@ -27,15 +27,17 @@ export function ModePicker({mode,locked,post}: Omit<Props,'permission'>) {
   </Popup>
 }
 
-export function PermissionPicker({mode,permission,post,locked}: Props) {
+export function PermissionPicker({mode,permission,pendingPermission,runId,post,locked}: Props & Pick<Frame,'pendingPermission'|'runId'>) {
   const active = mode === 'plan' ? 'readonly' : permission
   const [label,note,Icon] = permissions[active] ?? permissions.ask
+  const next = pendingPermission && permissions[pendingPermission][0]
   return <Popup className={'permission-picker ' + active} label="权限设置" above title={mode === 'plan' ? '计划模式下仅允许只读工具' : note}
-    disabled={locked || mode === 'plan'} trigger={<><Icon size={16} /><span>{label}</span><ChevronDown size={13} /></>}>
-    <div className="popup-label">当前会话的工具权限</div>
+    disabled={locked || mode === 'plan'} trigger={<><Icon size={16} /><span>{label}</span>{next && <small>下轮 · {next}</small>}<ChevronDown size={13} /></>}>
+    <div className="popup-label">{runId ? '当前 · '+label+'，修改将在下一轮或追加消息生效' : '当前会话的工具权限'}</div>
+    {next && <button onClick={() => post('settings',{key:'permission',value:permission,runId})}>撤销下轮变更</button>}
     {Object.entries(permissions).map(([value,[name,description,Symbol]]) =>
-      <button className="control-choice" data-permission={value} aria-label={name} key={value} onClick={() => post('settings',{key:'permission',value})}>
-        <Symbol size={17} /><span>{name}<small>{description}</small></span>{value===active && <Check size={15} />}
+      <button className="control-choice" data-permission={value} aria-label={name} key={value} onClick={() => post('settings',{key:'permission',value,runId})}>
+        <Symbol size={17} /><span>{name}<small>{description}</small></span>{value===(pendingPermission ?? active) && <Check size={15} />}
       </button>)}
   </Popup>
 }
