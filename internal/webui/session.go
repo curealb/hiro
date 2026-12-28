@@ -365,9 +365,13 @@ func (a *app) list(ctx context.Context, cwd string, ungrouped bool) ([]summary, 
 	if err != nil {
 		return nil, err
 	}
+	archives, err := a.readArchives()
+	if err != nil {
+		return nil, err
+	}
 	list := make([]summary, 0, len(infos))
 	for _, info := range infos {
-		if ungrouped && hasWorkspace(workspaces, info.CWD) {
+		if archives[info.Path] == info.ID || ungrouped && hasWorkspace(workspaces, info.CWD) {
 			continue
 		}
 		name := info.Name

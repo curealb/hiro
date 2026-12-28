@@ -100,7 +100,7 @@ func (a *app) handler(token string) http.Handler {
 	api.HandleFunc("GET /api/branches", a.branches)
 	api.HandleFunc("POST /api/branches", a.changeBranch)
 	api.HandleFunc("GET /api/history", a.searchHistory)
-	api.HandleFunc("POST /api/history", a.deleteHistory)
+	api.HandleFunc("POST /api/history", a.changeHistory)
 	api.HandleFunc("GET /api/files", a.files)
 	api.HandleFunc("GET /api/directories", a.directories)
 	api.HandleFunc("POST /api/workspaces", a.changeWorkspace)

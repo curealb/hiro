@@ -377,3 +377,14 @@ header .mode-picker + .new { margin-left: 0; }
 .image-panel { width: min(94vw, 1400px); }
 .image-panel .panel-inner > img { width: 100%; max-height: 76dvh; object-fit: contain; }
 .image-panel h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.session-row { display: flex; align-items: center; border-radius: 10px; }
+.session-row .session { min-width: 0; flex: 1; }
+.session-row:hover, .session-row:has([aria-current]) { background: var(--hover); }
+.session-row .session:hover, .session-row .session[aria-current] { background: transparent; }
+.archive-link { width: 100%; justify-content: flex-start; color: var(--soft); margin-top: 6px; }
+.archive-link:hover { background: var(--hover); }
+.popup .delete-session { color: var(--dsw-alias-state-error-label, #cf4343); }
+@media (hover: hover) {
+  .session-row:not(:hover, :focus-within, :has(:popover-open)) > .icon { opacity: 0; }
+}

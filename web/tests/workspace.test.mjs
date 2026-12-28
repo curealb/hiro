@@ -53,3 +53,32 @@ test('switching workspaces scopes tools and history, removal preserves logs', as
   assert.equal((await wait()).sessionId, second.sessionId)
   assert.equal((await wait()).cwd, path)
 })
+
+test('archiving another workspace preserves the active chat and rejects busy changes', async t=>{
+  const {cwd,request,wait,headers}=await launch(t)
+  await request('prompt',{message:'What is 20+22?'})
+  await wait()
+  const [item]=await request('history')
+  const path=join(dirname(cwd),'archive-workspace')
+  await mkdir(path)
+  await request('workspaces',{action:'add',path})
+  const other=await wait()
+  headers['X-Hiro-Session']=other.sessionId
+  headers['X-Hiro-Transcript']=other.transcriptId
+  const target={id:item.id,version:item.version,cwd}
+  const archive=()=>request('history',{...target,action:'archive'})
+  await request('prompt',{message:'Run: expr 20 + 22'})
+  const {dialog}=await wait(s=>s.dialog)
+  await assert.rejects(archive(),/409/)
+  assert.deepEqual(await request('history?archived=true'),[])
+  await request('ui-response',{id:dialog.id,confirmed:false})
+  await wait()
+  await archive()
+  assert.deepEqual(await request('sessions?workspace='+encodeURIComponent(cwd)),[])
+  assert.deepEqual(await request('history?archived=true'),[item])
+  await request('history',{...target,action:'delete',confirmed:true})
+  assert.deepEqual(await request('history?archived=true'),[])
+  assert.deepEqual(await request('sessions?workspace='+encodeURIComponent(cwd)),[])
+  assert.equal((await wait()).sessionId,other.sessionId)
+  assert.equal(await readFile(join(cwd,'parity-read-target.txt'),'utf8'),'hello from the project')
+})

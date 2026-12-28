@@ -196,7 +196,7 @@ function App() {
     </main>
     {branchPanel && <Branches view={panel} state={state} locked={locked} onChoose={onChoose}
       close={() => setPanel(undefined)} insert={text => editor.current?.insertDraft(text)} />}
-    {panel === 'resume' && <HistoryPanel key={state.sessionId} state={state} post={post} onChoose={onChoose} locked={locked} close={() => setPanel(undefined)} />}
+    {panel === 'resume' && <HistoryPanel state={state} post={post} onChoose={onChoose} locked={locked} close={() => setPanel(undefined)} />}
     {panel === 'trust' && <ProjectTrust key={state.sessionId} session={state.sessionId} locked={locked} close={()=>setPanel(undefined)} />}
     {panel === 'changelog' && <Changelog close={()=>setPanel(undefined)} />}
     {(panel === 'share' || panel === 'bug') && command?.transcriptId === state.transcriptId &&

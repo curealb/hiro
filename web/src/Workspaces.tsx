@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import {
-  ArrowUp, Check, ChevronDown, Ellipsis, Folder, FolderClosed, FolderOpen,
+  Archive, ArrowUp, Check, ChevronDown, Ellipsis, Folder, FolderClosed, FolderOpen,
   FolderPlus, House, Pencil, Search, SlidersHorizontal, SquarePen, Trash2, X,
 } from 'lucide-react'
 import { request, type Frame, type Post, type Summary, type Workspace } from './api'
+import { HistoryPanel, useHistoryActions } from './Branches'
 import { Panel, Popup } from './Panel'
 import hero from './harness/HeroShell.module.css'
 
@@ -41,13 +42,15 @@ export function WorkspacePicker({state, locked, post, edit, onChoose}: Props) {
 
 export function Workspaces(props: Props & { sessions: Summary[] }) {
   const {state, locked, edit} = props
+  const [archived,setArchived] = useState(false)
+  const actions = useHistoryActions(state,locked)
   const [search, setSearch] = useState(false)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState(() => localStorage.getItem('hiro-workspace-sort') || 'recent')
   const add = () => edit({action: 'add', item: {path: state.cwd}})
   function stopSearch() { setSearch(false); setQuery('') }
   const sortOptions = [['recent', '最近更新'], ['oldest', '最早更新'], ['name', '会话名称']]
-  const group = { ...props, sort, query: query.trim().toLowerCase(), onChoose: () => { stopSearch(); props.onChoose() } }
+  const group = { ...props, actions, sort, query: query.trim().toLowerCase(), onChoose: () => { stopSearch(); props.onChoose() } }
   return <>
     <div className="workspace-heading">
       <span>工作区</span>
@@ -70,11 +73,20 @@ export function Workspaces(props: Props & { sessions: Summary[] }) {
     <nav aria-label="会话历史">
       {state.workspaces.map(w => <WorkspaceGroup key={w.path} {...group} workspace={w} />)}
       <WorkspaceGroup {...group} />
+      <button className="workspace-name archive-link" onClick={()=>setArchived(true)}><Archive size={16}/>已归档</button>
     </nav>
+    {archived && <HistoryPanel archived state={state} post={props.post} locked={locked} close={()=>setArchived(false)} onChoose={props.onChoose}/>}
+    {(actions.confirmation || actions.error) && <Panel title={actions.confirmation?'删除会话':'会话操作'} close={actions.cancel} className="branch-panel">
+      <div className="panel-form">
+        {actions.confirmation}
+        {actions.error && <div role="alert" className="error">{actions.error}</div>}
+      </div>
+    </Panel>}
   </>
 }
 
-function WorkspaceGroup({ workspace, state, locked, sessions, post, edit, query, sort, onChoose }: Props & {
+function WorkspaceGroup({ workspace, actions, state, locked, sessions, post, edit, query, sort, onChoose }: Props & {
+  actions: ReturnType<typeof useHistoryActions>
   workspace?: Workspace; sessions: Summary[]; query: string; sort: string
 }) {
   const path = workspace?.path
@@ -128,11 +140,17 @@ function WorkspaceGroup({ workspace, state, locked, sessions, post, edit, query,
     {open && <div className="workspace-sessions">
       {active && !query && !items?.some(s => s.id === state.sessionId) &&
         <button className="session" aria-current="page" onClick={onChoose}><span>{state.name || state.messages.find(m => m.role === 'user')?.text || '新会话'}</span></button>}
-      {rows?.map(s => <button className="session" key={s.id} title={workspace ? s.name : s.cwd + '\n' + s.name}
-        aria-current={s.id === state.sessionId ? 'page' : undefined} disabled={locked} onClick={() => void choose(s)}>
-        <span>{s.name || '未命名会话'}</span>
-        <time>{dateLabel(s.modified)}</time>
-      </button>)}
+      {rows?.map(s => <div className="session-row" key={s.cwd+s.id}>
+        <button className="session" title={workspace ? s.name : s.cwd + '\n' + s.name}
+          aria-current={s.id === state.sessionId ? 'page' : undefined} disabled={locked} onClick={() => void choose(s)}>
+          <span>{s.name || '未命名会话'}</span>
+          <time>{dateLabel(s.modified)}</time>
+        </button>
+        {workspace && <Popup label={(s.name || '未命名会话')+' 的会话菜单'} align="right" disabled={actions.disabled} trigger={<Ellipsis />}>
+          <button onClick={()=>actions.change('archive',s)}><Archive size={15}/>归档会话</button>
+          <button className="delete-session" onClick={()=>actions.change('delete',s)}><Trash2 size={15}/>删除会话</button>
+        </Popup>}
+      </div>)}
       {!active && !items && <div className="empty">{error || '正在读取…'}</div>}
       {rows?.length === 0 && (query || !active) && <div className="empty">{query ? '未找到匹配的会话' : '暂无会话'}</div>}
     </div>}
