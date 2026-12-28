@@ -176,7 +176,7 @@ function App() {
         {!show && <button className="icon new" title="新建会话" aria-label="新建会话" onClick={() => choose()} disabled={locked}><SquarePen /></button>}
       </header>
       <section className={blank ? 'conversation blank' : 'conversation'}>
-        {!blank && <Chat key={state.transcriptId} messages={state.messages} showThinking={prefs.thinking} expandTools={prefs.expandTools} partial={state.partial} tools={state.tools} agents={state.codingAgents} team={state.codingTeam} waiting={state.dialog?.callId} busy={state.busy === 'prompt' && !state.compaction} />}
+        {!blank && <Chat key={state.transcriptId} sessionId={state.sessionId} transcriptId={state.transcriptId} cwd={state.cwd} messages={state.messages} showThinking={prefs.thinking} expandTools={prefs.expandTools} partial={state.partial} tools={state.tools} agents={state.codingAgents} team={state.codingTeam} waiting={state.dialog?.callId} busy={state.busy === 'prompt' && !state.compaction} />}
         <div className="composer">
           {blank && <div className="workspace-row">
             <WorkspacePicker {...workspaceProps} />{modePicker}

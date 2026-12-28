@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -142,4 +144,59 @@ func (a *app) prompt(w http.ResponseWriter, r *http.Request) {
 		}
 		return s.Prompt(ctx, text, &coding.PromptOptions{Images: images})
 	}))
+}
+
+// Keep a reference to the immutable message payload, never the upload path.
+// Snapshots only include labels. A row index is valid within one transcript.
+type attachmentImage struct {
+	Name string `json:"name,omitempty"`
+	data string
+}
+
+// prepare wraps text files in newlines. Images contain at most a one-line
+// conversion or size hint of each kind. Only associate unambiguous labels.
+var imageLabel = regexp.MustCompile(`(?m)^<file name="([^"\n]*)">(?:\[Image[^<\n]*\]\n?){0,2}</file>\n?`)
+
+func describeAttachments(attached string, images []attachmentImage) string {
+	if len(images) == 0 {
+		return imageLabel.ReplaceAllString(attached, "图片不可用 · $1\n")
+	}
+	matches := imageLabel.FindAllStringSubmatch(attached, len(images)+1)
+	if len(matches) != len(images) {
+		return attached
+	}
+	for i, match := range matches {
+		images[i].Name = html.UnescapeString(match[1])
+	}
+	return imageLabel.ReplaceAllString(attached, "")
+}
+
+func (a *app) attachmentImage(w http.ResponseWriter, r *http.Request) {
+	row, rowErr := strconv.Atoi(r.PathValue("row"))
+	index, indexErr := strconv.Atoi(r.PathValue("index"))
+	a.mu.Lock()
+	if r.Header.Get("X-Hiro-Session") != a.SessionID || r.Header.Get("X-Hiro-Transcript") != a.TranscriptID || a.TranscriptID == "" {
+		a.mu.Unlock()
+		http.Error(w, errBusy.Error(), http.StatusConflict)
+		return
+	}
+	if rowErr != nil || indexErr != nil || row < 0 || row >= len(a.history) || index < 0 || index >= len(a.history[row].Images) {
+		a.mu.Unlock()
+		http.NotFound(w, r)
+		return
+	}
+	data := a.history[row].Images[index].data
+	a.mu.Unlock()
+	if len(data) > base64.StdEncoding.EncodedLen(8<<20) {
+		http.Error(w, "图片过大", http.StatusRequestEntityTooLarge)
+		return
+	}
+	raw, err := base64.StdEncoding.DecodeString(data)
+	mime := imageprocessing.DetectSupportedImageMimeType(raw)
+	if err != nil || mime == "" {
+		http.Error(w, "图片不可用", http.StatusUnprocessableEntity)
+		return
+	}
+	w.Header().Set("Content-Type", mime)
+	_, _ = w.Write(raw)
 }

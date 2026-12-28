@@ -25,6 +25,8 @@ export type Message = {
   before?: number
   after?: number
   text?: string
+  timestamp?: number
+  images?: {name?:string}[]
   attached?: string
   thinking?: string
   calls?: Call[]

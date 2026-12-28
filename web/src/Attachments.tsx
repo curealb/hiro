@@ -1,5 +1,7 @@
-import { useRef, useState } from 'react'
-import { FileText, Image, MessageSquare, Plus, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { FileText, MessageSquare, Plus, X } from 'lucide-react'
+import { request } from './api'
+import { Panel } from './Panel'
 
 export type Reference = { kind:'file' | 'session'; value:string; name:string }
 
@@ -65,7 +67,7 @@ export function useAttachments(sending: boolean) {
   const preview = <>
     {count > 0 && <div className="attachment-list">
       {[...files, ...references].map((file,i) => <div key={i} className="attachment" title={file.name}>
-        {file instanceof File && isImage(file) ? <Image size={16} /> :
+        {file instanceof File && isImage(file) ? <DraftImage file={file} /> :
           'kind' in file && file.kind === 'session' ? <MessageSquare size={16} /> : <FileText size={16} />}
         <span>{file.name}</span>
         <button type="button" className="icon" aria-label={'移除 ' + file.name} disabled={sending}
@@ -84,4 +86,52 @@ export function useAttachments(sending: boolean) {
     references: references.map(({kind,value}) => ({kind,value})),
     hasImage:files.some(isImage), read: () => Promise.all(files.map(upload)),
   }
+}
+
+function DraftImage({file}: {file:File}) {
+  const [src,setSrc] = useState('')
+  useEffect(()=>{
+    const url = URL.createObjectURL(file)
+    setSrc(url)
+    return ()=>URL.revokeObjectURL(url)
+  },[file])
+  return src ? <img src={src} width={32} height={32} alt={file.name} /> : null
+}
+
+export function MessageImage({sessionId, transcriptId, row, index, name}: {
+  sessionId:string; transcriptId:string; row:number; index:number; name:string
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const [src,setSrc] = useState('')
+  const [failed,setFailed] = useState(false)
+  const [open,setOpen] = useState(false)
+  useEffect(()=>{
+    const controller = new AbortController()
+    let url = ''
+    const observer = new IntersectionObserver(([entry])=>{
+      if (!entry.isIntersecting) return
+      observer.disconnect()
+      request('images/'+row+'/'+index, controller.signal, undefined, sessionId, transcriptId)
+        .then(r=>r.blob()).then(blob=>{
+          if (controller.signal.aborted) return
+          url = URL.createObjectURL(blob)
+          setSrc(url)
+        }).catch(()=>{if (!controller.signal.aborted) setFailed(true)})
+    },{rootMargin:'300px'})
+    observer.observe(box.current!)
+    return ()=>{
+      observer.disconnect()
+      controller.abort()
+      if (url) URL.revokeObjectURL(url)
+    }
+  },[row,index,sessionId,transcriptId])
+  return <div ref={box} className="message-image">
+    {failed ? <span>图片不可用 · {name}</span> : src ?
+      <button aria-label={'放大 '+name} title={name} onClick={()=>setOpen(true)}>
+        <img src={src} alt={name} onError={()=>setFailed(true)} />
+      </button> : <span>正在加载图片…</span>}
+    {open && <Panel title={name} close={()=>setOpen(false)} className="image-panel">
+      <img src={src} alt={name} />
+    </Panel>}
+  </div>
 }

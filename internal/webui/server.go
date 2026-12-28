@@ -117,6 +117,7 @@ func (a *app) handler(token string) http.Handler {
 	api.HandleFunc("POST /api/sessions/{id}/activate", a.changeSession)
 	api.HandleFunc("POST /api/sessions/export", a.exportSession)
 	api.HandleFunc("POST /api/sessions/import", a.importSession)
+	api.HandleFunc("GET /api/images/{row}/{index}", a.attachmentImage)
 	api.HandleFunc("POST /api/prompt", a.prompt)
 	api.HandleFunc("POST /api/compact", a.compact)
 	api.HandleFunc("POST /api/compact/abort", a.abortCompact)
@@ -182,7 +183,7 @@ func (a *app) handler(token string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Cache-Control", "no-store")
-		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		// SSH/VS Code forwarding can change the port seen by the browser.

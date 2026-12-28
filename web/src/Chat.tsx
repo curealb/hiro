@@ -4,6 +4,8 @@ import remarkGfm from 'remark-gfm'
 import { ArrowDown, Brain, Check, ChevronDown, ChevronRight, Copy, UsersRound } from 'lucide-react'
 import type { Call, CodingAgent, Message, Result, TeamState } from './api'
 import { DisclosureRow } from './harness/DisclosureRow'
+import { MessageImage } from './Attachments'
+import { readingKey, readPosition, savePosition } from './reading'
 import { ToolCalls } from './ToolCalls'
 import { UserMessageBubble } from './harness/UserMessageBubble'
 import css from './harness/MessageItem.module.css'
@@ -56,14 +58,14 @@ function Thinking({ children, active }: { children: ReactNode; active: boolean }
   </DisclosureRow>
 }
 
-function BashMessage({row, running, waiting}: {row: Message; running: boolean; waiting: boolean}) {
+function BashMessage({index, row, running, waiting}: {index:number; row: Message; running: boolean; waiting: boolean}) {
   const output = useRef<HTMLPreElement>(null)
   useLayoutEffect(() => {
     if (running && output.current) output.current.scrollTop = output.current.scrollHeight
   }, [row, running])
   const status = running ? waiting ? '等待授权' : '执行中'
     : row.aborted ? '已停止' : row.exitCode === undefined ? '无退出码' : '退出码 ' + row.exitCode
-  return <section className="code-block bash-result" aria-label="Bash 命令">
+  return <section data-message-index={index} className="code-block bash-result" aria-label="Bash 命令">
     <div>
       <strong>Bash</strong>
       <span className={row.exitCode ? 'error' : ''}>{status}</span>
@@ -209,6 +211,9 @@ export const AgentProgress = memo(function AgentProgress({agents = [], team}: {a
 })
 
 type Props = {
+  sessionId:string
+  transcriptId:string
+  cwd:string
   showThinking: boolean
   expandTools: boolean
   messages: Message[]
@@ -228,11 +233,13 @@ function previousPage(messages: Message[], end: number) {
   return start
 }
 
-export function Chat({ messages, tools, agents, team, partial, busy, waiting, showThinking, expandTools }: Props) {
+export function Chat({ sessionId, transcriptId, cwd, messages, tools, agents, team, partial, busy, waiting, showThinking, expandTools }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
+  const key = readingKey(cwd,sessionId)
+  const [saved] = useState(()=>readPosition(key,messages))
   const pinned = useRef(true)
   const [away, setAway] = useState(false)
-  const [start, setStart] = useState(() => previousPage(messages, messages.length))
+  const [start, setStart] = useState(() => saved?.start ?? previousPage(messages, messages.length))
   const distanceFromBottom = useRef<number | undefined>(undefined)
   const visible = useMemo(() => messages.slice(start), [messages, start])
   const { results, pending } = useMemo(() => {
@@ -264,9 +271,22 @@ export function Chat({ messages, tools, agents, team, partial, busy, waiting, sh
       distanceFromBottom.current = undefined
     }
   }, [start])
-  useLayoutEffect(() => {
-    if (last?.role === 'user') pinned.current = true
-  }, [last])
+  const current = useRef({start,messages})
+  useLayoutEffect(()=>{ current.current = {start,messages} },[start,messages])
+  useLayoutEffect(()=>{
+    const el = scroller.current!
+    if (saved?.anchor !== undefined && Number.isInteger(saved.anchor) && Number.isFinite(saved.offset)) {
+      const anchor = el.querySelector<HTMLElement>('[data-message-index="'+saved.anchor+'"]')
+      if (anchor) {
+        pinned.current = false
+        el.scrollTop += anchor.getBoundingClientRect().top-el.getBoundingClientRect().top-saved.offset!
+        setAway(true)
+      }
+    }
+    const save = ()=>savePosition(key,el,current.current.start,current.current.messages,pinned.current)
+    window.addEventListener('pagehide',save)
+    return ()=>{ save(); window.removeEventListener('pagehide',save) }
+  },[key,saved])
   useLayoutEffect(() => {
     const el = scroller.current!
     if (pinned.current) el.scrollTop = el.scrollHeight
@@ -290,17 +310,21 @@ export function Chat({ messages, tools, agents, team, partial, busy, waiting, sh
         {start > 0 && <button className="earlier" onClick={showEarlier}>加载更早的消息</button>}
         {rows.map((m, i) => {
           if (m.role === 'tool') return null
-          if (m.role === 'bashExecution') return <BashMessage key={start + i} row={m} running={m === partial} waiting={!!waiting} />
-          if (m.role === 'compactionSummary' || m.role === 'branchSummary') return <details key={start + i} className="context-summary">
+          if (m.role === 'bashExecution') return <BashMessage index={start+i} key={start + i} row={m} running={m === partial} waiting={!!waiting} />
+          if (m.role === 'compactionSummary' || m.role === 'branchSummary') return <details data-message-index={start+i} key={start + i} className="context-summary">
             <summary>{m.role === 'branchSummary' ? '分支摘要' : '上下文压缩摘要'}
               {!!m.before && <span>压缩前 {m.before.toLocaleString()} tokens{m.after ? ' · 压缩后约 ' + m.after.toLocaleString() : ''}</span>}
             </summary>
             {m.text && <Body text={m.text} />}
           </details>
-          if (m.role === 'user') return <div key={start + i} className={css.userRow}>
+          if (m.role === 'user') return <div data-message-index={start+i} key={start + i} className={css.userRow}>
             <div className={css.userStack}>
               <UserMessageBubble>
-                {m.text || '[非文本消息]'}
+                {m.text || (!m.images?.length && '[非文本消息]')}
+                {!!m.images?.length && <div className="message-images">
+                  {m.images.map((img,index)=><MessageImage key={index} name={img.name || '图片 '+(index+1)}
+                    sessionId={sessionId} transcriptId={transcriptId} row={start+i} index={index} />)}
+                </div>}
                 {m.attached && <details className="attached-content">
                   <summary>附件内容</summary><pre>{m.attached.trim()}</pre>
                 </details>}
@@ -308,7 +332,7 @@ export function Chat({ messages, tools, agents, team, partial, busy, waiting, sh
               {m.text && <CopyButton text={m.text} />}
             </div>
           </div>
-          return <div key={start + i} className="assistant">
+          return <div data-message-index={start+i} key={start + i} className="assistant">
             {showThinking && m.thinking && <Thinking active={m === partial && !m.text}>{m.thinking}</Thinking>}
             {m.text && <Body text={m.text} />}
             {m.calls && <ToolCalls calls={m.calls} pending={pending} results={results}

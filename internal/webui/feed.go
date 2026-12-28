@@ -16,21 +16,23 @@ import (
 // Publish only display data. In particular, do not marshal provider configs,
 // hidden system messages, thinking signatures or tool-private metadata.
 type message struct {
-	Output             string  `json:"output,omitempty"`
-	ExitCode           *int    `json:"exitCode,omitempty"`
-	Truncated          bool    `json:"truncated,omitempty"`
-	ExcludeFromContext bool    `json:"excludeFromContext,omitempty"`
-	Attached           string  `json:"attached,omitempty"`
-	Role               string  `json:"role"`
-	Text               string  `json:"text,omitempty"`
-	Thinking           string  `json:"thinking,omitempty"`
-	Calls              []call  `json:"calls,omitempty"`
-	Result             *result `json:"result,omitempty"`
-	Error              string  `json:"error,omitempty"`
-	Aborted            bool    `json:"aborted,omitempty"`
-	Tokens             int     `json:"tokens,omitempty"`
-	Before             int     `json:"before,omitempty"`
-	After              int     `json:"after,omitempty"`
+	Timestamp          int64             `json:"timestamp,omitempty"`
+	Images             []attachmentImage `json:"images,omitempty"`
+	Output             string            `json:"output,omitempty"`
+	ExitCode           *int              `json:"exitCode,omitempty"`
+	Truncated          bool              `json:"truncated,omitempty"`
+	ExcludeFromContext bool              `json:"excludeFromContext,omitempty"`
+	Attached           string            `json:"attached,omitempty"`
+	Role               string            `json:"role"`
+	Text               string            `json:"text,omitempty"`
+	Thinking           string            `json:"thinking,omitempty"`
+	Calls              []call            `json:"calls,omitempty"`
+	Result             *result           `json:"result,omitempty"`
+	Error              string            `json:"error,omitempty"`
+	Aborted            bool              `json:"aborted,omitempty"`
+	Tokens             int               `json:"tokens,omitempty"`
+	Before             int               `json:"before,omitempty"`
+	After              int               `json:"after,omitempty"`
 }
 
 type call struct {
@@ -52,17 +54,23 @@ func display(m agent.AgentMessage) message {
 	switch {
 	case m.User != nil:
 		var text string
+		var images []attachmentImage
 		switch content := m.User.Content.(type) {
 		case ai.UserText:
 			text = string(content)
 		case ai.UserContentBlocks:
 			text = ai.ContentText(content)
+			for _, block := range content {
+				if img, ok := block.(ai.ImageContent); ok {
+					images = append(images, attachmentImage{data: img.Data})
+				}
+			}
 		}
 		body, attached := splitAttachments(text)
-		return message{Role: "user", Text: body, Attached: attached}
+		return message{Role: "user", Timestamp: m.User.Timestamp, Text: body, Attached: describeAttachments(attached, images), Images: images}
 	case m.Assistant != nil:
 		reply := m.Assistant.Observe()
-		out := message{Role: "assistant", Text: ai.ContentText(reply.Content), Error: reply.ErrorMessage, Aborted: reply.StopReason == ai.StopReasonAborted}
+		out := message{Role: "assistant", Timestamp: reply.Timestamp, Text: ai.ContentText(reply.Content), Error: reply.ErrorMessage, Aborted: reply.StopReason == ai.StopReasonAborted}
 		if reply.Usage != nil {
 			out.Tokens = reply.Usage.TotalTokens
 		}
