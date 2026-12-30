@@ -28,7 +28,8 @@ const helpText = `DeepSeek system prompt (strict mode)
 /purge deepseek off            Restore the default system prompt
 
 Type a prefix and press Tab to complete a command, prompt name or path.
-Put .md files in ` + promptDir + `/ under your agent directory.
+Startup adds missing templates to ` + promptDir + `/ under your agent directory.
+Add your own .md files there. Existing files are preserved.
 Selection and switch are saved separately. Strict mode sends the entire
 body after YAML frontmatter plus the working directory.`
 
@@ -229,6 +230,14 @@ func command(settings Settings, args string) (string, error) {
 // DeepSeek run. A model switch takes effect without any session-local state.
 func Factory(settings Settings) extension.ExtensionFactory {
 	return func(pi extension.API) error {
+		if settings != nil {
+			pi.OnSessionStart(func(context.Context, extension.SessionStartEvent) error {
+				if err := installTemplates(settings.AgentDir()); err != nil {
+					return fmt.Errorf("purge: cannot install DeepSeek templates: %w", err)
+				}
+				return nil
+			})
+		}
 		pi.RegisterCommand("purge", extension.CommandOptions{
 			Description: "Manage the DeepSeek system prompt. See /purge help for commands.",
 			GetArgumentCompletions: func(prefix string) ([]extension.AutocompleteItem, error) {

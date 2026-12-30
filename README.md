@@ -465,7 +465,9 @@ Markdown 仅导出提问与回复正文。JSONL 和 HTML 仅导出当前分支�
 
 ## DeepSeek 提示词
 
-普通会话加载内置 `/purge` 扩展后，可在「设置 → DeepSeek」管理模板。将 [Markdown 模板](examples/purge/)放进 `<AgentDir>/purge/deepseek/`，刷新列表、选择模板并启用「纯净模式」。未指定模板时，默认读取 `<AgentDir>/purge/deepseek.md`。
+构建时，hiro 会将 [三个 Markdown 模板](examples/purge/)嵌入可执行文件。CLI 和 Web 的普通会话启动时，内置 `/purge` 扩展会在 `<AgentDir>/purge/deepseek/` 补齐缺失的模板，保留已有同名文件。Windows 默认目录为 `%USERPROFILE%\.hiro\agent\purge\deepseek\`。自定义模板也可以放在这个目录下。
+
+安装模板不会改变当前选择或启用状态。在「设置 → DeepSeek」选择模板并启用「纯净模式」，或在终端依次输入 `/purge deepseek use code-re` 和 `/purge deepseek on`。未指定模板时仍读取 `<AgentDir>/purge/deepseek.md`。
 
 <details>
 <summary>查看和切换 /purge 模板</summary>
