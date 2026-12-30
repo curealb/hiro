@@ -11,13 +11,11 @@ Port of Pi's `packages/ai/catalog/**` (the catalog generation model that replace
 - `-strict` fails instead of degrading when upstream data is unexpected, `-data-only` regenerates only the providers already in
   `-data-output`, `-pretty` indents, `-record <dir>` stores every upstream response, `-replay <dir>` serves recorded responses
   instead of fetching;
-- `-record-source <dir>` fetches live and, when the run succeeds, replaces the catalog source in `<dir>` (`responses.tar.gz` and
-  `meta.json`: the committed recording the repository's catalogs are made of, `automation/gen/catalog-source`);
-  `-replay-source <dir>` runs offline over a catalog source and writes the manifest `generatedAt` the source's fetch time
-  (`make model-catalogs-live` records, `make model-catalogs` replays).
+- `-record-source <dir>` saves the fetched responses in `responses.tar.gz` and `meta.json` after a successful run.
+  Use `-replay-source <dir>` to regenerate offline with the recorded fetch time.
 
-`go run ./cmd/gen-models -src <models.generated.ts or .js> -out ai/models_generated.go` is the other job: it turns Pi's generated
-catalog into the Go catalogs of package `ai` (`make model-catalogs`, run by `make pin-bump`).
+To convert a generated Pi catalog into Go source, run
+`go run ./cmd/gen-models -src <models.generated.ts or .js> -out ai/models_generated.go`.
 
 ## Layout
 
@@ -66,20 +64,11 @@ pig binaries.
 
 ## Checking a change
 
-`test/parity/testdata/catalog-generation/equivalence.sh` runs Pi's generator (from `.upstream/current`) and this one over the
-same recorded upstream responses and compares the data directory and the public JSON byte for byte:
-
-```sh
-test/parity/testdata/catalog-generation/equivalence.sh record build/catalog-fixtures
-test/parity/testdata/catalog-generation/equivalence.sh compare build/catalog-fixtures
-```
-
-`go test ./cmd/gen-models -run TestCatalogGenerationMatchesPi` holds the Go generator to the sha256 of what Pi's generator wrote for
-a pruned set of recorded responses (`cmd/gen-models/testdata/catalog-generation`). After a pin bump, re-record, prune
-(`prune.mjs`), and refresh the golden file with `equivalence.sh golden`.
+Run `make test-model-catalogs` or `go test ./cmd/gen-models -run TestCatalogGenerationMatchesPi` from the repository root.
+This offline test replays `cmd/gen-models/testdata/catalog-generation/fixtures.tar.gz` and compares the output hashes
+with `cmd/gen-models/testdata/catalog-generation/golden.sha256`.
 
 The golden file holds the sha256 of Pi's generator at the pin, recorded from the mirror, except the twelve Qwen Token Plan files and
 the two lists of every model (`catalog/models.json`, `catalog/models.all.json`): those are what Pi's generator writes with `catalog/providers/qwen-token-plan.ts` and `qwen-token-plan-individual.ts` of Pi 1397070024
 (the current gateways, `skipDeprecated`, the Individual allowlist with `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017`) in place
-of the pin's. `PI_CATALOG_OVERLAY=<dir> equivalence.sh golden ...` copies the files of `<dir>` (paths relative to Pi's `packages/ai`)
-over the mirror copy before it generates.
+of the pin's.

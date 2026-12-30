@@ -217,8 +217,7 @@ func TestEveryNestedModuleWithTestsIsInGoNestedModules(t *testing.T) {
 
 // taggedOnlyTargets names, for each package whose tests build only under a tag, the make targets that run it. A package that go list -tags reveals and is absent here fails the test: add it with the target that runs it.
 var taggedOnlyTargets = map[string][]string{
-	"test/journeys":      {"journeys", "journeys-changed"},
-	"test/parity/runner": {"parity-live-owner", "ci-node-runtime"},
+	"test/journeys": {"journeys", "journeys-changed"},
 }
 
 func TestEveryTaggedOnlyPackageHasAMakeTarget(t *testing.T) {

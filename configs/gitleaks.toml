@@ -1,6 +1,6 @@
 # Gitleaks: the default rules, plus an allowlist for the values below. Each
 # one matches the generic-api-key rule but is not a credential.
-title = "PiG gitleaks configuration"
+title = "hiro gitleaks configuration"
 
 [extend]
 useDefault = true

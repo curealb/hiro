@@ -2,7 +2,7 @@
 
 hiro 是用 Go 实现的多智能体编程与本地静态分析工具，提供终端和 Web 两种入口。你可以让多个子代理并行读代码、共享发现并协作完成修改，也可以在独立的只读会话中检查 ELF、PE、反编译文本和日志。
 
-[快速开始](#快速开始) · [只读分析](#本地只读分析) · [工具与子代理](#编程工具与子代理) · [计划审批](#计划审批) · [文件回滚](#编辑保护和文件回滚) · [工作区沙箱](#工作区沙箱) · [Web](#浏览器界面) · [核心架构](#核心架构) · [开发与测试](#运行测试与静态检查)
+[快速开始](#快速开始) · [编译与启动](#编译与启动) · [只读分析](#本地只读分析) · [工具与子代理](#编程工具与子代理) · [计划审批](#计划审批) · [文件回滚](#编辑保护和文件回滚) · [工作区沙箱](#工作区沙箱) · [Web](#浏览器界面) · [核心架构](#核心架构) · [开发与测试](#运行测试与静态检查)
 
 | 想做什么 | 从哪里开始 |
 | --- | --- |
@@ -14,16 +14,59 @@ hiro 是用 Go 实现的多智能体编程与本地静态分析工具，提供�
 
 ## 快速开始
 
-### 构建并启动 Web
+### 编译与启动
 
-仓库使用 [Go 1.27.5](.go-version)。从仓库根目录构建，二进制中包含 Web 静态资源和内置分析 Skills。直接使用无需安装 Node.js。
+安装 [Go 1.27.5](.go-version)，在仓库根目录执行对应平台的命令。可执行文件内置 Web 静态资源、分析 Skills 和 DeepSeek 提示词。使用仓库已有的前端资源时无需安装 Node.js。
+
+**Linux 或 WSL（Bash）**
 
 ```bash
 GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
 ./bin/hiro web --no-open --require-token
 ```
 
+**Windows（PowerShell）**
+
+```powershell
+go build -o ./bin/hiro.exe ./cmd/hiro
+.\bin\hiro.exe web --no-open --require-token
+```
+
 打开终端打印的私密链接。默认监听 `127.0.0.1:3080`，端口被占用时在启动命令末尾加 `--port 0` 自动选择空闲端口。在「设置 → 账号」登录或填写 API Key，选择模型后即可开始对话。
+
+只用终端时，Linux 或 WSL 运行 `./bin/hiro`，Windows 运行 `.\bin\hiro.exe`。
+
+**在 Linux 或 WSL 同时编译两个平台**
+
+安装 GNU Make 后，按需选择一条命令。
+
+| 命令 | 生成的程序 |
+| --- | --- |
+| `make build` | 当前 Linux 架构的 `bin/hiro` |
+| `make windows` | Windows x64 的 `bin/hiro.exe` |
+| `make build windows` | 同时生成以上两个文件 |
+
+在 WSL 里直接运行 `go build` 默认生成 Linux 程序，即使输出文件名以 `.exe` 结尾。要在 Windows 上运行，请复制交叉编译生成的 `bin/hiro.exe`。没有 Make 时，可在 Bash 中执行等价命令。
+
+```bash
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o ./bin/hiro.exe ./cmd/hiro
+```
+
+<details>
+<summary>修改前端、Skills 或提示词后如何重新编译</summary>
+
+修改 Web 前端时，使用仓库指定的 [Node.js 24.22.2](.node-version) 更新静态资源。
+
+```bash
+npm --prefix web ci
+npm --prefix web run build
+```
+
+然后按上面的平台命令重新编译并重启 hiro。提交前端修改时，一并提交 [internal/webui/dist/](internal/webui/dist/) 的变化，供 Go 通过 `go:embed` 嵌入。Git 会忽略 `bin/` 下的本地程序和 `web/node_modules/`。
+
+只修改[内置 Skills](internal/analysis/skills/) 或 [DeepSeek 提示词](#deepseek-提示词)时，直接重新编译 Go 程序即可。
+
+</details>
 
 ### 在终端使用
 
@@ -479,7 +522,7 @@ Markdown 仅导出提问与回复正文。JSONL 和 HTML 仅导出当前分支�
 
 ## DeepSeek 提示词
 
-要让自定义系统提示词随程序分发，将文件放在 [examples/purge/](examples/purge/) 目录下，例如 `compress.md`。[embed.go](examples/purge/embed.go) 已用 `//go:embed *.md` 匹配该目录的模板。在仓库根目录重新构建，Windows 可用 `go build -o hiro.exe ./cmd/hiro`。要随 Git 分发，记得把新增的 Markdown 文件纳入版本控制。
+要让自定义系统提示词随程序分发，将文件放在 [examples/purge/](examples/purge/) 目录下，例如 `compress.md`。[embed.go](examples/purge/embed.go) 已用 `//go:embed *.md` 匹配该目录的模板。按[编译与启动](#编译与启动)中的平台命令重新构建。要随 Git 分发，记得把新增的 Markdown 文件纳入版本控制。
 
 CLI 和 Web 的普通会话启动时，内置 `/purge` 扩展会在 `<AgentDir>/purge/deepseek/` 补齐缺失的模板，保留已有同名文件。Windows 默认目录为 `%USERPROFILE%\.hiro\agent\purge\deepseek\`。仅供本机使用的模板也可以直接放在这个目录下。
 
@@ -566,6 +609,16 @@ CLI 和 Web 的普通会话启动时，内置 `/purge` 扩展会在 `<AgentDir>/
 
 从仓库根目录按改动范围选择命令。修改 Web 界面时，按 [Web 开发指南](web/README.md)重新构建前端并运行浏览器测试。
 
+有 GNU Make 时，运行 `make help` 查看[日常命令](Makefile)和 [SDK 与上游维护命令](automation/make/maintenance.mk)。
+
+| 命令 | 作用 |
+| --- | --- |
+| `make check` | 构建 hiro，运行默认范围的测试和 `go vet` |
+| `make test`、`make vet` | 默认覆盖命令入口、分析、Web、更新日志和 purge。可用 `make test PKGS=./internal/analysis/...` 指定范围 |
+| `make web-build`、`make web-test` | 前者更新静态资源，后者编译程序并运行浏览器测试。修改前端后按此顺序执行 |
+| `make lint`、`make secrets` | 使用 [configs/](configs/) 中的规则运行 Go 检查和 Git 历史凭据扫描，后者需要本机安装 Gitleaks |
+| `make clean` | 仅移除 `bin/hiro` 和 `bin/hiro.exe`，保留目录中的其他文件 |
+
 验证工具调用、子代理协作、沙箱权限或 Web 状态时，参见 [Agent 验收规范](docs/development/acceptance.md)。真实模型验收需要单独启用，会消耗模型额度。
 
 <details>
@@ -591,6 +644,6 @@ GOTOOLCHAIN=local go vet ./agent/... ./coding/... ./internal/codingagent/... ./i
 
 ## 致谢
 
-* 运行时、模型提供商抽象、终端界面和会话树设计基于 [Pi-in-Go/PiG](https://github.com/Pi-in-Go/PiG)，遵循 MIT 协议。详见 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。
+* 运行时、模型提供商抽象、终端界面和会话树设计基于 [Pi-in-Go/PiG](https://github.com/Pi-in-Go/PiG)，遵循 MIT 协议。详见 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。[上游更新日志](docs/upstream/CHANGELOG.md)和[引用信息](docs/upstream/CITATION.cff)已归档。
 
 * Web 布局和部分组件来自 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)。来源和许可见[第三方声明](THIRD_PARTY_NOTICES.md)。

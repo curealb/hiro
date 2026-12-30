@@ -15,7 +15,7 @@ var (
 	makeTargetDecl = regexp.MustCompile(`(?m)^([A-Za-z0-9][A-Za-z0-9_.%-]*(?: [A-Za-z0-9][A-Za-z0-9_.%-]*)*):(?:[^=]|$)`)
 	// A target is named in a code span, or at the start of a line of a code block; "make sure" in prose is not a command.
 	makeRef  = regexp.MustCompile("`make ([a-z][a-z0-9-]*)\\b[^`]*`|^\\s*(?:\\$ )?make ([a-z][a-z0-9-]*)\\b")
-	goRunRef = regexp.MustCompile(`go (?:run|build|test|vet) (?:-[A-Za-z]+(?:=\S+)? )*\./([A-Za-z0-9_./-]+?)(?:/\.\.\.)?(?:\s|` + "`" + `|$)`)
+	goRunRef = regexp.MustCompile(`go (?:run|build|test|vet) (?:(?:-(?:o|tags) \S+|-[A-Za-z]+(?:=\S+)?) )*\./([A-Za-z0-9_./-]+?)(?:/\.\.\.)?(?:\s|` + "`" + `|$)`)
 )
 
 func makefileTargets(t *testing.T) map[string]bool {
@@ -38,8 +38,10 @@ func makefileTargets(t *testing.T) map[string]bool {
 			}
 		}
 	}
-	if len(targets) < 100 {
-		t.Fatalf("read only %d Makefile targets; the reader is broken", len(targets))
+	for _, name := range []string{"build", "windows", "check", "web-build", "sdk-bundles"} {
+		if !targets[name] {
+			t.Errorf("missing target %q in Makefile or its maintenance rules", name)
+		}
 	}
 	return targets
 }
@@ -76,8 +78,27 @@ func missingGoPackages(sources []docSource, root string) (problems []string, che
 	return problems, checked
 }
 
+// Check the build instructions shipped with hiro. The archived PiG manuals
+// describe the upstream checkout and its own Makefile.
+func buildGuides(t *testing.T) []docSource {
+	t.Helper()
+	var guides []docSource
+	for _, rel := range []string{
+		"README.md", "web/README.md", "docs/development/acceptance.md", "internal/modelgen/README.md",
+		"extensions/sdk/README.md", "extensions/sdk-ts/README.md", "extensions/sdk-py/README.md",
+		"extensions/sdk-lisp/README.md", "extensions/sdk-rs/README.md",
+	} {
+		data, err := os.ReadFile(filepath.Join(repoRoot, rel))
+		if err != nil {
+			t.Fatal(err)
+		}
+		guides = append(guides, docSource{Rel: rel, Body: string(data)})
+	}
+	return guides
+}
+
 func TestDocumentedMakeTargetsExist(t *testing.T) {
-	problems, checked := missingMakeTargets(corpus(t), makefileTargets(t))
+	problems, checked := missingMakeTargets(buildGuides(t), makefileTargets(t))
 	for _, p := range problems {
 		t.Error(p)
 	}
@@ -87,7 +108,7 @@ func TestDocumentedMakeTargetsExist(t *testing.T) {
 }
 
 func TestDocumentedGoPackagesExist(t *testing.T) {
-	problems, checked := missingGoPackages(corpus(t), repoRoot)
+	problems, checked := missingGoPackages(buildGuides(t), repoRoot)
 	for _, p := range problems {
 		t.Error(p)
 	}

@@ -11,63 +11,66 @@ import (
 	"testing"
 )
 
-// The targets that run the Pi comparator or the TypeScript inventories reach the installers of their tools through make's own
-// dependency graph, so a target that runs them cannot start before the pinned comparator and the locked compiler exist. The
-// graph is read from make (-qp), not from the text of the rules, so moving a rule between files or renaming a variable does
-// not break it.
-func TestComparatorTargetsDependOnTheirInstallers(t *testing.T) {
-	prerequisites, _ := makeDatabase(t)
-	reaches := func(from, want string) bool {
-		seen := map[string]bool{}
-		var walk func(string) bool
-		walk = func(target string) bool {
-			if target == want {
-				return true
-			}
-			if seen[target] {
-				return false
-			}
-			seen[target] = true
-			return slices.ContainsFunc(prerequisites[target], walk)
-		}
-		return walk(from)
-	}
-	for target, installers := range map[string][]string{
-		"test":                      {"parity-deps", "interface-deps"},
-		"upstream-mirror":           {"parity-deps"},
-		"test-sdk-ts":               {"parity-deps"},
-		"parity-bin":                {"parity-deps"},
-		"interface-inventory-drift": {"parity-deps", "interface-deps"},
-		"parity-deps":               {"interface-deps"},
+func TestHiroMakeTargets(t *testing.T) {
+	prerequisites, recipes := makeDatabase(t)
+	for target, want := range map[string][]string{
+		"check":            {"build", "test", "vet"},
+		"web-test":         {"build"},
+		"journeys":         {"build", "pin-check"},
+		"journeys-changed": {"journeys"},
+		"test-sdk-ts":      {"pin-check"},
+		"test-go-modules":  {"test-sdk-go"},
 	} {
-		if _, ok := prerequisites[target]; !ok {
-			t.Errorf("make has no target %q", target)
-			continue
+		for _, dep := range want {
+			if !slices.Contains(prerequisites[target], dep) {
+				t.Errorf("make %s is missing prerequisite %s", target, dep)
+			}
 		}
-		for _, installer := range installers {
-			if !reaches(target, installer) {
-				t.Errorf("make %s does not depend, directly or through its prerequisites, on %s", target, installer)
+	}
+	for _, target := range []string{"build", "windows", "install"} {
+		if !strings.Contains(recipes[target], "./cmd/hiro") {
+			t.Errorf("make %s does not build cmd/hiro", target)
+		}
+	}
+	for _, setting := range []string{"GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0"} {
+		if !strings.Contains(recipes["windows"], setting) {
+			t.Errorf("make windows is missing %s", setting)
+		}
+	}
+	// A local build or test should never prepare the upstream checkout.
+	for _, target := range []string{"build", "windows", "test", "vet"} {
+		if len(prerequisites[target]) != 0 || strings.Contains(recipes[target], "prepare-parity") {
+			t.Errorf("unexpected setup for make %s: %v %s", target, prerequisites[target], recipes[target])
+		}
+	}
+	root := repoRoot(t)
+	input := regexp.MustCompile(`(?:^|\s|")((?:\./)?(?:automation|configs)/[A-Za-z0-9_./-]+)`)
+	for target, recipe := range recipes {
+		for _, match := range input.FindAllStringSubmatch(recipe, -1) {
+			if _, err := os.Stat(filepath.Join(root, match[1])); err != nil {
+				t.Errorf("make %s: %v", target, err)
 			}
 		}
 	}
 }
 
-// The installers of the comparator's and the inventories' npm packages install them through the content-checked locked
-// installer (automation/ci/npm-locked.py): a plain npm install resolves versions and tarballs outside the lockfile check.
-func TestInstallersUseTheLockedNpmInstaller(t *testing.T) {
+func TestInstallersUseLockedNpmDependencies(t *testing.T) {
 	_, recipes := makeDatabase(t)
-	plainNpm := regexp.MustCompile(`\bnpm\s+(?:install|i|ci|add|update)\b`)
-	for _, target := range []string{"interface-deps", "parity-deps"} {
-		recipe, ok := recipes[target]
-		if !ok {
-			t.Errorf("make has no recipe for %q", target)
-			continue
-		}
-		if !strings.Contains(recipe, "automation/ci/npm-locked.py") {
-			t.Errorf("make %s does not install through automation/ci/npm-locked.py:\n%s", target, recipe)
-		}
-		if line := plainNpm.FindString(recipe); line != "" {
-			t.Errorf("make %s runs %q outside the locked installer:\n%s", target, line, recipe)
+	const installer = "automation/dev/prepare-parity.sh"
+	if !strings.Contains(recipes["parity-deps"], installer) {
+		t.Fatalf("make parity-deps must run %s", installer)
+	}
+	root := repoRoot(t)
+	data, err := os.ReadFile(filepath.Join(root, installer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `npm --prefix "$package" ci --ignore-scripts`) {
+		t.Errorf("%s must install from the lockfile with scripts disabled", installer)
+	}
+	for _, dir := range []string{"extensions/sdk-ts", "ai/testdata/sdk"} {
+		if _, err := os.Stat(filepath.Join(root, dir, "package-lock.json")); err != nil {
+			t.Error(err)
 		}
 	}
 }

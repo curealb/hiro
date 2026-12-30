@@ -184,7 +184,7 @@ uv run python -m ast pig_sdk/__init__.py >/dev/null
 uv run pytest
 ```
 
-From the repository root, `make test-sdk-py` runs the same suite in a cached venv with the hash-locked dev dependencies in `requirements-dev.txt`; `make check` and CI's `ci-sdk` shard include it. After changing the `dev` dependency group, regenerate the lock with the command at the top of `requirements-dev.txt`.
+From the repository root, `make test-sdk-py` runs the same suite with uv and the pinned dependencies in `requirements-dev.txt`. Run it separately from `make check`. After changing the `dev` dependency group, regenerate the lock with the command at the top of `requirements-dev.txt`.
 
 ## License
 

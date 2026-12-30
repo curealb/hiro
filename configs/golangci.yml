@@ -1,12 +1,8 @@
-# golangci-lint is a `make check` gate for pig. Keep this file aligned
-# with AGENTS.md "Lint policy": fix valid findings at source; suppress only
-# audited false-positive classes; use the narrowest rule/path/text selector;
-# prefer inline `//nolint:<linter> // rationale` for site-specific cases.
-#
-# Do not add broad exclusions merely to make CI green. If a linter conflicts
-# with upstream-faithful behavior, document the upstream contract or pig
-# divergence in the suppression rationale.
+# Run with make lint. Keep exclusions relative to the repository root.
 version: "2"
+
+run:
+  relative-path-mode: gitroot
 
 linters:
   default: none

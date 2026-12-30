@@ -23,7 +23,7 @@ func catEvidenceRead(t *testing.T, path string) string {
 }
 
 // The README of internal/modelgen is the documentation of this generator: every generation flag it takes is documented, every
-// flag the README names exists, and the files, make targets, scripts and tests it points at exist.
+// flag the README names exists, and the files, make targets, fixtures and tests it points at exist.
 func TestModelgenReadmeDocumentsTheGeneratorAsBuilt(t *testing.T) {
 	readme := catEvidenceRead(t, "../../internal/modelgen/README.md")
 	source := catEvidenceRead(t, "main.go")
@@ -76,24 +76,16 @@ func TestModelgenReadmeDocumentsTheGeneratorAsBuilt(t *testing.T) {
 		}
 	}
 
-	makefile := catEvidenceRead(t, "../../Makefile")
-	for _, target := range []string{"model-catalogs", "pin-bump"} {
-		if !strings.Contains(readme, "`make "+target+"`") && !strings.Contains(readme, target) {
-			t.Errorf("README does not name make %s", target)
-		}
-		if !regexp.MustCompile("(?m)^" + target + ":").MatchString(makefile) {
-			t.Errorf("Makefile has no %s target", target)
-		}
+	maintenance := catEvidenceRead(t, "../../automation/make/maintenance.mk")
+	if !strings.Contains(readme, "`make test-model-catalogs`") ||
+		!regexp.MustCompile(`(?m)^test-model-catalogs:.*\n\s*go test ./cmd/gen-models -run '\^TestCatalogGenerationMatchesPi\$\$'`).MatchString(maintenance) {
+		t.Error("the documented make test-model-catalogs target must run TestCatalogGenerationMatchesPi")
 	}
-	scriptDir := "../../test/parity/testdata/catalog-generation/"
-	script := catEvidenceRead(t, scriptDir+"equivalence.sh")
-	for _, command := range regexp.MustCompile(`equivalence\.sh ([a-z]+)\b`).FindAllStringSubmatch(readme, -1) {
-		if !strings.Contains(script, command[1]) {
-			t.Errorf("equivalence.sh has no %s command", command[1])
+	for _, name := range []string{"fixtures.tar.gz", "golden.sha256"} {
+		path := "testdata/catalog-generation/" + name
+		if _, err := os.Stat(path); err != nil || !strings.Contains(readme, "cmd/gen-models/"+path) {
+			t.Errorf("missing or undocumented fixture %s: %v", path, err)
 		}
-	}
-	if _, err := os.Stat(scriptDir + "prune.mjs"); err != nil || !strings.Contains(readme, "prune.mjs") {
-		t.Errorf("prune.mjs: %v", err)
 	}
 	if !strings.Contains(catEvidenceRead(t, "catalog_matches_pi_test.go"), "func TestCatalogGenerationMatchesPi(") || !strings.Contains(readme, "-run TestCatalogGenerationMatchesPi") {
 		t.Error("README names TestCatalogGenerationMatchesPi, which does not exist")
