@@ -77,9 +77,12 @@ function App() {
   const editor = useRef<DraftActions>(null)
   const analysisDialog = state?.busy === 'analysis' && panel === 'plugins' && state.dialog
   const branchPanel = panel === 'tree' || panel === 'fork' || panel === 'clone'
+  // A refreshed frame for the same pending approval must not dismiss
+  // settings that the user deliberately opened during the run.
+  const approvalId = state?.dialog?.id
   useEffect(() => {
-    if (state?.dialog && !analysisDialog && !branchPanel) setPanel(undefined)
-  }, [state?.dialog, analysisDialog, branchPanel])
+    if (approvalId && !analysisDialog && !branchPanel) setPanel(undefined)
+  }, [state?.sessionId, approvalId, analysisDialog, branchPanel])
   const narrow = useNarrow()
   const [show, setShow] = useState(!narrow)
   const [editing, setEditing] = useState<EditWorkspace>()
@@ -189,7 +192,7 @@ function App() {
             kind={error || state.error ? 'error' : state.noticeKind} close={() => setDismissed(alert)} />}
           {!alert && models?.length === 0 && <Output text="暂无可用模型。请在「设置 → 账号」中登录或配置 API Key。" />}
           {state.dialog && !analysisDialog && <ApprovalCard dialog={state.dialog} call={pendingCall} post={post} connected={connected} />}
-          <InputBar ref={editor} sessions={sessions.filter(s => s.id !== state.sessionId)} settings={state.settings} open={open} pluginRevision={state.pluginRevision} mode={state.mode} permission={state.permission} pendingPermission={state.pendingPermission} key={state.sessionId} hero={blank} modifierSend={prefs.sendKey === 'modifier'} model={state.model} models={preferences.visibleModels} hasModels={!!models?.length}
+          <InputBar ref={editor} sessions={sessions.filter(s => s.id !== state.sessionId)} settings={state.settings} open={open} pluginRevision={state.pluginRevision} mode={state.mode} permission={state.permission} pendingPermission={state.pendingPermission} key={state.sessionId} hero={blank} input={prefs} model={state.model} models={preferences.visibleModels} hasModels={!!models?.length}
             sessionId={state.sessionId} transcriptId={state.transcriptId} runId={state.runId} queued={state.queued} busy={state.busy} connected={connected} post={post} blocked={!!state.dialog} />
         </div>
       </section>
@@ -203,7 +206,7 @@ function App() {
       <Reports key={panel} view={panel} state={state} locked={locked}
         hint={command.argument} close={()=>{setPanel(undefined);setCommand(undefined)}} />}
     {panel === 'tasks' && <TasksPanel state={state} models={models ?? []} hidden={preferences.hidden} post={post} locked={locked} onChoose={onChoose} close={() => setPanel(undefined)} />}
-    {panel === 'shortcuts' && <Shortcuts close={() => setPanel(undefined)} modifier={prefs.sendKey === 'modifier'} />}
+    {panel === 'shortcuts' && <Shortcuts close={() => setPanel(undefined)} input={prefs} />}
     {panel === 'info' && <SessionInfo key={state.sessionId} state={state} name={name} post={post} locked={locked} close={() => setPanel(undefined)} />}
     {(panel === 'plugins' || panel === 'rewind') && <PluginsPanel coding={panel === 'rewind'} state={state} models={preferences.visibleModels} post={post} locked={locked} onChoose={onChoose}
       close={() => setPanel(undefined)} insert={name => {

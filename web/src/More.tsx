@@ -3,6 +3,7 @@ import { Bug, Download, FileText, GitBranch, History, Info, Keyboard, LayoutGrid
 import { request, type Frame, type Post } from './api'
 import { Panel, Popup } from './Panel'
 import { ContextControls } from './Context'
+import { inputKeys, type InputPreferences } from './inputKeys'
 
 export type MoreView = 'info' | 'shortcuts' | 'settings' | 'tree' | 'fork' | 'clone' | 'resume'
   | 'trust' | 'changelog' | 'share' | 'bug'
@@ -21,19 +22,20 @@ export function More({open}: {open: (view: MoreView) => void}) {
   </Popup>
 }
 
-export function Shortcuts({close, modifier}: {close: () => void; modifier: boolean}) {
+export function Shortcuts({close, input}: {close: () => void; input: InputPreferences}) {
+  const shortcuts = inputKeys(input)
   const keys = [
     ['新建会话','Ctrl / ⌘ + Shift + O'],
     ['打开设置','Ctrl / ⌘ + ,'],
     ['输入框内切换到下一模型','Ctrl + P'],
     ['输入框内切换到上一模型','Ctrl + Shift + P'],
-    ['发送消息',modifier ? 'Ctrl / ⌘ + Enter' : 'Enter'],
-    ['运行中引导',modifier ? 'Ctrl / ⌘ + Enter' : 'Enter'],
-    ['任务结束后追加','Alt + Enter'],
+    ['发送消息',shortcuts.send],
+    ['运行中引导',shortcuts.steer],
+    ['任务结束后追加',shortcuts.followUp + ' 或 Alt + Enter'],
     ['撤回最后一条排队消息','Alt + ↑'],
     ['执行命令，结果进入上下文','! 命令'],
     ['执行命令，结果不发给模型','!! 命令'],
-    ['插入换行','Shift + Enter'],
+    ['插入换行',shortcuts.newline + ' 或 Shift + Enter'],
     ['切换补全候选','↑ / ↓'],
     ['补全指令、参数或引用','Tab'],
     ['关闭建议、面板或停止生成','Esc'],

@@ -402,6 +402,8 @@ func TestSettingsItems_UpstreamCoreRosterPresentAndOrdered(t *testing.T) {
 		"autocomplete-max-visible",
 		"clear-on-shrink",
 		"terminal-progress",
+		"send-key",
+		"streaming-behavior",
 		"steering-mode",
 		"follow-up-mode",
 		"transport",
@@ -458,6 +460,8 @@ func TestSettingsItems_UpstreamDefaults(t *testing.T) {
 		"autocomplete-max-visible":  "5",
 		"clear-on-shrink":           "false",
 		"terminal-progress":         "false",
+		"send-key":                  "enter",
+		"streaming-behavior":        "steer",
 	} {
 		if settingStripped(id) { // a build that strips a built-in does not offer its row
 			continue
@@ -465,6 +469,36 @@ func TestSettingsItems_UpstreamDefaults(t *testing.T) {
 		if got := lookup[id].CurrentValue; got != want {
 			t.Fatalf("%s default = %q, want %q", id, got, want)
 		}
+	}
+}
+
+func TestComposerSettingsPersistAndApply(t *testing.T) {
+	restoreTUIKeybindings(t)
+	m := modelPickerTestMode(t)
+	sm := m.opts.SettingsManager
+	sc := m.buildSlashContext(t.Context())
+	useSettingsSelector(sc, func(selector *SettingsSelectorComponent) {
+		list := selector.GetSettingsList()
+		cycleSettingsRow(t, list, "send-key", "ctrl+enter")
+		cycleSettingsRow(t, list, "streaming-behavior", "followUp")
+	})
+	if err := settingsHandler(sc); err != nil {
+		t.Fatal(err)
+	}
+	if err := sm.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	reloaded := NewSettingsManager(sm.CWD(), sm.AgentDir())
+	reloaded.SetBaseDefaults(&Settings{SendKey: "enter", StreamingBehavior: "steer"})
+	reopened := reloaded.Get()
+	project := mergeSettings(reopened, Settings{SendKey: "enter", StreamingBehavior: "steer"})
+	for _, settings := range []*Settings{&m.opts.Settings, &reopened, &project} {
+		if settings.GetSendKey() != "ctrl+enter" || settings.GetStreamingBehavior() != "followUp" {
+			t.Fatalf("send key = %q, delivery = %q", settings.SendKey, settings.StreamingBehavior)
+		}
+	}
+	if sm.GetFollowUpMode() != "one-at-a-time" || sm.GetSteeringMode() != "one-at-a-time" {
+		t.Fatal("changing delivery also changed batching")
 	}
 }
 

@@ -30,6 +30,7 @@ const (
 	actionSubmit                              // plain Enter
 	actionNewline                             // Shift+Enter / Ctrl+J: insert literal newline
 	actionFollowUp                            // Alt+Enter: queue follow-up (working) or submit (idle)
+	actionReverseDelivery                     // Ctrl+Shift+Enter: use the opposite queue for this message
 	actionDequeue                             // Alt+Up   : restore queued messages to editor
 	actionCycleThinking                       // Shift+Tab: cycle thinking level
 	actionToggleThinking                      // Ctrl+T: toggle thinking block visibility
@@ -144,7 +145,7 @@ const (
 	outcomeSuspend
 	outcomeSubmit
 	outcomeNewline
-	outcomeFollowUp // Alt+Enter: working: queue; idle: submit
+	outcomeFollowUp // Explicit delivery override, including Alt+Enter
 	outcomeDequeue  // Alt+Up: restore queued messages to editor
 	outcomeInsert
 	outcomeCycleThinking      // Shift+Tab: state-invariant
@@ -246,7 +247,7 @@ func resolveOutcome(action keyAction, idle, editorEmpty bool) dispatchOutcome {
 		return outcomeSubmit
 	case actionNewline:
 		return outcomeNewline
-	case actionFollowUp:
+	case actionFollowUp, actionReverseDelivery:
 		// Alt+Enter: while working, queue follow-up; while idle, act as submit.
 		// upstream: interactive-mode.ts:3258-3270
 		return outcomeFollowUp

@@ -494,6 +494,8 @@ type settingsWire struct {
 	SessionShareDestination    SessionShareDestination `json:"sessionShareDestination,omitempty"`
 	SteeringMode               string                  `json:"steeringMode,omitempty"`
 	FollowUpMode               string                  `json:"followUpMode,omitempty"`
+	SendKey                    string                  `json:"sendKey,omitempty"`
+	StreamingBehavior          string                  `json:"streamingBehavior,omitempty"`
 	TuiMode                    string                  `json:"tuiMode,omitempty"`
 	FullscreenExitOutput       FullscreenExitOutput    `json:"fullscreenExitOutput,omitempty"`
 	FullscreenScrollbar        string                  `json:"fullscreenScrollbar,omitempty"`
@@ -779,6 +781,11 @@ type Settings struct {
 	// Values: "all" | "one-at-a-time". Default: "one-at-a-time".
 	// Mirrors upstream settings.followUpMode (settings-manager.ts:72).
 	FollowUpMode string `json:"followUpMode,omitempty"`
+
+	// Personal preferences for the terminal composer. A project must not
+	// turn a user's newline into a submit or redirect a queued message.
+	SendKey           string `json:"sendKey,omitempty"`
+	StreamingBehavior string `json:"streamingBehavior,omitempty"`
 
 	// TuiMode selects the regular or fullscreen terminal layout. Default: fullscreen.
 	TuiMode string `json:"tuiMode,omitempty"`
@@ -1199,6 +1206,8 @@ func cloneSettings(s Settings) Settings {
 		DefaultProjectTrust:            s.DefaultProjectTrust,
 		SteeringMode:                   s.SteeringMode,
 		FollowUpMode:                   s.FollowUpMode,
+		SendKey:                        s.SendKey,
+		StreamingBehavior:              s.StreamingBehavior,
 		TuiMode:                        s.TuiMode,
 		FullscreenExitOutput:           s.FullscreenExitOutput,
 		FullscreenScrollbar:            s.FullscreenScrollbar,
@@ -1266,6 +1275,8 @@ func (s Settings) MarshalJSON() ([]byte, error) {
 		SessionShareDestination:     s.SessionShareDestination,
 		SteeringMode:                s.SteeringMode,
 		FollowUpMode:                s.FollowUpMode,
+		SendKey:                     s.SendKey,
+		StreamingBehavior:           s.StreamingBehavior,
 		TuiMode:                     s.TuiMode,
 		FullscreenExitOutput:        s.FullscreenExitOutput,
 		FullscreenScrollbar:         s.FullscreenScrollbar,
@@ -1445,6 +1456,8 @@ func (s *Settings) UnmarshalJSON(data []byte) error {
 	s.SessionShareDestination = w.SessionShareDestination
 	s.SteeringMode = w.SteeringMode
 	s.FollowUpMode = w.FollowUpMode
+	s.SendKey = w.SendKey
+	s.StreamingBehavior = w.StreamingBehavior
 	s.TuiMode = w.TuiMode
 	s.FullscreenExitOutput = w.FullscreenExitOutput
 	s.FullscreenScrollbar = w.FullscreenScrollbar
@@ -2052,7 +2065,10 @@ func (sm *SettingsManager) globalWithBaseDefaultsLocked() Settings {
 	if sm.baseDefaults == nil {
 		return sm.global
 	}
-	return mergeSettings(*sm.baseDefaults, sm.global)
+	merged := mergeSettings(*sm.baseDefaults, sm.global)
+	merged.SendKey = sm.global.SendKey
+	merged.StreamingBehavior = sm.global.StreamingBehavior
+	return merged
 }
 
 // remergeLocked makes deepMergeSettings(baseDefaults, global, project) the merged settings, as Pi's setters and reload do. The caller holds sm.mu for writing.
@@ -2667,6 +2683,20 @@ func (sm *SettingsManager) SetExtensionChangelogVersion(key, version string) err
 		}
 		s.ExtensionChangelogVersions[key] = version
 	})
+}
+
+func (s *Settings) GetSendKey() string {
+	if s.SendKey == "ctrl+enter" {
+		return s.SendKey
+	}
+	return "enter"
+}
+
+func (s *Settings) GetStreamingBehavior() string {
+	if s.StreamingBehavior == "followUp" {
+		return s.StreamingBehavior
+	}
+	return "steer"
 }
 
 // GetSteeringMode returns the steering queue dispatch mode.

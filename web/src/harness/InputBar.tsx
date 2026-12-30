@@ -1,7 +1,7 @@
 // ui-conversation's InputBar and DraftEditor, with a local plain-text editor
 // and hiro model selection in place of Cordis composer slots.
 import { useEffect, useImperativeHandle, type Ref, useLayoutEffect, useRef, useState } from 'react'
-import { $getRoot, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, createEditor, KEY_ENTER_COMMAND } from 'lexical'
+import { $getRoot, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, createEditor, INSERT_LINE_BREAK_COMMAND, KEY_ENTER_COMMAND } from 'lexical'
 import { createEmptyHistoryState, registerHistory } from '@lexical/history'
 import { registerPlainText } from '@lexical/plain-text'
 import { ArrowUp, Square, Terminal, Undo2 } from 'lucide-react'
@@ -9,6 +9,7 @@ import { useSuggestions, type View } from '../Suggestions'
 import { CommandChip } from '../CommandChip'
 import { useAttachments } from '../Attachments'
 import { ModelControls, PermissionPicker } from '../Controls'
+import { inputKeys, type InputPreferences } from '../inputKeys'
 import { request, type Frame, type Model, type Post, type QueuedInput, type Summary } from '../api'
 import { ComposerContentEditable } from './ComposerContentEditable'
 import css from './InputBar.module.css'
@@ -29,7 +30,7 @@ function withdrawalReader() {
 type Props = Pick<Frame,'runId' | 'sessionId' | 'transcriptId' | 'queued' | 'mode' | 'permission' | 'pendingPermission' | 'settings' | 'pluginRevision'> & {
   ref?: Ref<DraftActions>
   open: (view: View, argument?: string) => void
-  modifierSend: boolean
+  input: InputPreferences
   hero: boolean
   model: Model
   models: Model[]
@@ -41,7 +42,9 @@ type Props = Pick<Frame,'runId' | 'sessionId' | 'transcriptId' | 'queued' | 'mod
   blocked: boolean
 }
 
-export function InputBar({ ref, sessionId, transcriptId, runId, queued = [], sessions, settings, open, pluginRevision, mode, permission, pendingPermission, hero, modifierSend, model, models, hasModels, busy, connected, post, blocked }: Props) {
+export function InputBar({ ref, sessionId, transcriptId, runId, queued = [], sessions, settings, open, pluginRevision, mode, permission, pendingPermission, hero, input, model, models, hasModels, busy, connected, post, blocked }: Props) {
+  const {sendKey, streamingBehavior} = input
+  const keys = inputKeys(input)
   const [editor] = useState(() => createEditor({ namespace: 'hiro', onError: error => { throw error } }))
   const [draft, setDraft] = useState<'empty' | 'command' | 'prompt' | '!' | '!!'>('empty')
   const [sending, setSending] = useState(false)
@@ -66,7 +69,7 @@ export function InputBar({ ref, sessionId, transcriptId, runId, queued = [], ses
     : files.count && draft === 'command' ? '请将附件和斜杠指令分开发送'
     : files.hasImage && !model.images ? '当前模型不支持图片，请切换模型或移除图片' : ''
   const canSend = !disabled && !conflict && (shell || draft === 'command' || ((draft === 'prompt' || files.count > 0) && hasModels))
-  const placeholder = queueing ? '发送消息引导当前任务，或追加到任务结束后'
+  const placeholder = queueing ? keys.send + (streamingBehavior === 'followUp' ? ' 追加到任务结束后' : ' 引导当前任务')
     : (hero ? '描述你想要构建的内容' : '给 hiro 发消息') + '，/ 调用指令，@ 文件或对话'
 
   useLayoutEffect(() => {
@@ -77,15 +80,28 @@ export function InputBar({ ref, sessionId, transcriptId, runId, queued = [], ses
       if (text.startsWith('!') && text !== '!' && text !== '!!') setDraft(text.startsWith('!!') ? '!!' : '!')
       else setDraft(text.startsWith('/') ? 'command' : text ? 'prompt' : 'empty')
     })
-    const enter = editor.registerCommand(KEY_ENTER_COMMAND, event => {
-      if (!event || event.shiftKey || event.isComposing || editor.isComposing() || event.keyCode === 229) return false
-      if (modifierSend && !(queueing && event.altKey) && !event.ctrlKey && !event.metaKey) return false
+    return () => { changed(); history(); plain() }
+  }, [editor])
+
+  useLayoutEffect(() => editor.registerCommand(KEY_ENTER_COMMAND, event => {
+    if (!event || event.isComposing || editor.isComposing() || event.keyCode === 229) return false
+    const modified = event.ctrlKey || event.metaKey
+    let mode = streamingBehavior
+    if (event.shiftKey) {
+      if (!queueing || !modified || event.altKey) return false
+      mode = mode === 'followUp' ? 'steer' : 'followUp'
+    } else if (queueing && event.altKey) {
+      mode = 'followUp'
+    } else if (modified !== (sendKey === 'modifier')) {
+      if (!modified) return false
+      // Some browsers have no native line break for Ctrl/Cmd + Enter.
       event.preventDefault()
-      if (!event.repeat) submit.current(queueing && event.altKey ? 'followUp' : 'steer')
-      return true
-    }, COMMAND_PRIORITY_HIGH)
-    return () => { enter(); changed(); history(); plain() }
-  }, [editor, modifierSend, queueing])
+      return editor.dispatchCommand(INSERT_LINE_BREAK_COMMAND, false)
+    }
+    event.preventDefault()
+    if (!event.repeat) submit.current(mode)
+    return true
+  }, COMMAND_PRIORITY_HIGH), [editor, sendKey, streamingBehavior, queueing])
 
   useEffect(() => {
     if (matchMedia('(pointer: fine)').matches) editor.focus()
@@ -109,7 +125,7 @@ export function InputBar({ ref, sessionId, transcriptId, runId, queued = [], ses
     },
   }), [editor])
 
-  async function send(streamingBehavior:QueuedInput['mode'] = 'steer') {
+  async function send(behavior:QueuedInput['mode'] = streamingBehavior) {
     if (!canSend || pending.current) return
     const message = editor.getEditorState().read(() => $getRoot().getTextContent())
     if (!message.trim() && !files.count) return
@@ -117,7 +133,7 @@ export function InputBar({ ref, sessionId, transcriptId, runId, queued = [], ses
     pending.current = true
     setSending(true)
     try {
-      const delivery = queueing ? {streamingBehavior, runId} : shell ? {shellPermission:permission} : {}
+      const delivery = queueing ? {streamingBehavior:behavior, runId} : shell ? {shellPermission:permission} : {}
       if (await post('prompt', { ...delivery, message, attachments: await files.read(), references: files.references })) {
         editor.update(() => $getRoot().clear(), { discrete: true })
         editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined)
@@ -242,15 +258,15 @@ export function InputBar({ ref, sessionId, transcriptId, runId, queued = [], ses
         </div>
         <div className={css.trailing}>
           {queueing && <div className={css.actions}>
-            <button type="button" disabled={!canSend} title="当前工具执行完后引导下一步" onClick={() => send('steer')}>引导</button>
-            <button type="button" disabled={!canSend} title="当前任务完成后发送 (Alt + Enter)" onClick={() => send('followUp')}>追加</button>
+            <button type="button" disabled={!canSend} title={'当前工具执行完后引导下一步 (' + keys.steer + ')'} onClick={() => send('steer')}>引导</button>
+            <button type="button" disabled={!canSend} title={'当前任务完成后发送 (' + keys.followUp + ' 或 Alt + Enter)'} onClick={() => send('followUp')}>追加</button>
           </div>}
           <ModelControls model={model} models={models} settings={settings} locked={locked} post={post} showUsage={() => open('info')} />
           {prompt || busy === 'bash' ?
             <button type="button" className={css.primary} disabled={!connected || !runId} title="停止 (Esc)" aria-label="停止" onClick={() => post('abort',{runId})}>
               <Square size={14} fill="currentColor" />
             </button> : !queueing &&
-            <button type="button" className={css.primary} disabled={!canSend} title={shell ? '执行 Bash 命令' : modifierSend ? '发送 (Ctrl / ⌘ + Enter)' : '发送 (Enter)，换行 (Shift+Enter)'} aria-label={shell ? '执行命令' : '发送'} onClick={() => send()}>
+            <button type="button" className={css.primary} disabled={!canSend} title={shell ? '执行 Bash 命令' : '发送 (' + keys.send + ')，换行 (' + keys.newline + ' 或 Shift + Enter)'} aria-label={shell ? '执行命令' : '发送'} onClick={() => send()}>
               {shell ? <Terminal size={19} /> : <ArrowUp size={21} strokeWidth={2.3} />}
             </button>}
         </div>

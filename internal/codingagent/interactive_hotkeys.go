@@ -4,7 +4,6 @@ package codingagent
 
 import (
 	"fmt"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -17,6 +16,10 @@ import (
 // hotkeysMarkdown is the /hotkeys tables (interactive-mode.ts:6809-6919). shortcuts are the extension-registered shortcuts, listed in
 // an "Extensions" table, in the order given, by their capitalized key text and their description or, without one, the extension path.
 func hotkeysMarkdown(shortcuts []extension.ExtensionShortcut) string {
+	return composerHotkeys(shortcuts, &Settings{})
+}
+
+func composerHotkeys(shortcuts []extension.ExtensionShortcut, settings *Settings) string {
 	var b strings.Builder
 	section := func(title string) { fmt.Fprintf(&b, "\n**%s**\n| Key | Action |\n|-----|--------|\n", title) }
 	row := func(description string, actions ...string) {
@@ -39,12 +42,19 @@ func hotkeysMarkdown(shortcuts []extension.ExtensionShortcut) string {
 	row("Jump backward to character", "tui.editor.jumpBackward")
 	row("Scroll by page", "tui.editor.pageUp", "tui.editor.pageDown")
 	section("Editing")
-	row("Send message", "tui.input.submit")
-	newLine := "New line"
-	if runtime.GOOS == "windows" {
-		newLine += " (Ctrl+Enter on Windows Terminal)"
+	send, newline := tui.ActionKeyDisplayText("tui.input.submit"), tui.ActionKeyDisplayText("tui.input.newLine")
+	if settings.GetSendKey() == "ctrl+enter" {
+		send, newline = "Ctrl+Enter", "Enter / Shift+Enter"
+	} else if !strings.Contains(send, "Ctrl+Enter") {
+		newline += " / Ctrl+Enter"
 	}
-	row(newLine, "tui.input.newLine")
+	delivery, reverse := "steer", "queue follow-up"
+	if settings.GetStreamingBehavior() == "followUp" {
+		delivery, reverse = reverse, delivery
+	}
+	fmt.Fprintf(&b, "| `%s` | Send message (%s while running) |\n", send, delivery)
+	fmt.Fprintf(&b, "| `%s` | New line |\n", newline)
+	fmt.Fprintf(&b, "| `Ctrl+Shift+Enter` | While running, %s once |\n", reverse)
 	row("Delete word backwards", "tui.editor.deleteWordBackward")
 	row("Delete word forwards", "tui.editor.deleteWordForward")
 	row("Delete to start of line", "tui.editor.deleteToLineStart")
@@ -107,7 +117,7 @@ func (m *InteractiveMode) extensionShortcutsForHotkeys() []extension.ExtensionSh
 
 func (m *InteractiveMode) handleHotkeysCommand() {
 	body := tui.NewPaddedBox(1, 1, nil)
-	hotkeys := tui.NewMarkdownWithOptions(hotkeysMarkdown(m.extensionShortcutsForHotkeys()), 0, 0, m.markdownThemeWithSettings(), nil, nil)
+	hotkeys := tui.NewMarkdownWithOptions(composerHotkeys(m.extensionShortcutsForHotkeys(), &m.opts.Settings), 0, 0, m.markdownThemeWithSettings(), nil, nil)
 	hotkeys.FinishStreaming()
 	body.AddChild(hotkeys)
 	m.appendChatBlock(tui.NewContainer(

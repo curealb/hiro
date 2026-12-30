@@ -24,6 +24,16 @@ func (m *InteractiveMode) handleSubmit(ctx context.Context, prompt string) {
 	m.handleSubmitWithImages(ctx, prompt, nil)
 }
 
+func (m *InteractiveMode) queueDuringCompaction(text string, images []ai.ImageContent, followUp bool) {
+	mode := compactionQueueSteer
+	if followUp {
+		mode = compactionQueueFollowUp
+	}
+	m.compactionQueue = append(m.compactionQueue, compactionQueuedMessage{text: text, images: images, mode: mode})
+	m.showStatus("Queued message for after compaction")
+	m.updatePendingMessagesDisplay()
+}
+
 // isUserBashCommand requires a nonempty command after Pi's ! or !! prefix. Bare prefixes remain ordinary prompts.
 // pig additive (D92): user bash belongs to the bash tool, so with bash stripped a `!` line is an ordinary prompt.
 func isUserBashCommand(text string) bool {
@@ -31,6 +41,10 @@ func isUserBashCommand(text string) bool {
 }
 
 func (m *InteractiveMode) handleSubmitWithImages(ctx context.Context, prompt string, images []ai.ImageContent) {
+	m.handleSubmitWithDelivery(ctx, prompt, images, m.opts.Settings.GetStreamingBehavior() == "followUp")
+}
+
+func (m *InteractiveMode) handleSubmitWithDelivery(ctx context.Context, prompt string, images []ai.ImageContent, followUp bool) {
 	if m.opts.SetCodingPlan != nil && (prompt == "/plan" || prompt == "/plan cancel") && !m.resolvableSlashCommand(prompt) {
 		if m.runStreaming() || m.isCompacting || m.bashCancel != nil || len(images) > 0 {
 			m.showWarning("Plan changes require an idle session without attachments.")
@@ -73,12 +87,8 @@ func (m *InteractiveMode) handleSubmitWithImages(ctx context.Context, prompt str
 	// Queueing it (as prior pig did) showed "/session" as a steering message
 	// and stalled it until compaction finished.
 	if m.isCompacting && !isUserBashCommand(prompt) && !m.resolvableSlashCommand(prompt) {
-		m.compactionQueue = append(m.compactionQueue, compactionQueuedMessage{text: prompt, images: images, mode: compactionQueueSteer})
-		m.showStatus("Queued message for after compaction")
+		m.queueDuringCompaction(prompt, images, followUp)
 		m.editor.SetText("")
-		// Mirror upstream queueCompactionMessage: the queued message stays
-		// visible in the pending container, not just a transient status.
-		m.updatePendingMessagesDisplay()
 		return
 	}
 
@@ -113,7 +123,7 @@ func (m *InteractiveMode) handleSubmitWithImages(ctx context.Context, prompt str
 	// anything is queued.
 	// Upstream onSubmit moves pending bash blocks into the chat before a prompt submitted while idle, which includes
 	// an extension command; its built-in commands return earlier, an extension command during compaction runs from the
-	// compaction branch, and a prompt during a run steers, all without moving them.
+	// compaction branch, and a prompt during a run queues, all without moving them.
 	if m.resolvableSlashCommand(prompt) {
 		if !m.runStreaming() && !m.isCompacting && m.isExtensionCommand(prompt) {
 			m.flushPendingBashBlocks()
@@ -124,7 +134,7 @@ func (m *InteractiveMode) handleSubmitWithImages(ctx context.Context, prompt str
 	if !m.runStreaming() {
 		m.flushPendingBashBlocks()
 	}
-	m.promptUserInput(ctx, prompt, images, false, extension.InputSourceUser, true)
+	m.promptUserInput(ctx, prompt, images, followUp, extension.InputSourceUser, true)
 }
 
 // promptUserInput is upstream prompt() after command dispatch, and

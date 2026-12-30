@@ -1325,6 +1325,74 @@ func lastUserMessageText(t *testing.T, messages []ai.Message) string {
 	return ""
 }
 
+func TestComposerDeliveryKeys(t *testing.T) {
+	restoreTUIKeybindings(t)
+	defer tui.SetKittyProtocolActive(tui.IsKittyProtocolActive())
+	tui.SetKittyProtocolActive(false)
+	for _, tc := range []struct {
+		name, sendKey, behavior, send, newline string
+		followUp                               bool
+	}{
+		{"defaults", "", "", "\r", "\x1b[13;5u", false},
+		{"enter follows up", "enter", "followUp", "\r", "\x1b[27;5;13~", true},
+		{"ctrl steers", "ctrl+enter", "steer", "\x1b[13;5u", "\r", false},
+		{"ctrl follows up", "ctrl+enter", "followUp", "\x1b[27;5;13~", "\x1b[13u", true},
+		{"legacy ctrl", "ctrl+enter", "followUp", "\n", "\r", true},
+		{"invalid settings", "bad", "bad", "\r", "\x1b[13;5u", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := newInputQueueMode(t)
+			defer q.stop()
+			q.agent = mustNewAgent(agent.AgentOptions{})
+			q.opts.Settings.SendKey, q.opts.Settings.StreamingBehavior = tc.sendKey, tc.behavior
+			q.setupEditorSubmitHandler(t.Context())
+			q.turnActive.Store(true)
+			press := func(key string) {
+				t.Helper()
+				if err := q.dispatchKey(t.Context(), key); err != nil {
+					t.Fatal(err)
+				}
+			}
+			q.editor.SetText("first")
+			press(tc.newline)
+			press("\x1b[13;2u")
+			press("\x1b[13;5:3u") // key release
+			if got := q.editor.Text(); got != "first\n\n" || q.agent.HasQueuedMessages() {
+				t.Fatalf("newline or release submitted the draft: %q", got)
+			}
+			press("x")
+			press(tc.send)
+			q.editor.SetText("reverse")
+			press("\x1b[13;6u")
+			q.editor.SetText("again")
+			press(tc.send)
+			q.editor.SetText("explicit")
+			press(hostKittyFollowUpInput())
+			// A local command rejected while running must never be queued as text.
+			q.opts.SetCodingPlan = func(bool) error { t.Fatal("changed plan during run"); return nil }
+			q.editor.SetText("/plan")
+			press("\x1b[13;6u")
+			steering, followUps := q.agent.PendingMessages()
+			gotSteer, gotFollow := collectQueuedTexts(steering, followUps, nil)
+			wantSteer, wantFollow := []string{"first\n\nx", "again"}, []string{"reverse"}
+			if tc.followUp {
+				wantSteer, wantFollow = wantFollow, wantSteer
+			}
+			if !slices.Equal(gotSteer, wantSteer) || !slices.Equal(gotFollow, append(wantFollow, "explicit")) {
+				t.Fatalf("unexpected queues: steer=%q followUp=%q", gotSteer, gotFollow)
+			}
+			q.isCompacting = true
+			q.editor.SetText("during compaction")
+			press(tc.send)
+			q.editor.SetText("reverse during compaction")
+			press("\x1b[27;6;13~")
+			if got := q.compactionQueue; len(got) != 2 || (got[0].mode == compactionQueueFollowUp) != tc.followUp || got[0].mode == got[1].mode {
+				t.Fatalf("compaction queue = %+v", got)
+			}
+		})
+	}
+}
+
 func TestInteractiveMode_EnterDuringCompactionUsesCompactionQueue(t *testing.T) {
 	m := NewInteractiveMode(nil, InteractiveModeOptions{CWD: t.TempDir()})
 	m.chatContainer = tui.NewContainer()

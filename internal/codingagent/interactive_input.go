@@ -981,7 +981,34 @@ func (m *InteractiveMode) newCustomEditor() *CustomEditor {
 
 // editorSuperInput is what the CustomEditor does with a key no app action takes once startup completed.
 func (m *InteractiveMode) editorSuperInput(data string) {
-	m.runEditorAction(classifyKeyWithBindings(data, m.keybindings), data)
+	action := classifyKeyWithBindings(data, m.keybindings)
+	// Limit the preference to the conversation editor. Selectors, dialogs
+	// and extension editors keep their own confirmation keys.
+	ctrlSend := m.opts.Settings.GetSendKey() == "ctrl+enter"
+	switch {
+	case ctrlSend && (action == actionSubmit || data == "\x1bOM"):
+		action = actionNewline
+	case data == "\n" && ctrlSend && !tui.IsKittyProtocolActive():
+		// Legacy terminals (including Windows Terminal) encode Ctrl+Enter
+		// and Ctrl+J as the same LF. Kitty sends distinct key sequences.
+		action = actionSubmit
+	case action == actionInsert && tui.MatchesKeyID(data, "ctrl+enter"):
+		if ctrlSend {
+			action = actionSubmit
+		} else if m.keybindings == nil || !m.keybindings.Matches(data, tui.KBInputSubmit) {
+			action = actionNewline
+		}
+	case action == actionInsert && tui.MatchesKeyID(data, "ctrl+shift+enter"):
+		if m.isCompacting || m.runStreaming() {
+			if m.editor.ConfirmAutocomplete() == "applied" {
+				return
+			}
+			action = actionReverseDelivery
+		} else {
+			action = actionNewline
+		}
+	}
+	m.runEditorAction(action, data)
 }
 
 // runEditorAction runs the editor handling for one classified key under the key's context and keeps the first error for handleCustomEditorKey.
@@ -1183,10 +1210,6 @@ func (m *InteractiveMode) handleEditorAction(ctx context.Context, action keyActi
 		m.editor.HandleInput("\n")
 
 	case outcomeFollowUp:
-		// Alt+Enter: if idle, act as regular submit; if working, enqueue
-		// as follow-up (delivered after the agent has no more tool calls
-		// or steering messages).
-		// upstream: interactive-mode.ts:3258-3270
 		text := widthx.JSTrim(m.editor.GetExpandedText())
 		if text == "" {
 			break
@@ -1200,23 +1223,19 @@ func (m *InteractiveMode) handleEditorAction(ctx context.Context, action keyActi
 		m.editor.AddToHistory(text)
 		m.editor.SetText("")
 		m.editor.ClearPastes()
-		// Mirrors upstream handleFollowUp: during compaction only extension
-		// commands run and anything else queues for after it; while a run is
-		// active, prompt(text, { streamingBehavior: "followUp" }) runs an
-		// extension command or queues the text as a follow-up; otherwise
-		// Alt+Enter acts like Enter.
-		trimmed := widthx.JSTrim(text)
 		switch {
-		case m.isExtensionCommand(trimmed) && (m.isCompacting || m.runStreaming()):
-			m.dispatchSlash(ctx, trimmed)
+		case action == actionReverseDelivery:
+			// Only invert model-bound delivery. Local commands must still go
+			// through normal dispatch, never into a model queue as plain text.
+			m.handleSubmitWithDelivery(ctx, text, nil, m.opts.Settings.GetStreamingBehavior() == "steer")
+		case m.isExtensionCommand(text) && (m.isCompacting || m.runStreaming()):
+			m.dispatchSlash(ctx, text)
 		case m.isCompacting:
-			m.compactionQueue = append(m.compactionQueue, compactionQueuedMessage{text: trimmed, mode: compactionQueueFollowUp})
-			m.showStatus("Queued message for after compaction")
-			m.updatePendingMessagesDisplay()
+			m.queueDuringCompaction(text, nil, true)
 		case m.runStreaming():
-			m.promptUserInput(ctx, trimmed, nil, true, extension.InputSourceUser, true)
+			m.promptUserInput(ctx, text, nil, true, extension.InputSourceUser, true)
 		default:
-			m.handleSubmit(ctx, trimmed)
+			m.handleSubmit(ctx, text)
 		}
 		m.tuiInst.Render()
 
@@ -1293,7 +1312,7 @@ func (m *InteractiveMode) handleEditorAction(ctx context.Context, action keyActi
 // is cleared: the installed onSubmit handler, or, without one, history and
 // handleSubmit, which is upstream's onSubmit: commands and `!` bash run
 // immediately, input during compaction queues for after it, and anything else
-// goes through prompt() with streamingBehavior "steer" while a run is active.
+// goes through prompt() with the selected delivery mode while a run is active.
 // It reports whether the handler took the text.
 func (m *InteractiveMode) submit(ctx context.Context, text string) bool {
 	if m.editor.OnSubmit != nil {

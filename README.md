@@ -55,15 +55,18 @@ GOTOOLCHAIN=local go build -o ./bin/hiro ./cmd/hiro
 | 命令 | 用途 |
 | --- | --- |
 | `/login`、`/model` | 登录提供商、选择模型 |
+| `/settings`、`/hotkeys` | 调整发送和排队偏好、查看当前快捷键 |
 | `/plan`、`/plan cancel` | 进入只读规划，或放弃本次计划审批 |
 | `/rewind` | 列出当前会话的[文件检查点](#编辑保护和文件回滚) |
-| `/compact` | 立即压缩当前上下文 |
+| `/compact [摘要要求]` | 立即压缩当前上下文，可为本次摘要补充要求 |
 | `/compaction` | 选择压缩策略，支持 `full-summary`（默认）和 `multi-tier` |
 | `/purge status` | 查看 [DeepSeek 提示词](#deepseek-提示词)的启用状态和模板路径 |
 | `/sprite` | 切换终端角色形象 |
 | `/exit` | 退出会话 |
 
 用户设置保存在 `<AgentDir>/settings.json`，项目设置位于 `<工作区>/.hiro/settings.json`。`<AgentDir>` 默认为 `~/.hiro/agent`，可用 `PIG_CODING_AGENT_DIR` 指定。使用 `HIRO_HOME`、`PIG_HOME` 或 `XDG_CONFIG_HOME` 时，参见[配置根目录的查找顺序](internal/configroot/configroot.go)。
+
+在交互式 CLI 的 `/settings` 搜索 **Send shortcut** 和 **While running**，用 Enter 切换。两项设置保存在用户配置中，和 [Web 输入偏好](#发送与换行) 分开保存。组合键需要终端能区分修饰键。部分旧终端把 Ctrl + Enter 和 Ctrl + J 都编码为换行符，选择 Ctrl + Enter 发送时，两者都会发送。
 
 </details>
 
@@ -382,7 +385,7 @@ ssh -N -L 3080:127.0.0.1:3080 user@host
 
 | 设置范围 | 可调整的内容 |
 | --- | --- |
-| 当前浏览器 | 主题、字号、发送快捷键、思考过程和工具详情的显示。「设置 → 模型」可筛选菜单中显示的模型 |
+| 当前浏览器 | 主题、字号、发送快捷键、追加消息行为、思考过程和工具详情的显示。「设置 → 模型」可筛选菜单中显示的模型 |
 | 当前会话 | 在输入框右下角切换模型和思考强度，在设置中选择压缩策略。「关闭思考」会关闭模型的额外推理 |
 | CLI 和 Web 共用 | 全局默认模型、全局和单个模型的默认思考强度、保存到全局的轮换范围、自动压缩、自动重试、「运行」设置及[新分析会话的默认值](#在网页中分析) |
 
@@ -395,12 +398,23 @@ ssh -N -L 3080:127.0.0.1:3080 user@host
 ### 工作区和对话
 
 1. 点击侧栏「工作区」旁的文件夹加号，选择**服务端目录**。点击工作区查看历史，用行尾按钮新建会话，或从输入框上方切换工作区。
-2. 按 Enter 发送，Shift+Enter 换行。输入 `/` 搜索指令和技能，用方向键选择、Tab 补全、Esc 关闭。输入 `@` 引用文件或历史对话。
+2. 默认按 Enter 发送，Shift + Enter 换行。输入 `/` 搜索指令和技能，用方向键选择、Tab 补全、Esc 关闭。输入 `@` 引用文件或历史对话。
 3. 展开工具行查看参数和输出。点击蓝色数字或对话标题，可查看上下文、累计用量和估算费用，也可以手动压缩、重命名和导出会话。
 
 同一服务的所有标签页共享当前会话。刷新页面可恢复生成进度、排队消息和待审批项。生成或审批期间，完成或停止当前操作后才能切换会话。
 
-运行中按发送键可**引导**模型在下一步调整方向，按 Alt + Enter 可**追加**消息，等当前任务结束后再处理。压缩期间也可以排队，取消压缩后消息仍会发送。停止任务后，尚未处理的消息保留为「未发送」，不会自动重发。队列和未发送消息只保存在服务内存中，重启后清空。
+#### 发送与换行
+
+在 Web「设置 → 通用」可独立设置以下两项，刷新后保留。Mac 浏览器也可用 ⌘ 代替 Ctrl。
+
+| 设置 | 默认 | 另一种选择 |
+| --- | --- | --- |
+| 发送快捷键 | Enter 发送，Ctrl + Enter 换行 | Ctrl + Enter 发送，Enter 换行 |
+| 追加消息行为 | 引导当前任务（`steer`），让模型在下一步调整方向 | 加入队列（`followUp`），等当前任务结束再处理 |
+
+Shift + Enter 始终换行。任务运行中，按 **Ctrl + Shift + Enter** 可为这一条消息反选引导或追加。也可直接点击「引导」或「追加」，Alt + Enter 固定追加。CLI 的固定追加键见 `/hotkeys`。
+
+压缩期间也可以排队，取消压缩后消息仍会发送。停止任务后，尚未处理的消息保留为「未发送」，不会自动重发。队列和未发送消息只保存在服务内存中，重启后清空。
 
 点击「撤回」可把指定消息取回输入框，Alt + ↑ 取回最后一条。撤回时如果断线，先核对输入框和队列。草稿还未取回时可在原标签页重试，关闭原标签页后可在 30 秒后从其他页面取回。若草稿已回填但队列仍显示「确认取回」，点击该按钮只会确认，不会重复插入。
 
@@ -465,7 +479,9 @@ Markdown 仅导出提问与回复正文。JSONL 和 HTML 仅导出当前分支�
 
 ## DeepSeek 提示词
 
-构建时，hiro 会将 [三个 Markdown 模板](examples/purge/)嵌入可执行文件。CLI 和 Web 的普通会话启动时，内置 `/purge` 扩展会在 `<AgentDir>/purge/deepseek/` 补齐缺失的模板，保留已有同名文件。Windows 默认目录为 `%USERPROFILE%\.hiro\agent\purge\deepseek\`。自定义模板也可以放在这个目录下。
+要让自定义系统提示词随程序分发，将文件放在 [examples/purge/](examples/purge/) 目录下，例如 `compress.md`。[embed.go](examples/purge/embed.go) 已用 `//go:embed *.md` 匹配该目录的模板。在仓库根目录重新构建，Windows 可用 `go build -o hiro.exe ./cmd/hiro`。要随 Git 分发，记得把新增的 Markdown 文件纳入版本控制。
+
+CLI 和 Web 的普通会话启动时，内置 `/purge` 扩展会在 `<AgentDir>/purge/deepseek/` 补齐缺失的模板，保留已有同名文件。Windows 默认目录为 `%USERPROFILE%\.hiro\agent\purge\deepseek\`。仅供本机使用的模板也可以直接放在这个目录下。
 
 安装模板不会改变当前选择或启用状态。在「设置 → DeepSeek」选择模板并启用「纯净模式」，或在终端依次输入 `/purge deepseek use code-re` 和 `/purge deepseek on`。未指定模板时仍读取 `<AgentDir>/purge/deepseek.md`。
 

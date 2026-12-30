@@ -146,6 +146,8 @@ func settingsSchema() *Schema {
 		Optional("sessionShareDestination", Union(literals("auto", "gist", "radius"), D(`Destination used by /share. "auto" uses Radius when authenticated and otherwise creates a GitHub gist.`), Default(d.sessionShareDestination))),
 		Optional("steeringMode", Union(literals("all", "one-at-a-time"), Default(d.steeringMode))),
 		Optional("followUpMode", Union(literals("all", "one-at-a-time"), Default(d.followUpMode))),
+		Optional("sendKey", Union(literals("enter", "ctrl+enter"), Default("enter"), D("Send shortcut in the terminal composer. The other key inserts a newline."))),
+		Optional("streamingBehavior", Union(literals("steer", "followUp"), Default("steer"), D("Delivery of messages sent from the terminal composer during a run."))),
 		Optional("theme", String()),
 		Optional("compaction", compaction),
 		Optional("branchSummary", branchSummary),

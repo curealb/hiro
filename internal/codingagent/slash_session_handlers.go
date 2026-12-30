@@ -673,6 +673,8 @@ func settingsConfig(sc *SlashContext) (SettingsConfig, error) {
 		EnableSkillCommands:        sm.GetEnableSkillCommands(),
 		SteeringMode:               sm.GetSteeringMode(),
 		FollowUpMode:               sm.GetFollowUpMode(),
+		SendKey:                    settings.GetSendKey(),
+		StreamingBehavior:          settings.GetStreamingBehavior(),
 		Transport:                  sm.GetTransport(),
 		HttpIdleTimeoutMs:          httpIdleTimeoutMs,
 		CacheWarmingMode:           sm.GetCacheWarmingMode(),
@@ -771,6 +773,12 @@ func settingsHandlerTUI(sc *SlashContext, config SettingsConfig) error {
 			},
 			OnEnableSkillCommandsChange: func(enabled bool) {
 				applied("skill-commands", boolSettingValue(enabled), sm.SetEnableSkillCommands(enabled))
+			},
+			OnSendKeyChange: func(key string) {
+				applied("send-key", key, sm.UpdateGlobal(func(s *Settings) { s.SendKey = key }))
+			},
+			OnStreamingBehaviorChange: func(mode string) {
+				applied("streaming-behavior", mode, sm.UpdateGlobal(func(s *Settings) { s.StreamingBehavior = mode }))
 			},
 			OnSteeringModeChange: func(mode string) {
 				applied("steering-mode", mode, sm.SetSteeringMode(mode))

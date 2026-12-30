@@ -25,6 +25,8 @@ type SettingsConfig struct {
 	EnableSkillCommands     bool
 	SteeringMode            string
 	FollowUpMode            string
+	SendKey                 string
+	StreamingBehavior       string
 	Transport               string
 	HttpIdleTimeoutMs       int
 	CacheWarmingMode        CacheWarmingMode
@@ -70,6 +72,8 @@ type SettingsCallbacks struct {
 	OnEnableSkillCommandsChange        func(enabled bool)
 	OnSteeringModeChange               func(mode string)
 	OnFollowUpModeChange               func(mode string)
+	OnSendKeyChange                    func(key string)
+	OnStreamingBehaviorChange          func(mode string)
 	OnTransportChange                  func(transport string)
 	OnHttpIdleTimeoutMsChange          func(timeoutMs int)
 	OnCacheWarmingModeChange           func(mode CacheWarmingMode)
@@ -601,7 +605,9 @@ func NewSettingsSelectorComponent(config SettingsConfig, callbacks SettingsCallb
 		cycle("autocomplete-max-visible", "Autocomplete max items", "Max visible items in autocomplete dropdown (3-20)", strconv.Itoa(config.AutocompleteMaxVisible), "3", "5", "7", "10", "15", "20"),
 		toggle("clear-on-shrink", "Clear on shrink", "Clear empty rows when content shrinks (may cause flicker)", config.ClearOnShrink),
 		toggle("terminal-progress", "Terminal progress", "Show OSC 9;4 progress indicators in the terminal tab bar", config.ShowTerminalProgress),
-		cycle("steering-mode", "Steering mode", "Enter while streaming queues steering messages. 'one-at-a-time': deliver one, wait for response. 'all': deliver all at once.", config.SteeringMode, "one-at-a-time", "all"),
+		cycle("send-key", "Send shortcut", "The other key inserts a newline. Shift+Enter always inserts a newline. Ctrl+Enter needs terminal support.", config.SendKey, "enter", "ctrl+enter"),
+		cycle("streaming-behavior", "While running", "Steer the current run or queue a follow-up for when it finishes. Ctrl+Shift+Enter does the opposite once.", config.StreamingBehavior, "steer", "followUp"),
+		cycle("steering-mode", "Steering mode", "Deliver steering messages one at a time or all at once after the current tool finishes.", config.SteeringMode, "one-at-a-time", "all"),
 		cycle("follow-up-mode", "Follow-up mode", tui.ActionKeyDisplayTextOr("app.message.followUp", "alt+enter")+" queues follow-up messages until agent stops. 'one-at-a-time': deliver one, wait for response. 'all': deliver all at once.", config.FollowUpMode, "one-at-a-time", "all"),
 		cycle("transport", "Transport", "Preferred transport for providers that support multiple transports", config.Transport, "sse", "websocket", "websocket-cached", "auto"),
 		// pig divergence (D64): Pi's "share-destination" item (auto, gist, radius) is omitted because PiG's /share always uploads to the PiG gateway.
@@ -737,6 +743,14 @@ func (s *SettingsSelectorComponent) dispatch(callbacks SettingsCallbacks, id, ne
 	case "skill-commands":
 		if callbacks.OnEnableSkillCommandsChange != nil {
 			callbacks.OnEnableSkillCommandsChange(newValue == "true")
+		}
+	case "send-key":
+		if callbacks.OnSendKeyChange != nil {
+			callbacks.OnSendKeyChange(newValue)
+		}
+	case "streaming-behavior":
+		if callbacks.OnStreamingBehaviorChange != nil {
+			callbacks.OnStreamingBehaviorChange(newValue)
 		}
 	case "steering-mode":
 		if callbacks.OnSteeringModeChange != nil {

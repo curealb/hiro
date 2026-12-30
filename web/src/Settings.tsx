@@ -6,23 +6,27 @@ import { CodingTools } from './CodingTools'
 import { ModelScope } from './ModelScope'
 import { request, type Frame, type Model, type Post } from './api'
 import { Panel } from './Panel'
+import { inputKeys, type InputPreferences } from './inputKeys'
 
-type Preferences = {
+type Preferences = InputPreferences & {
   theme: 'system' | 'light' | 'dark'
   fontSize: number
-  sendKey: 'enter' | 'modifier'
   thinking: boolean
   expandTools: boolean
   hiddenModels: string[]
 }
 
-const defaults: Preferences = {theme:'system', fontSize:14, sendKey:'enter', thinking:true, expandTools:false, hiddenModels:[]}
+const defaults: Preferences = {theme:'system', fontSize:14, sendKey:'enter', streamingBehavior:'steer', thinking:true, expandTools:false, hiddenModels:[]}
 const key = 'hiro-preferences'
 
 function readPreferences(): Preferences {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
-    return { ...defaults, theme: localStorage.getItem('hiro-theme') || 'system', ...saved }
+    return {
+      ...defaults, theme: localStorage.getItem('hiro-theme') || 'system', ...saved,
+      sendKey: saved?.sendKey === 'modifier' ? 'modifier' : 'enter',
+      streamingBehavior: saved?.streamingBehavior === 'followUp' ? 'followUp' : 'steer',
+    }
   } catch {
     return defaults
   }
@@ -225,10 +229,16 @@ export function SettingsPanel({state, models, visibleModels, hidden, post, locke
               {[13,14,15,16,18,20].map(n => <option key={n} value={n}>{n} px</option>)}
             </select>
           </Row>
-          <Row name="发送快捷键" note="Shift + Enter 始终换行">
+          <Row name="发送快捷键" note={inputKeys(prefs).newline + ' 换行，Shift + Enter 始终换行'}>
             <select aria-label="发送快捷键" value={prefs.sendKey} onChange={e => update({sendKey:e.target.value as Preferences['sendKey']})}>
               <option value="enter">Enter</option>
               <option value="modifier">Ctrl / ⌘ + Enter</option>
+            </select>
+          </Row>
+          <Row name="追加消息行为" note="运行中，选择引导当前任务或排队等任务结束。Ctrl / ⌘ + Shift + Enter 可临时切换一次。">
+            <select aria-label="追加消息行为" value={prefs.streamingBehavior} onChange={e => update({streamingBehavior:e.target.value as Preferences['streamingBehavior']})}>
+              <option value="steer">引导当前任务</option>
+              <option value="followUp">加入队列</option>
             </select>
           </Row>
           <Row name="显示思考过程" note="仅控制对话中的显示，思考强度在「模型」中调整">
