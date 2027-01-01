@@ -2,6 +2,7 @@ package coding
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +18,7 @@ func TestPostTurnMemoryHooksUpdateSessionAndProjectMemoryInMultiTierMode(t *test
 	model.Capabilities.ContextWindow = 20000
 	model.Capabilities.MaxOutputTokens = 1024
 
-	s, err := NewSession(newTestServicesSmallKeep(t), SessionOptions{Model: model, NoSession: true})
+	s, err := NewSession(newTestServicesSmallKeep(t), SessionOptions{Model: model})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,6 +73,43 @@ func TestPostTurnMemoryHooksUpdateSessionAndProjectMemoryInMultiTierMode(t *test
 	ep, ok, err := s.ProjectMemoryStore().ReadEntrypoint()
 	if err != nil || !ok || !strings.Contains(ep.Content, "hook_fact.md") {
 		t.Fatalf("expected project MEMORY.md updated with hook_fact.md, got ok=%v err=%v content=%q", ok, err, ep.Content)
+	}
+}
+
+func TestPostTurnMemoryHooksSkipEphemeralSession(t *testing.T) {
+	provider := &scriptedProvider{responses: []scriptedResponse{
+		summaryResponse("done"),
+		summaryResponse("# Session Title\nPrivate notes"),
+		summaryResponse(`{"memories":[{"filename":"private.md","body":"private"}]}`),
+	}}
+	model := fakeModelWithProvider(provider)
+	model.Capabilities.ContextWindow = 128000
+	s, err := NewSession(newTestServicesSmallKeep(t), SessionOptions{Model: model, NoSession: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.SetCompactionStrategy(icodingagent.CompactionStrategyMultiTier)
+	s.SetSessionMemoryConfig(memory.SessionMemoryConfig{InitTokens: 1})
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	messages, err := s.Send(ctx, "remember this preference")
+	if err != nil || len(messages) == 0 {
+		t.Fatalf("send: %v, %d messages", err, len(messages))
+	}
+	if last := messages[len(messages)-1].Assistant; last == nil || ai.ContentText(last.Content) != "done" {
+		t.Fatal("missing ordinary assistant reply")
+	}
+	if err := s.WaitPostTurnMemoryJobs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := provider.callCount(); got != 1 {
+		t.Errorf("expected only the conversation request, got %d requests", got)
+	}
+	for _, path := range []string{s.SessionMemoryStore().Path, s.ProjectMemoryStore().Dir} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("unexpected memory path %q, stat error %v", path, err)
+		}
 	}
 }
 
@@ -192,7 +230,7 @@ func TestMemoryReplacementDrainsCancelledPass(t *testing.T) {
 }
 
 func TestAutoMemoryHooksOverride(t *testing.T) {
-	s, err := NewSession(newTestServicesSmallKeep(t), SessionOptions{Model: fakeModel(), NoSession: true})
+	s, err := NewSession(newTestServicesSmallKeep(t), SessionOptions{Model: fakeModel()})
 	if err != nil {
 		t.Fatal(err)
 	}

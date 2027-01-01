@@ -208,7 +208,7 @@ type Session struct {
 	memoryExtractor         *memory.Extractor             // incremental cross-session memory extractor (lazy init)
 	sessionMemoryUpdater    *memory.SessionMemoryUpdater  // rolling per-session memory updater (lazy init)
 	memoryCompleter         memory.ExtractCompleter       // optional completer override for background memory jobs
-	autoMemoryHooks         *bool                         // nil follows compaction strategy, guarded by compactMu
+	autoMemoryHooks         *bool                         // nil follows persistence and compaction strategy, guarded by compactMu
 	memoryBgCancel          context.CancelFunc            // active post-turn job, protected by compactMu
 	memoryBgDone            chan struct{}                 // nil while idle
 	memoryPauses            int                           // block admission during replacement or shutdown
@@ -464,8 +464,8 @@ type SessionOptions struct {
 	// Mirrors upstream --session-id (v0.76.0).
 	SessionID string
 
-	// NoSession disables session persistence while keeping the session id usable
-	// for provider cache affinity.
+	// NoSession disables session persistence and, by default, post-turn memory
+	// jobs. The session ID remains usable for provider cache affinity.
 	NoSession bool
 
 	// EventBufferSize controls the buffer for Session.Events(). Zero

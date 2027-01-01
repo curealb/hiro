@@ -2,7 +2,9 @@ package memory
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/Pi-in-Go/PiG/agent"
 	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/internal/pilock"
 	"github.com/Pi-in-Go/PiG/internal/sessionentry"
 )
 
@@ -92,14 +95,30 @@ func HasManualMemoryWrite(messages []agent.AgentMessage, memoryDir string) bool 
 // BuildExtractionPrompt assembles the existing MEMORY.md index, topic manifest,
 // and new conversation slice into a single extraction prompt.
 func BuildExtractionPrompt(store *Store, newMessages []agent.AgentMessage) (string, error) {
+	return buildExtractionPrompt(store, newMessages, nil)
+}
+
+func buildExtractionPrompt(store *Store, newMessages []agent.AgentMessage, versions memoryVersions) (string, error) {
 	var b strings.Builder
 	if store != nil {
-		if ep, ok, err := store.ReadEntrypoint(); err == nil && ok && ep.Content != "" {
+		raw, err := store.readEntrypoint()
+		if err != nil {
+			return "", err
+		}
+		if versions != nil && raw != nil {
+			sum := sha256.Sum256(raw)
+			versions[store.EntrypointPath()] = sum[:]
+		}
+		if ep := TruncateEntrypointContent(string(raw)); ep.Content != "" {
 			b.WriteString("<existing_memory_index>\n")
 			b.WriteString(ep.Content)
 			b.WriteString("\n</existing_memory_index>\n\n")
 		}
-		if headers, err := store.ScanTopicFiles(); err == nil && len(headers) > 0 {
+		headers, err := store.scanTopicFiles(versions)
+		if err != nil {
+			return "", err
+		}
+		if len(headers) > 0 {
 			b.WriteString("<existing_topic_files>\n")
 			b.WriteString(FormatMemoryManifest(headers))
 			b.WriteString("\n</existing_topic_files>\n\n")
@@ -151,23 +170,62 @@ func ParseExtractionResponse(raw string) ([]ExtractedMemory, error) {
 // ApplyExtractedMemories writes each extracted memory as a YAML-frontmatter topic
 // file and updates MEMORY.md without duplicating existing index links.
 func ApplyExtractedMemories(store *Store, items []ExtractedMemory) ([]string, error) {
+	return applyExtractedMemories(context.Background(), store, items, nil)
+}
+
+func applyExtractedMemories(ctx context.Context, store *Store, items []ExtractedMemory, before memoryVersions) ([]string, error) {
 	if store == nil || len(items) == 0 {
 		return nil, nil
 	}
-	var written []string
-	var indexLines []string
-
-	if ep, ok, err := store.ReadEntrypoint(); err == nil && ok && ep.Content != "" {
-		indexLines = strings.Split(strings.TrimSpace(ep.Content), "\n")
+	// Different sessions can share a project. Serialize only validation and
+	// writes, never the model call.
+	if err := store.EnsureDir(); err != nil {
+		return nil, err
+	}
+	lock, err := pilock.Acquire(ctx, store.Dir)
+	if err != nil {
+		return nil, err
+	}
+	defer lock.Release()
+	raw, err := store.readEntrypoint()
+	if err != nil {
+		return nil, err
+	}
+	if before != nil {
+		expected, existed := before[store.EntrypointPath()]
+		sum := sha256.Sum256(raw)
+		if existed != (raw != nil) || existed && !slices.Equal(sum[:], expected) {
+			return nil, errMemoryChanged
+		}
 	}
 
+	var indexLines []string
+	if len(raw) != 0 {
+		indexLines = strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
+	}
+	// Validate every destination before writing the first topic. Multiple
+	// entries for one path retain the last body and a single index link.
+	var paths []string
+	updates := make(map[string]string)
 	for _, item := range items {
 		filename := strings.TrimSpace(item.Filename)
-		if filename == "" {
+		body := strings.TrimSpace(item.Body)
+		if filename == "" || body == "" {
 			continue
 		}
 		if !strings.HasSuffix(strings.ToLower(filename), ".md") {
 			filename += ".md"
+		}
+		filename = filepath.Clean(filename)
+		path, err := store.topicPath(filename)
+		if err != nil {
+			return nil, err
+		}
+		if _, seen := updates[path]; !seen {
+			if err := before.check(path); err != nil {
+				return nil, err
+			}
+			paths = append(paths, path)
 		}
 		memType := ParseMemoryType(string(item.Type))
 		if memType == "" {
@@ -178,17 +236,7 @@ func ApplyExtractedMemories(store *Store, items []ExtractedMemory) ([]string, er
 			name = strings.TrimSuffix(filepath.Base(filename), ".md")
 		}
 		desc := strings.TrimSpace(item.Description)
-		body := strings.TrimSpace(item.Body)
-		if body == "" {
-			continue
-		}
-
-		content := fmt.Sprintf("---\nname: %s\ndescription: %s\ntype: %s\n---\n\n%s\n", name, desc, memType, body)
-		fullPath, err := store.WriteTopic(filename, content)
-		if err != nil {
-			return written, err
-		}
-		written = append(written, fullPath)
+		updates[path] = fmt.Sprintf("---\nname: %s\ndescription: %s\ntype: %s\n---\n\n%s\n", name, desc, memType, body)
 
 		linkTarget := filepath.ToSlash(filename)
 		entryLine := fmt.Sprintf("- [%s](%s) — %s", name, linkTarget, desc)
@@ -198,12 +246,19 @@ func ApplyExtractedMemories(store *Store, items []ExtractedMemory) ([]string, er
 		indexLines = upsertIndexLine(indexLines, linkTarget, entryLine)
 	}
 
-	if len(written) > 0 {
-		if err := store.WriteEntrypoint(strings.Join(indexLines, "\n") + "\n"); err != nil {
-			return written, err
+	if err := lock.Check(); err != nil {
+		return nil, err
+	}
+	for i, path := range paths {
+		if err := writeTopic(path, updates[path], before); err != nil {
+			return paths[:i], err
 		}
 	}
-	return written, nil
+	if len(paths) > 0 {
+		index := strings.Join(indexLines, "\n") + "\n"
+		return paths, writeFileChecked(store.EntrypointPath(), []byte(index), before)
+	}
+	return nil, nil
 }
 
 func upsertIndexLine(lines []string, linkTarget, newLine string) []string {
@@ -317,7 +372,8 @@ func (e *Extractor) ExtractProjection(ctx context.Context, p sessionentry.Sessio
 		return ExtractResult{Skipped: true, SkipReason: "manual_memory_write", Examined: len(delta)}, nil
 	}
 
-	prompt, err := BuildExtractionPrompt(e.store, delta)
+	versions := make(memoryVersions)
+	prompt, err := buildExtractionPrompt(e.store, delta, versions)
 	if err != nil {
 		return ExtractResult{Examined: len(delta)}, err
 	}
@@ -332,7 +388,11 @@ func (e *Extractor) ExtractProjection(ctx context.Context, p sessionentry.Sessio
 	if err := ctx.Err(); err != nil {
 		return ExtractResult{Examined: len(delta)}, err
 	}
-	written, err := ApplyExtractedMemories(e.store, items)
+	written, err := applyExtractedMemories(ctx, e.store, items, versions)
+	if errors.Is(err, errMemoryChanged) && len(written) == 0 {
+		// Reconsider these turns against fresh project memory next time.
+		return ExtractResult{Skipped: true, SkipReason: "memory_changed", Examined: len(delta)}, nil
+	}
 	if err != nil {
 		return ExtractResult{Examined: len(delta), WrittenFiles: written}, err
 	}

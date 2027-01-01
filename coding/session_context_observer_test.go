@@ -16,7 +16,7 @@ import (
 func TestContextObserverMemoryOrder(t *testing.T) {
 	var events []ContextMaintenanceEvent
 	s, err := NewSession(newTestServicesSmallKeep(t), SessionOptions{
-		Model: fakeModelWithProvider(&scriptedProvider{}), NoSession: true,
+		Model:                fakeModelWithProvider(&scriptedProvider{}),
 		OnContextMaintenance: func(e ContextMaintenanceEvent) { events = append(events, e) },
 	})
 	if err != nil {

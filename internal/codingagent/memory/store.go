@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -182,14 +183,20 @@ func (s *Store) EntrypointPath() string {
 // ReadEntrypoint reads MEMORY.md and applies line/byte truncation.
 // Returns (zero, false, nil) when MEMORY.md does not exist.
 func (s *Store) ReadEntrypoint() (EntrypointTruncation, bool, error) {
-	raw, err := os.ReadFile(s.EntrypointPath())
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return EntrypointTruncation{}, false, nil
-		}
+	raw, err := s.readEntrypoint()
+	if err != nil || raw == nil {
 		return EntrypointTruncation{}, false, err
 	}
 	return TruncateEntrypointContent(string(raw)), true, nil
+}
+
+// Only prompt readers truncate the index. Updates must preserve the entire file.
+func (s *Store) readEntrypoint() ([]byte, error) {
+	raw, err := os.ReadFile(s.EntrypointPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	return raw, err
 }
 
 // WriteEntrypoint atomically writes MEMORY.md.
@@ -203,30 +210,45 @@ func (s *Store) WriteEntrypoint(content string) error {
 // WriteTopic atomically writes a topic markdown file inside the store directory.
 // Rejects absolute paths, path traversal outside s.Dir, or non-.md filenames.
 func (s *Store) WriteTopic(relativeFilename, content string) (string, error) {
+	fullPath, err := s.topicPath(relativeFilename)
+	if err != nil {
+		return "", err
+	}
 	if err := s.EnsureDir(); err != nil {
 		return "", err
 	}
-	cleaned := filepath.Clean(relativeFilename)
-	if filepath.IsAbs(cleaned) || cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("memory: invalid topic path %q", relativeFilename)
-	}
-	if !strings.HasSuffix(strings.ToLower(cleaned), ".md") {
-		return "", fmt.Errorf("memory: topic file %q must end with .md", relativeFilename)
-	}
-	fullPath := filepath.Join(s.Dir, cleaned)
-	if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
-		return "", err
-	}
-	if err := writeFileAtomic(fullPath, []byte(content)); err != nil {
+	if err := writeTopic(fullPath, content, nil); err != nil {
 		return "", err
 	}
 	return fullPath, nil
+}
+
+func writeTopic(path, content string, before memoryVersions) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return writeFileChecked(path, []byte(content), before)
+}
+
+func (s *Store) topicPath(filename string) (string, error) {
+	cleaned := filepath.Clean(filename)
+	if !filepath.IsLocal(cleaned) || strings.EqualFold(cleaned, EntrypointName) {
+		return "", fmt.Errorf("memory: invalid topic path %q", filename)
+	}
+	if !strings.HasSuffix(strings.ToLower(cleaned), ".md") {
+		return "", fmt.Errorf("memory: topic file %q must end with .md", filename)
+	}
+	return filepath.Join(s.Dir, cleaned), nil
 }
 
 // ScanTopicFiles walks the memory directory for topic .md files (excluding MEMORY.md),
 // parses their YAML frontmatter header, and returns them sorted newest-first (capped at MaxMemoryFiles).
 // Returns an empty slice without error if the directory does not exist.
 func (s *Store) ScanTopicFiles() ([]MemoryHeader, error) {
+	return s.scanTopicFiles(nil)
+}
+
+func (s *Store) scanTopicFiles(versions memoryVersions) ([]MemoryHeader, error) {
 	if _, err := os.Stat(s.Dir); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, nil
@@ -250,17 +272,13 @@ func (s *Store) ScanTopicFiles() ([]MemoryHeader, error) {
 			return nil
 		}
 		info, err := d.Info()
-		if err != nil {
+		if err != nil || !info.Mode().IsRegular() {
 			return nil
 		}
-		fm := readFrontmatter(path, frontmatterMaxLines)
 		headers = append(headers, MemoryHeader{
-			Filename:    filepath.ToSlash(rel),
-			FilePath:    path,
-			ModTime:     info.ModTime(),
-			Name:        fm["name"],
-			Description: fm["description"],
-			Type:        ParseMemoryType(fm["type"]),
+			Filename: filepath.ToSlash(rel),
+			FilePath: path,
+			ModTime:  info.ModTime(),
 		})
 		return nil
 	})
@@ -278,7 +296,24 @@ func (s *Store) ScanTopicFiles() ([]MemoryHeader, error) {
 		return strings.Compare(a.Filename, b.Filename)
 	})
 	if len(headers) > MaxMemoryFiles {
+		// Remember omitted files without reading their bodies. A deletion while
+		// the model is running must not turn an old topic into a new one.
+		if versions != nil {
+			for _, h := range headers[MaxMemoryFiles:] {
+				versions[h.FilePath] = nil
+			}
+		}
 		headers = headers[:MaxMemoryFiles]
+	}
+	for i := range headers {
+		h := &headers[i]
+		fm, err := readTopic(h.FilePath, versions)
+		if err != nil && versions != nil {
+			return nil, err
+		}
+		h.Name = fm["name"]
+		h.Description = fm["description"]
+		h.Type = ParseMemoryType(fm["type"])
 	}
 	return headers, nil
 }
@@ -306,19 +341,76 @@ func FormatMemoryManifest(headers []MemoryHeader) string {
 	return b.String()
 }
 
-func readFrontmatter(path string, maxLines int) map[string]string {
-	f, err := os.Open(path)
-	if err != nil {
+// A missing key permits creating a file. A nil digest marks a known file
+// outside the prompt manifest, which this extraction cannot safely update.
+type memoryVersions map[string][]byte
+
+var errMemoryChanged = errors.New("memory: project memory changed during extraction")
+
+func (v memoryVersions) check(path string) error {
+	if v == nil {
 		return nil
 	}
+	expected, existed := v[path]
+	if existed && expected == nil {
+		return errMemoryChanged
+	}
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		if existed {
+			return errMemoryChanged
+		}
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !existed || !info.Mode().IsRegular() {
+		return errMemoryChanged
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
 	defer f.Close()
+	sum := sha256.New()
+	if _, err := io.Copy(sum, f); err != nil {
+		return err
+	}
+	if !slices.Equal(sum.Sum(nil), expected) {
+		return errMemoryChanged
+	}
+	return nil
+}
 
-	scanner := bufio.NewScanner(f)
+// Capture the full content digest from the same stream as the prompt header.
+// Ordinary manifest scans still stop after the frontmatter.
+func readTopic(path string, versions memoryVersions) (map[string]string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if versions == nil {
+		return readFrontmatter(f), nil
+	}
+	sum := sha256.New()
+	r := io.TeeReader(f, sum)
+	fields := readFrontmatter(r)
+	if _, err := io.Copy(io.Discard, r); err != nil {
+		return nil, err
+	}
+	versions[path] = sum.Sum(nil)
+	return fields, nil
+}
+
+func readFrontmatter(r io.Reader) map[string]string {
+	scanner := bufio.NewScanner(r)
 	if !scanner.Scan() || strings.TrimSpace(scanner.Text()) != "---" {
 		return nil
 	}
 	fields := map[string]string{}
-	for lineNum := 1; lineNum < maxLines && scanner.Scan(); lineNum++ {
+	for lineNum := 1; lineNum < frontmatterMaxLines && scanner.Scan(); lineNum++ {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "---" {
 			return fields
@@ -338,19 +430,26 @@ func readFrontmatter(path string, maxLines int) map[string]string {
 }
 
 func writeFileAtomic(path string, data []byte) error {
+	return writeFileChecked(path, data, nil)
+}
+
+func writeFileChecked(path string, data []byte, before memoryVersions) error {
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, ".mem-*.tmp")
 	if err != nil {
 		return err
 	}
 	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
 	if _, err := tmp.Write(data); err != nil {
 		_ = tmp.Close()
-		_ = os.Remove(tmpName)
 		return err
 	}
 	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmpName)
+		return err
+	}
+	// Editors need not participate in the project lock. Recheck after staging.
+	if err := before.check(path); err != nil {
 		return err
 	}
 	return os.Rename(tmpName, path)

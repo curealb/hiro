@@ -84,7 +84,8 @@ func buildGuides(t *testing.T) []docSource {
 	t.Helper()
 	var guides []docSource
 	for _, rel := range []string{
-		"README.md", "web/README.md", "docs/development/acceptance.md", "internal/modelgen/README.md",
+		"README.md", "web/README.md", "docs/development/build.md", "docs/development/acceptance.md",
+		"internal/modelgen/README.md",
 		"extensions/sdk/README.md", "extensions/sdk-ts/README.md", "extensions/sdk-py/README.md",
 		"extensions/sdk-lisp/README.md", "extensions/sdk-rs/README.md",
 	} {

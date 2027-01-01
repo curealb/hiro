@@ -13,8 +13,8 @@ type CompactionStrategy string
 const (
 	// CompactionStrategyFullSummary is the single-tier full LLM summary compaction.
 	CompactionStrategyFullSummary CompactionStrategy = "full-summary"
-	// CompactionStrategyMultiTier is the multi-tier compaction
-	// (micro-compaction -> rolling session memory -> LLM summary fallback + circuit breaker).
+	// CompactionStrategyMultiTier reuses rolling session notes before falling
+	// back to a model summary. Time-based micro-compaction is a separate opt-in.
 	CompactionStrategyMultiTier CompactionStrategy = "multi-tier"
 )
 
@@ -35,7 +35,7 @@ var compactionStrategyOptions = []CompactionStrategyOption{
 	{
 		Strategy:    CompactionStrategyMultiTier,
 		Label:       string(CompactionStrategyMultiTier),
-		Description: "Multi-tier compaction (micro-compact -> rolling session memory -> LLM summary + circuit breaker)",
+		Description: "Reuse session notes when possible, summarize otherwise, and pause after repeated failures",
 	},
 }
 

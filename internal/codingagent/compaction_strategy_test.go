@@ -49,6 +49,9 @@ func TestCompactionArgCompletionsIncludeDescriptions(t *testing.T) {
 	if len(filtered) != 1 || filtered[0].Value != string(CompactionStrategyMultiTier) {
 		t.Fatalf("expected 'multi' to match multi-tier strategy, got %+v", filtered)
 	}
+	if desc := filtered[0].Description; !strings.Contains(desc, "session notes") || strings.Contains(desc, "micro-compact") {
+		t.Fatalf("unexpected CLI multi-tier description: %q", desc)
+	}
 }
 
 func TestCompactionCommandHeadlessInspectAndSwitch(t *testing.T) {
